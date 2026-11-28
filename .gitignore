@@ -13,3 +13,6 @@ apps/desktop/src-tauri/gen
 .env
 .env.*
 !.env.example
+
+# TypeScript build cache
+*.tsbuildinfo
