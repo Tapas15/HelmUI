@@ -1,0 +1,15 @@
+﻿node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+apps/*/node_modules
+apps/*/dist
+apps/*/dist-ssr
+apps/mobile/android
+apps/mobile/ios
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+.env
+.env.*
+!.env.example

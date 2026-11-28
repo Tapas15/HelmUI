@@ -1,0 +1,95 @@
+﻿import { useState } from 'react';
+import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, FileText, Globe2, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, Settings2, ShieldCheck, Square, Target, Trash2, Users, X } from 'lucide-react';
+import { useStore } from './store';
+import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
+import { fmtDate, fmtTime, relativeDate, statusLabel } from './utils';
+import type { AgentTask, Goal, Idea, Monitor as MonitorType } from './types';
+
+export function AgentStatus() {
+  const { agent, open } = useStore();
+  const task = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
+  if (!task) return null;
+  return <Card style={{padding:16, marginBottom:16, background:'#edf7fd'}}><div className="between"><div><div style={{fontWeight:600}}>{task.title}</div><div className="small">{statusLabel(task.status)}{task.question ? ` · ${task.question}` : ''}</div></div><Btn small onClick={()=>open({type:'task',taskId:task.id})}>View</Btn></div></Card>;
+}
+
+function TaskCard({ task, compact, onOpen }: { task: AgentTask; compact?: boolean; onOpen?: () => void }) {
+  const { open } = useStore();
+  return <Card style={{padding:16, display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{task.title}</div><Chip tint={task.status==='succeeded'?'#e3f3e8':task.status==='failed'?'#fbefed':'#edf7fd'}>{statusLabel(task.status)}</Chip></div><div className="muted">{task.result || task.prompt}</div><Btn small icon={ArrowRight} onClick={()=>{ onOpen?.(); open({type:'task',taskId:task.id}); }}>View task</Btn></Card>;
+}
+
+function EvidenceList({ items }: { items: { id: string; kind: string; title: string; excerpt: string; url?: string }[] }) {
+  return <div style={{display:'flex',flexDirection:'column',gap:10}}>{items.map(e => <div key={e.id} style={{padding:12,borderRadius:12,background:'#fcfcfc'}}><div className="small">{statusLabel(e.kind)}</div><div style={{fontWeight:500}}>{e.title}</div><div className="muted">{e.excerpt}</div>{e.url && <a href={e.url} target="_blank" rel="noreferrer" style={{fontSize:12,color:'#1473c8'}}>{e.url}</a>}</div>)}</div>;
+}
+
+export function TaskDetail({ taskId }: { taskId: string }) {
+  const { agent, close } = useStore();
+  const task = agent.tasks.find(t => t.id === taskId);
+  if (!task) return <Sheet title="Task unavailable" onClose={close}><div className="muted">This task is no longer available.</div></Sheet>;
+  const artifacts = agent.artifacts.filter(a => a.taskId === task.id);
+  return <Sheet title={task.title} subtitle={statusLabel(task.status)} onClose={close} wide>
+    <div className="stack">
+      <Card><div className="small">Prompt</div><div style={{marginTop:6}}>{task.prompt}</div>{task.result && <><div className="small" style={{marginTop:12}}>Result</div><div style={{marginTop:6}}>{task.result}</div></>}</Card>
+      <Card><SectionHeading title="Plan" />{task.plan.map(s => <div key={s.id} className="between" style={{padding:'10px 0',borderTop:'1px solid #eeeef0'}}><div><div>{s.title}</div>{s.detail && <div className="small">{s.detail}</div>}</div><Chip>{statusLabel(s.status)}</Chip></div>)}</Card>
+      {!!artifacts.length && <Card><SectionHeading title="Artifacts" />{artifacts.map(a => <div key={a.id} style={{padding:'12px 0',borderTop:'1px solid #eeeef0'}}><div style={{fontWeight:600}}>{a.title}</div><div className="muted">{a.summary}</div></div>)}</Card>}
+      {!!task.evidence.length && <Card><SectionHeading title="Sources" /><EvidenceList items={task.evidence} /></Card>}
+    </div>
+  </Sheet>;
+}
+
+export function NotificationsSheet() {
+  const { agent, close, markNotificationRead, open } = useStore();
+  return <Sheet title="Notifications" subtitle="Results and decisions that need your attention." onClose={close}>
+    <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'#fff':'#edf7fd', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} · {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
+    {!agent.notifications.length && <Empty icon={Bell} title="You're all caught up" detail="Results, meaningful changes and requests for your input will appear here." />}</div>
+  </Sheet>;
+}
+
+export function IdeasScreen() {
+  const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore();
+  const ideas = agent.ideas.filter(i => i.status === 'new');
+  return <div className="stack"><AgentStatus /><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={refreshIdeas}>Find ideas</Btn></div>
+    {ideas.map(idea => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>💡</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
+    {!ideas.length && <Empty icon={Lightbulb} title="Room for a good idea" detail="Find ideas from the sources you have granted access to. Each suggestion includes its evidence." />}
+  </div>;
+}
+
+export function GoalsScreen() {
+  const { agent, open, createGoal, toggleMilestone, setGoalStatus, createMonitor, monitorAction } = useStore();
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [monitorOpen, setMonitorOpen] = useState(false);
+  const [title, setTitle] = useState(''); const [desc, setDesc] = useState(''); const [milestones, setMilestones] = useState(''); const [cat, setCat] = useState('Personal');
+  const [mTitle, setMTitle] = useState(''); const [mUrl, setMUrl] = useState(''); const [mCond, setMCond] = useState<MonitorType['condition']>('change'); const [mVal, setMVal] = useState(''); const [mInterval, setMInterval] = useState('15');
+  return <div className="stack"><AgentStatus />
+    <div><div className="between" style={{marginBottom:8}}><div className="row" style={{gap:10}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid #d9f1e2',background:'#24a46b'}}/><div style={{fontWeight:600,color:'#189a58'}}>Tracking</div></div><Btn small icon={Plus} onClick={()=>setMonitorOpen(true)}>Track</Btn></div>
+      {agent.monitors.map(m => <Card key={m.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:8}}><div className="between"><div style={{fontWeight:600}}>{m.title}</div><Chip>{statusLabel(m.status)}</Chip></div><div className="muted">{m.url}</div><div className="small">Every {m.intervalMinutes} min · {m.checks} checks · Next {fmtDate(m.nextCheckAt)} {fmtTime(m.nextCheckAt)}</div><div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>monitorAction(m.id, m.status==='active'?'pause':'resume')}>{m.status==='active'?'Pause':'Resume'}</Btn><Btn small onClick={()=>monitorAction(m.id,'check')}>Check now</Btn><Btn small danger onClick={()=>monitorAction(m.id,'stop')}>Stop</Btn></div></Card>)}
+      {!agent.monitors.length && <div className="muted">Ticket prices, a reservation, a page you’re watching.</div>}
+    </div>
+    <div className="divider" />
+    <div><div className="row" style={{gap:10,marginBottom:8}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid #d7e9fa',background:'#3d9bde'}}/><div style={{fontWeight:600,color:'#1473c8'}}>Goals</div></div>
+      {agent.goals.map(g => <Card key={g.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:10}}><div className="between"><div style={{fontWeight:600}}>{g.title}</div><Chip tint={g.status==='completed'?'#e3f3e8':'#edf7fd'}>{statusLabel(g.status)}</Chip></div><div className="muted">{g.description}</div>{g.milestones.map(m => <CheckRow key={m.id} label={m.title} checked={m.done} onChange={()=>toggleMilestone(g.id,m.id)} />)}<div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>setGoalStatus(g.id, g.status==='active'?'paused':'active')}>{g.status==='active'?'Pause':'Resume'}</Btn>{g.status!=='completed' && <Btn small onClick={()=>setGoalStatus(g.id,'completed')}>Complete</Btn>}</div></Card>)}
+      {!agent.goals.length && <div className="muted">Big plans start with one small step.</div>}
+    </div>
+    <div className="divider" />
+    <div style={{fontWeight:600}}>Create a goal</div>
+    {[{name:'Health',icon:Heart},{name:'Relationships',icon:Users},{name:'Finances',icon:CircleDollarSign},{name:'Something else',icon:Target}].map(item => <button key={item.name} className="row" style={{width:'100%',padding:'8px 0',border:0,background:'none',textAlign:'left'}} onClick={()=>{ setCat(item.name); setGoalOpen(true); }}><item.icon size={23} color="#989c9f"/><span style={{flex:1,color:'#666a6d'}}>{item.name}</span><Plus size={18} color="#989c9f"/></button>)}
+
+    {goalOpen && <Sheet title="Create a goal" onClose={()=>setGoalOpen(false)}><Field label="Your goal" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="Build a three-month emergency fund" /><Field label="What does success look like?" textarea value={desc} onChange={(e:any)=>setDesc(e.target.value)} /><Field label="Milestones (one per line)" textarea value={milestones} onChange={(e:any)=>setMilestones(e.target.value)} /><Btn primary disabled={!title.trim()} onClick={()=>{ createGoal({ title, description:desc, category:cat, milestones: milestones.split('\n').map(s=>s.trim()).filter(Boolean) }); setTitle(''); setDesc(''); setMilestones(''); setGoalOpen(false); }}>Create goal</Btn></Sheet>}
+    {monitorOpen && <Sheet title="Track something" onClose={()=>setMonitorOpen(false)}><Field label="What are you watching?" value={mTitle} onChange={(e:any)=>setMTitle(e.target.value)} /><Field label="Public page URL" value={mUrl} onChange={(e:any)=>setMUrl(e.target.value)} placeholder="https://example.com" /><div className="row" style={{gap:8,flexWrap:'wrap',marginBottom:16}}>{(['change','contains','price_below'] as const).map(c => <Btn key={c} small primary={mCond===c} onClick={()=>setMCond(c)}>{c==='change'?'Page changes':c==='contains'?'Text appears':'Price drops below'}</Btn>)}</div>{mCond!=='change' && <Field label={mCond==='contains'?'Text to look for':'Target price'} value={mVal} onChange={(e:any)=>setMVal(e.target.value)} />}<Field label="Check every (minutes)" value={mInterval} onChange={(e:any)=>setMInterval(e.target.value)} /><Btn primary disabled={!mTitle.trim() || !mUrl.trim()} onClick={()=>{ createMonitor({ title:mTitle, url:mUrl, condition:mCond, value:mVal, intervalMinutes:Number(mInterval)||15 }); setMTitle(''); setMUrl(''); setMVal(''); setMInterval('15'); setMonitorOpen(false); }}>Start tracking</Btn></Sheet>}
+  </div>;
+}
+
+export function AppsScreen() {
+  const { workspace, agent, navigate, open, saveIdentity, addMemory, updateMemory, forgetMemory } = useStore();
+  const [query, setQuery] = useState(''); const [settings, setSettings] = useState(false);
+  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false); const [memory, setMemory] = useState('');
+  const rows = [{id:'gmail',name:'Gmail',icon:Mail,color:'#ea5b4d',connected:true},{id:'calendar',name:'Google Calendar',icon:CalendarDays,color:'#4285f4',connected:true},{id:'browser',name:'Agent computer',icon:Globe2,color:'#1987cf',connected:true}].filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
+  return <div className="stack"><AgentStatus />
+    <Field label="Search apps" value={query} onChange={(e:any)=>setQuery(e.target.value)} placeholder="Search connectors" />
+    <div style={{display:'flex',flexDirection:'column',gap:8}}><div className="small" style={{marginLeft:12}}>Connected</div><div style={{padding:'0 16px',borderRadius:23,background:'#f3f4f5'}}>{rows.map((r,i)=><button key={r.id} onClick={()=> r.id==='browser' ? open({type:'computer'}) : undefined} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,border:0,borderBottom:i<rows.length-1?'1px solid #e5e7e9':'none',background:'none',textAlign:'left'}}><div style={{width:29,height:29,borderRadius:7,background:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}}><r.icon size={20} color={r.color}/></div><div style={{flex:1}}>{r.name}</div><ChevronRight size={18} color="#a4a7aa"/></button>)}</div></div>
+    <div style={{fontWeight:600}}>On your computer</div>
+    <Card style={{padding:'3px 20px', background:'#f4f5f6'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Globe2} title="Agent computer" detail="Persistent browser sessions" onClick={()=>open({type:'computer'})} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
+    <Btn onClick={()=>setSettings(!settings)}>{settings ? 'Close agent settings' : 'Personality & memory'}</Btn>
+    {settings && <><Card style={{display:'flex',flexDirection:'column',gap:10}}><SectionHeading title="Your agent" /><div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'#edf7fd':'#fcfcfc'}}><img src="/capybara.png" alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div><Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} /><div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div><CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} /><Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save preferences</Btn></Card>
+    <Card style={{display:'flex',flexDirection:'column',gap:12}}><SectionHeading title="Memory" /><div className="muted">Context you can inspect, correct or forget.</div>{agent.memories.map(m => <div key={m.id} style={{paddingBottom:16,borderBottom:'1px solid #eeeef0'}}><div>{m.text}</div><div className="small">{m.source} · {fmtDate(m.createdAt)}</div><div className="row" style={{marginTop:8}}><Btn small onClick={()=>{ const t=prompt('Edit memory', m.text); if(t) updateMemory(m.id,t); }}>Edit</Btn><Btn small danger onClick={()=>forgetMemory(m.id)}>Forget</Btn></div></div>)}<Field label="Remember something about me" value={memory} onChange={(e:any)=>setMemory(e.target.value)} placeholder="I prefer morning meetings" /><Btn disabled={!memory.trim()} onClick={()=>{ addMemory(memory.trim()); setMemory(''); }}>Remember</Btn></Card></>}
+  </div>;
+}

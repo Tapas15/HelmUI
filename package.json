@@ -1,0 +1,19 @@
+{
+  "name": "helm",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.15.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @helm/web --filter @helm/api dev",
+    "dev:web": "pnpm --filter @helm/web dev",
+    "dev:api": "pnpm --filter @helm/api dev",
+    "build": "pnpm -r build",
+    "build:web": "pnpm --filter @helm/web build",
+    "typecheck": "pnpm -r typecheck",
+    "desktop:dev": "pnpm --filter @helm/desktop tauri:dev",
+    "desktop:build": "pnpm --filter @helm/desktop tauri:build",
+    "mobile:sync": "pnpm --filter @helm/mobile cap:sync",
+    "mobile:android": "pnpm --filter @helm/mobile cap:android",
+    "mobile:ios": "pnpm --filter @helm/mobile cap:ios"
+  }
+}

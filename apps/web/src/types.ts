@@ -1,0 +1,65 @@
+﻿export type Section = 'chat' | 'activity' | 'ideas' | 'goals' | 'apps' | 'mail' | 'calendar' | 'browser' | 'files' | 'connections' | 'today';
+export type WorkspaceMode = 'sample' | 'live';
+export interface Mail {
+  id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; date: string; unread: boolean; label: string; attachments: string[];
+}
+export interface CalendarEvent {
+  id: string; calendarId: string; title: string; start: string; end: string; allDay: boolean; timeZone: string; location: string; description: string; attendees: string[];
+}
+export interface ArtifactField { name: string; value: string; type: 'text' | 'checkbox' | 'unsupported'; }
+export interface Artifact {
+  id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; fields?: ArtifactField[];
+}
+export interface BrowserSession {
+  id: string; title: string; url: string; status: 'idle' | 'active' | 'closed' | 'error'; updatedAt: string; previewUrl?: string; consoleUrl?: string;
+}
+export interface ActionProposal {
+  id: string; title: string; kind: 'email.send' | 'calendar.create' | 'calendar.update' | 'calendar.delete';
+  data: Record<string, unknown>; status: 'awaiting_review' | 'executing' | 'succeeded' | 'failed' | 'denied' | 'cancelled' | 'expired' | 'outcome_unknown';
+  hash: string; createdAt: string; expiresAt: string; result?: string; error?: string; account?: string;
+}
+export interface ActivityEntry { id: string; title: string; detail: string; date: string; status: string; actionId?: string; }
+export interface Connection { id: string; name: string; status: 'connected' | 'disconnected' | 'sample' | 'unconfigured' | 'unavailable'; account?: string; capabilities: string[]; }
+export interface Workspace {
+  mode: WorkspaceMode; profile: { name: string; email: string }; mail: Mail[]; events: CalendarEvent[]; files: Artifact[]; browsers: BrowserSession[]; actions: ActionProposal[]; activity: ActivityEntry[]; connections: Connection[];
+  runtime: { provider: 'sample' | 'model' | 'openbot'; configured: boolean; openbotConfigured: boolean; richThreads?: boolean; threads?: 'intelligence' | 'local' };
+}
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_input' | 'scheduled' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
+export interface Evidence { id: string; kind: 'mail' | 'file' | 'web' | 'user'; title: string; excerpt: string; url?: string; }
+export interface TaskStep { id: string; title: string; status: 'pending' | 'running' | 'succeeded' | 'failed' | 'waiting'; detail?: string; }
+export interface AgentTask {
+  id: string; title: string; prompt: string; kind: 'agent' | 'document' | 'monitor' | 'finance' | 'plan'; status: TaskStatus; goalId?: string; milestoneId?: string;
+  plan: TaskStep[]; evidence: Evidence[]; input: Record<string, unknown>; state: Record<string, unknown>; createdAt: string; updatedAt: string; nextRunAt?: string;
+  actionId?: string | null; result?: string; error?: string | null; question?: string; suggestions?: string[]; artifactIds: string[];
+}
+export interface RunEvent { id: string; taskId: string; date: string; kind: 'plan' | 'step' | 'observation' | 'approval' | 'result' | 'error' | 'status'; title: string; detail: string; }
+export interface Goal { id: string; title: string; description: string; category: string; status: 'active' | 'paused' | 'completed'; milestones: { id: string; title: string; done: boolean }[]; createdAt: string; }
+export interface Monitor { id: string; taskId: string; title: string; url: string; condition: 'change' | 'contains' | 'price_below'; value: string; intervalMinutes: number; status: 'active' | 'paused' | 'stopped'; nextCheckAt: string; lastCheckedAt?: string; lastValue?: string; checks: number; error?: string; }
+export interface Idea { id: string; title: string; reason: string; evidence: Evidence[]; prompt: string; kind: AgentTask['kind']; input: Record<string, unknown>; status: 'new' | 'dismissed' | 'accepted'; taskId?: string; createdAt: string; }
+export interface AgentMemory { id: string; text: string; source: string; createdAt: string; }
+export interface AgentArtifact { id: string; taskId: string; kind: 'plan' | 'comparison' | 'finance' | 'report'; title: string; summary: string; data: Record<string, unknown>; createdAt: string; }
+export interface AgentNotification { id: string; taskId?: string; title: string; body: string; createdAt: string; read: boolean; }
+export interface AgentIdentity { name: string; tone: 'warm' | 'concise' | 'thoughtful'; avatar?: 'sky' | 'sand' | 'lilac'; showChatUpdates?: boolean; }
+export interface AgentWorkspace { tasks: AgentTask[]; goals: Goal[]; monitors: Monitor[]; ideas: Idea[]; memories: AgentMemory[]; artifacts: AgentArtifact[]; notifications: AgentNotification[]; identity: AgentIdentity; worker: { running: boolean; lastTickAt?: string }; }
+export interface ChatMessage { id: string; role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; }
+export type ChatCard =
+  | { type: 'task'; taskId: string }
+  | { type: 'browser'; browserId: string }
+  | { type: 'file'; fileId: string }
+  | { type: 'artifact'; artifactId: string }
+  | { type: 'choices'; panel: ChoicePanel };
+export interface ChoiceOption { id: string; label: string; details: string[]; sources: { title: string; url: string }[]; }
+export interface ChoicePanel { id: string; title: string; mode: 'sample' | 'live'; type: 'clarification' | 'comparison'; options: ChoiceOption[]; selectedId?: string; preferredId?: string; }
+export interface Thread { id: string; name: string; archived?: boolean; main?: boolean; messages: ChatMessage[]; updatedAt: string; }
+export interface EmailDraft { id?: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachmentIds?: string[]; threadId?: string; replyToMessageId?: string; }
+export type Detail =
+  | { type: 'mail'; mail: Mail }
+  | { type: 'email'; draft?: Partial<{ to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; attachmentIds: string[]; threadId?: string; replyToMessageId?: string; id?: string }> }
+  | { type: 'event'; event?: CalendarEvent; draft?: Partial<CalendarEvent>; neighbors?: CalendarEvent[] }
+  | { type: 'file'; file: Artifact }
+  | { type: 'browser'; browser: BrowserSession }
+  | { type: 'review'; action: ActionProposal }
+  | { type: 'task'; taskId: string }
+  | { type: 'delegate'; goalId?: string; milestoneId?: string }
+  | { type: 'notifications' }
+  | { type: 'computer' };
