@@ -307,6 +307,12 @@ html:not(.desktop) .chat-dock { bottom: calc(76px + var(--safe-bottom)); }
 .chat-empty h2 { font-size: 30px; letter-spacing: -1px; font-weight: 650; margin: 0; max-width: 420px; line-height: 1.15; }
 .thread-card { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
 
+/* AI */
+.ai-line { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px 2px; font-size: 11.5px; color: var(--faint); text-align: center; }
+.review-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.review-body { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.review-text { white-space: pre-wrap; font-size: 14px; line-height: 1.5; max-height: 180px; overflow: auto; }
+
 /* ---------- Today ---------- */
 .today-hero { position: relative; overflow: hidden; border-radius: var(--radius-xl); padding: 28px; background: radial-gradient(120% 140% at 100% 0%, var(--accent-tint) 0%, transparent 55%), linear-gradient(135deg, var(--accent-soft), var(--surface)); border: 1px solid var(--line); display: flex; gap: 24px; align-items: center; }
 .today-hero h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -1.2px; line-height: 1.12; font-weight: 650; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, Mascot } from './ui';
+import { Btn, Card, CheckRow, Chip, Mascot } from './ui';
 import { ContextPanel } from './Today';
 import { useDevice } from './device';
 import { AssistantMarkdown } from './markdown';
@@ -79,7 +79,25 @@ function Choices({ panel, messageId }: { panel: ChoicePanel; messageId: string }
     </Card>
   );
 }
+function ReviewCardInline({ actionId }: { actionId: string }) {
+  const { workspace, open, decideAction } = useStore();
+  const a = workspace.actions.find((x) => x.id === actionId);
+  if (!a) return null;
+  const d = a.data as any;
+  const pending = a.status === 'awaiting_review';
+  const isMail = a.kind === 'email.send';
+  return (
+    <div className="card review-card">
+      <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
+      {isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
+        : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} – {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` · ${d.location}` : ''}</div></div>}
+      {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}
+      {pending && <div className="row wrap"><Btn small primary icon={Check} onClick={() => decideAction(a.id, 'approve')}>Approve</Btn><Btn small ghost onClick={() => open({ type: 'review', action: a })}>Review</Btn><Btn small onClick={() => decideAction(a.id, 'deny')}>Decline</Btn></div>}
+    </div>
+  );
+}
 function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
+  if (card.type === 'review') return <ReviewCardInline actionId={card.actionId} />;
   if (card.type === 'task') return <TaskCardInline taskId={card.taskId} />;
   if (card.type === 'browser') return <BrowserCardInline browserId={card.browserId} />;
   if (card.type === 'file') return <FileCardInline fileId={card.fileId} />;
@@ -98,7 +116,7 @@ const SLASH = [
 const SUGGESTIONS = ['Plan my day', 'Prepare the aquarium trip', 'Summarize copilotkit.ai', 'Find cool things on Hacker News'];
 
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, workspace, agent } = useStore();
+  const { threads, threadId, sendMessage, workspace, agent, aiMode, aiLabel, aiBusy, stopReply } = useStore();
   const { isDesktop } = useDevice();
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
@@ -110,7 +128,8 @@ export default function ChatScreen() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const visible = thread.messages.filter((m) => m.role === 'user' || m.role === 'assistant');
-  const thinking = busy;
+  const lastMsg = visible[visible.length - 1];
+  const thinking = (busy && aiMode !== 'claude' && aiMode !== 'openai') || (aiBusy && !!lastMsg && lastMsg.role === 'assistant' && !lastMsg.text && !lastMsg.cards?.length);
   const slashMatches = useMemo(() => draft.startsWith('/') && !draft.includes(' ') ? SLASH.filter(s => s.cmd.startsWith(draft.toLowerCase())) : [], [draft]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
@@ -128,7 +147,7 @@ export default function ChatScreen() {
   function submit() {
     if (slashMatches.length) { send(slashMatches[slashIndex].prompt); return; }
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy || aiBusy) return;
     send(text);
   }
 
@@ -144,9 +163,9 @@ export default function ChatScreen() {
               <p className="small">Tip: type <span className="kbd">/</span> for shortcuts</p>
             </div>
           )}
-          {visible.length > 1 && visible.map((m) => (
+          {visible.length > 1 && visible.filter((m) => m.text || m.cards?.length || m.role === 'user').map((m) => (
             <div key={m.id} className={`msg-group ${m.role}`}>
-              <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>
+              {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
               {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
             </div>
           ))}
@@ -169,9 +188,10 @@ export default function ChatScreen() {
                   else if (e.key === 'Escape' && slashMatches.length) setDraft('');
                   else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }} />
-              <button className={`send-btn ${draft.trim() ? 'ready' : ''}`} aria-label={busy ? 'Stop reply' : 'Send message'} disabled={!draft.trim() && !busy} onClick={() => (busy ? setBusy(false) : submit())}>{busy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2} />}</button>
+              <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : 'Send message'} disabled={!draft.trim() && !aiBusy} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2} />}</button>
             </div>
           </div>
+          <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connecting…' : aiMode === 'scripted' ? 'Demo mode · scripted replies (add an AI key to enable real answers)' : `Answering with ${aiLabel} · emails and events always wait for your approval`}</div>
         </div>
       </div>
       <ContextPanel />

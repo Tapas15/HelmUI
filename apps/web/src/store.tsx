@@ -1,10 +1,13 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
+import { buildInstructions, buildTools } from './agent';
+import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
 
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
+  aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void;     close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
   sendMessage: (text: string) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
@@ -34,6 +37,21 @@ export function Provider({ children }: { children: ReactNode }) {
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+  const [aiMode, setAiMode] = useState<AiMode>('detecting');
+  const [aiLabel, setAiLabel] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const providerRef = useRef<AiProvider | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  // Refs give async AI/tool code the latest state instead of a stale render's copy.
+  const wsRef = useRef(workspace); wsRef.current = workspace;
+  const agentRef = useRef(agent); agentRef.current = agent;
+  const threadsRef = useRef(threads); threadsRef.current = threads;
+
+  useEffect(() => {
+    let alive = true;
+    detectProvider().then(p => { if (!alive) return; providerRef.current = p; setAiMode(p ? p.mode : 'scripted'); setAiLabel(p ? p.label : 'Demo'); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
@@ -67,10 +85,41 @@ export function Provider({ children }: { children: ReactNode }) {
     return task;
   }
 
+  async function runAi(tid: string, provider: AiProvider, userText: string) {
+    const history: ChatTurn[] = [...(threadsRef.current.find(t => t.id === tid)?.messages || []), { id: '', role: 'user', text: userText } as ChatMessage]
+      .slice(-14).map(m => ({ role: m.role, content: m.text }));
+    const assistantId = uid('a');
+    appendMessage(tid, { id: assistantId, role: 'assistant', text: '' });
+    const controller = new AbortController(); abortRef.current = controller;
+    setAiBusy(true);
+    const addCard = (card: ChatCard) => patchMessage(tid, assistantId, m => ({ ...m, cards: [...(m.cards || []), card] }));
+    const tools = buildTools({
+      workspace: () => wsRef.current, agent: () => agentRef.current,
+      navigate: s => navigate(s), createAction: (k, d, t) => value.createAction(k, d, t),
+      createGoal: input => value.createGoal(input), createMonitor: input => value.createMonitor(input),
+      addMemory: t => value.addMemory(t), addCard,
+    });
+    try {
+      const text = await provider.chat({
+        instructions: buildInstructions(wsRef.current, agentRef.current), history, tools, signal: controller.signal,
+        onText: t => patchMessage(tid, assistantId, m => ({ ...m, text: t })),
+      });
+      patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || 'Done.' }));
+    } catch (e: any) {
+      const stopped = controller.signal.aborted || e?.name === 'AbortError';
+      const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I’m getting a lot of requests right now — please try again in a moment.' : e?.code === 'not_granted' ? 'AI access wasn’t granted, so I’ll use demo replies for now.' : `Sorry — something went wrong (${e?.message || 'unknown error'}).`;
+      if (e?.code === 'not_granted') { providerRef.current = null; setAiMode('scripted'); setAiLabel('Demo'); }
+      patchMessage(tid, assistantId, m => ({ ...m, text: m.text ? `${m.text}\n\n_${msg}_` : msg }));
+    } finally {
+      setAiBusy(false); abortRef.current = null;
+    }
+  }
+
   function sendMessage(text: string) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
+    if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
     appendMessage(tid, user);
     setTimeout(() => {
       const lower = trimmed.toLowerCase();
@@ -114,6 +163,7 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     workspace, agent, threads, section, detail, threadId, toast,
+    aiMode, aiLabel, aiBusy, stopReply: () => abortRef.current?.abort(),
     navigate, open, close, notify, ask, setThreadId, refresh,
     newThread: () => { const id = uid('thread'); const t: Thread = { id, name: 'New side chat', updatedAt: nowIso(), messages: [{ id: uid('a'), role:'assistant', text:'This is a side chat. How can I help?' }] }; setThreads(ts => [t, ...ts]); setThreadId(id); setSection('chat'); },
     renameThread: (id, name) => setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name }))),
@@ -133,14 +183,25 @@ export function Provider({ children }: { children: ReactNode }) {
     dismissIdea: (id) => setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'dismissed' } : i) })),
     refreshIdeas: () => notify('Looking for new ideas from your connected sources.'),
     createAction: (kind, data, title) => { const action: ActionProposal = { id: uid('action'), title, kind, data, status:'awaiting_review', hash: uid('hash'), createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString(), account: workspace.profile.email }; setWorkspace(w => ({ ...w, actions: [action, ...w.actions] })); return action; },
-    decideAction: (id, decision) => setWorkspace(w => ({ ...w, actions: w.actions.map(a => a.id===id ? { ...a, status: decision==='approve' ? 'succeeded' : 'denied', result: decision==='approve' ? 'Approved in local workspace.' : undefined } : a), activity: [{ id: uid('act'), title: `${decision === 'approve' ? 'Approved' : 'Declined'}: ${w.actions.find(a => a.id === id)?.title || 'action'}`, detail: decision === 'approve' ? 'The action was approved locally.' : 'No changes were made.', date: nowIso(), status: decision === 'approve' ? 'completed' : 'cancelled' }, ...w.activity] })),
+    decideAction: (id, decision) => setWorkspace(w => {
+      const action = w.actions.find(a => a.id === id); if (!action) return w;
+      const d = action.data as any; const approve = decision === 'approve';
+      let events = w.events; let result: string | undefined;
+      if (approve && action.kind === 'email.send') result = `Sent to ${(d.to || []).join(', ')} (demo workspace — connect Gmail to send for real).`;
+      if (approve && action.kind === 'calendar.create') { events = [...w.events, { id: uid('e'), calendarId: d.calendarId || 'primary', title: d.title, start: d.start, end: d.end, allDay: !!d.allDay, timeZone: d.timeZone, location: d.location || '', description: d.description || '', attendees: d.attendees || [] }]; result = 'Added to your calendar.'; }
+      if (approve && action.kind === 'calendar.update' && d.eventId) { events = w.events.map(e => e.id === d.eventId ? { ...e, title: d.title, start: d.start, end: d.end, location: d.location, description: d.description } : e); result = 'Event updated.'; }
+      if (approve && action.kind === 'calendar.delete' && d.eventId) { events = w.events.filter(e => e.id !== d.eventId); result = 'Event removed.'; }
+      return { ...w, events,
+        actions: w.actions.map(a => a.id === id ? { ...a, status: approve ? 'succeeded' : 'denied', result } : a),
+        activity: [{ id: uid('act'), title: `${approve ? 'Approved' : 'Declined'}: ${action.title}`, detail: result || '', date: nowIso(), status: approve ? 'completed' : 'denied', actionId: id }, ...w.activity] };
+    }),
     saveDraft: (draft) => { setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: 'Draft saved', detail: draft.subject || 'Untitled draft', date: nowIso(), status:'completed' }, ...w.activity] })); notify('Draft saved.'); },
     importAttachment: (mail, attachmentId) => { const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`; const existing = workspace.files.find(f => f.name === name); if (existing) { setDetail({ type: 'file', file: existing }); return existing; } const file: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 245760, pageCount: 2, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Mail attachment', fields: attachmentId === 'f1' ? [{ name: 'student_name', value: '', type: 'text' }, { name: 'guardian_name', value: '', type: 'text' }, { name: 'emergency_phone', value: '', type: 'text' }, { name: 'can_attend', value: 'false', type: 'checkbox' }] : [] }; setWorkspace(w => ({ ...w, files: [file, ...w.files] })); return file; },
     fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
     createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
     closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
     delegateTask: (input) => createTaskRecord(input),
-  }), [workspace, agent, threads, section, detail, threadId, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

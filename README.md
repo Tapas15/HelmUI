@@ -303,6 +303,10 @@ The UI is modified from one place:
 | **Command palette** | `Ctrl/⌘ + K` to jump anywhere, run actions, review approvals, or ask Helm (`CommandPalette.tsx`). |
 | **Chat** | Suggestion chips, `/` slash commands, typing indicator, auto-growing composer. |
 | **Performance** | CopilotKit is lazy-loaded only when the runtime is reachable: main bundle **4.06 MB → 433 KB**. |
+| **Real AI chat** | The main chat now uses a real model with tools (`ai.ts`, `agent.ts`): it reads your mail, drafts replies, proposes events, creates goals, tracks sites and remembers preferences. Emails and calendar changes always become an approval card first. |
+| **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or scripted demo replies when neither is available. |
+| **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (demo workspace until Gmail is connected). |
+| **Static build** | `pnpm --filter @helm/web build:static` builds a host-anywhere version without CopilotKit. |
 | **Fixes** | No more blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
 
 ---

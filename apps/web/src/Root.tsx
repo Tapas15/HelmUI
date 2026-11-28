@@ -2,7 +2,10 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import AppShell from "./App";
 
 // CopilotKit is large, so it is loaded only once we know the runtime is usable.
-const CopilotLayer = lazy(() => import("./CopilotLayer"));
+// Builds for static hosting (e.g. the Claude artifact preview) set VITE_DISABLE_COPILOT=1,
+// which removes CopilotKit from the bundle entirely.
+const COPILOT_OFF = import.meta.env.VITE_DISABLE_COPILOT === "1";
+const CopilotLayer = COPILOT_OFF ? null : lazy(() => import("./CopilotLayer"));
 
 const runtimeUrl = (import.meta.env.VITE_COPILOT_RUNTIME_URL as string | undefined) || "/api/copilotkit";
 
@@ -25,6 +28,7 @@ export default function Root() {
   const [copilotEnabled, setCopilotEnabled] = useState(false);
 
   useEffect(() => {
+    if (COPILOT_OFF) return;
     let active = true;
     runtimeAvailable().then((ok) => { if (active) setCopilotEnabled(ok); });
     return () => { active = false; };
@@ -33,7 +37,7 @@ export default function Root() {
   return (
     <>
       <AppShell />
-      {copilotEnabled && (
+      {copilotEnabled && CopilotLayer && (
         <Suspense fallback={null}>
           <CopilotLayer runtimeUrl={runtimeUrl} />
         </Suspense>

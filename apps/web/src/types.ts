@@ -47,7 +47,8 @@ export type ChatCard =
   | { type: 'browser'; browserId: string }
   | { type: 'file'; fileId: string }
   | { type: 'artifact'; artifactId: string }
-  | { type: 'choices'; panel: ChoicePanel };
+  | { type: 'choices'; panel: ChoicePanel }
+  | { type: 'review'; actionId: string };
 export interface ChoiceOption { id: string; label: string; details: string[]; sources: { title: string; url: string }[]; }
 export interface ChoicePanel { id: string; title: string; mode: 'sample' | 'live'; type: 'clarification' | 'comparison'; options: ChoiceOption[]; selectedId?: string; preferredId?: string; }
 export interface Thread { id: string; name: string; archived?: boolean; main?: boolean; messages: ChatMessage[]; updatedAt: string; }
