@@ -21,6 +21,7 @@
 ## 📚 Table of Contents
 
 - [🚀 Quick Start (Runnable)](#-quick-start-runnable)
+- [⚙️ Backend Setup (Step 0 from Plan_Backend.md)](#-backend-setup-step-0-from-plan_backendmd)
 - [🧰 Technology Used](#-technology-used)
 - [🏗️ Best-Fit Architecture](#-best-fit-architecture)
 - [✅ Prerequisites](#-prerequisites)
@@ -71,6 +72,95 @@ pnpm dev
     <td>Requires <code>OPENAI_API_KEY</code></td>
   </tr>
 </table>
+
+---
+
+## ⚙️ Backend Setup (Step 0 from Plan_Backend.md)
+
+Use this before implementing backend APIs from `plan_backend.md`.
+
+### Prerequisites
+
+| Requirement | Recommended | Purpose |
+|---|---|---|
+| Node.js | 22.x LTS (min 20.19+) | API runtime |
+| pnpm | 10.x | Workspace install/scripts |
+| Docker Desktop | Latest | Postgres/Redis/object store for backend dev |
+| Git | Latest | Source control |
+
+### Install
+
+```powershell
+# Repo root
+pnpm install
+
+# Backend only (optional)
+pnpm --filter @helm/api install
+```
+
+### Configure env
+
+```powershell
+Copy-Item apps\api\.env.example apps\api\.env
+```
+
+Minimum current backend env (`apps/api/.env`):
+
+```env
+PORT=8787
+OPENAI_API_KEY=        # optional now; required for real AI chat
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Planned backend env (add as backend features are implemented):
+
+```env
+NODE_ENV=development
+DATABASE_URL=postgres://helm:helm@localhost:5432/helm
+REDIS_URL=redis://localhost:6379
+SESSION_SECRET=replace-with-long-random-secret
+CORS_ORIGIN=http://localhost:5173
+OBJECT_STORE_ENDPOINT=http://localhost:9000
+OBJECT_STORE_BUCKET=helm
+OBJECT_STORE_ACCESS_KEY=minio
+OBJECT_STORE_SECRET_KEY=minio123
+```
+
+> [!CAUTION]
+> Do not commit `.env` files or secrets. Keep `.env.example` safe and non-sensitive.
+
+### Backend skeleton dependencies (when implementing Step 0)
+
+```powershell
+pnpm --filter @helm/api add zod pino pino-pretty dotenv
+# DB (choose one when starting §1+ persistence)
+pnpm --filter @helm/api add drizzle-orm pg
+pnpm --filter @helm/api add -D drizzle-kit @types/pg
+```
+
+### Run
+
+```powershell
+# API only
+pnpm dev:api
+
+# Web + API
+pnpm dev
+```
+
+### Verify
+
+- `http://localhost:8787/health` → `{ "ok": true, "service": "helm-api" }`
+- `GET http://localhost:8787/api/chat` → `{ "configured": false|true, "model": "..." }`
+- `http://localhost:5173` loads the web app.
+
+### Step 0 exit checklist
+
+- [ ] `pnpm install` completes.
+- [ ] `apps/api/.env` exists.
+- [ ] `pnpm dev:api` starts.
+- [ ] `/health` responds OK.
+- [ ] Before §1 APIs: DB/migrations, Zod env validation, request ID, error envelope, auth/owner-scope middleware scaffolded.
 
 ---
 
@@ -329,3 +419,9 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 <div align="center">
   <sub>Helm monorepo — built for cross-device iteration from a single UI codebase.</sub>
 </div>
+
+
+
+
+
+Read implement.md, book-apr.md, and Plan_Backend.md. Follow the session-start rule: report "I remember everything", summarize current backend status, and tell me the next step from Plan_Backend.md.

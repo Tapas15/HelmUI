@@ -1,0 +1,105 @@
+# Helm Backend Implementation Reference
+
+> **Assistant rule:** On every new session, read `implement.md` and `book-apr.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update both files when work changes. Strike through items/goals only when completed and verified.
+
+> **Plan source:** `Plan_Backend.md` (repo root) is the backend implementation plan/order of execution. `implement.md` tracks progress; `book-apr.md` tracks API-level status/verification.
+
+This document tracks backend implementation progress. When a task is fully completed and verified, mark it with a strikethrough.
+
+## Status Legend
+- [ ] Planned / not started
+- [~] In progress
+- [x] Implemented (verify before striking through)
+- ~~Strikethrough item~~ = Goal achieved / completed
+
+---
+
+## ~~Step 0 - Backend Installation and Setup~~
+
+**Goal achieved:** Backend skeleton runs, legacy endpoints preserved, baseline conventions added.
+
+### ~~Completed checklist~~
+- ~~[x] Split `apps/api/src/index.ts` into modular skeleton: `app.ts`, `server.ts` role kept in `index.ts`, `config/env.ts`, `lib/logger.ts`, `middleware/*`, `routes/*`, `types/express.d.ts`.~~
+- ~~[x] Added Zod env validation (`NODE_ENV`, `PORT`, `CORS_ORIGIN`, `OPENAI_*`, `SESSION_SECRET`, `DATABASE_URL`, `REDIS_URL`).~~
+- ~~[x] Added request/correlation ID middleware; response includes `x-request-id`.~~
+- ~~[x] Added standard error envelope `{ error: { code, message, retryable, details? } }`, Zod validation helper, 404 handler, async-safe error handler.~~
+- ~~[x] Added Pino structured logging with redaction for auth/cookies/secrets/tokens.~~
+- ~~[x] Added auth scaffold: `requireAuth`/`optionalAuth`, local dev user (`usr_local_dev`) for Step 0 only.~~
+- ~~[x] Preserved legacy endpoints: `GET /health`, `GET /api/chat`, `POST /api/chat`, `/api/copilotkit`.~~
+- ~~[x] Added new baseline endpoints: `GET /v1/health`, `GET /v1/ready`, `GET /v1/me`, `PATCH /v1/me/preferences` (scaffold).~~
+- ~~[x] Updated `apps/api/.env.example`; created local `apps/api/.env` when missing (gitignored).~~
+- ~~[x] Added deps: `zod`, `pino`, `pino-http`, `pino-pretty`.~~
+
+### ~~Verification~~
+- ~~`pnpm --filter @helm/api typecheck` - pass~~
+- ~~`pnpm --filter @helm/api build` - pass~~
+- ~~Smoke test: `/health`, `/api/chat`, `/v1/ready`, `/v1/me` returned expected JSON~~
+
+### Notes / follow-ups
+- `/v1/ready` reports DB/Redis as `not_configured` until wired.
+- Auth is a dev scaffold; replace with real session/OIDC before production.
+- DB/migrations, idempotency storage, real audit/event persistence still pending for �1+.
+- Detailed API/status log maintained in ook-apr.md.
+
+---
+
+## Step 1 - App Shell / Navigation / Identity (plan_backend.md §1)
+- [ ] `GET /v1/me` real user/profile from DB/session
+- [ ] `GET/PATCH /v1/agent/identity` persisted identity
+- [ ] `GET/PATCH /v1/me/preferences` persisted preferences/theme sync
+- [ ] `GET /v1/workspace/summary` counts/badges/active task
+- [ ] Threads: `GET/POST /v1/threads`, `PATCH /v1/threads/:id`, `POST /v1/threads/:id/archive`
+- [ ] Notifications: `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all`
+- [ ] Frontend `store.tsx` wired to backend for shell data
+
+## Step 2 - Chat / AI (plan_backend.md §2)
+- [ ] Persisted thread messages + chat runs/streaming
+- [ ] `POST /v1/chat/:runId/cancel`
+- [ ] Card hydration endpoints
+- [ ] Choice selection endpoint
+- [ ] Attachments upload/attach
+- [ ] Computer session endpoints
+
+## Step 3 - Activity / Tasks / Approvals (plan_backend.md §3)
+- [ ] Activity feed
+- [ ] Task lifecycle + events replay
+- [ ] Action proposals/approve/deny/audit with idempotency+hash+expiry
+
+## Step 4 - Ideas (plan_backend.md §4)
+- [ ] Ideas list/refresh/accept/dismiss
+
+## Step 5 - Goals (plan_backend.md §5)
+- [ ] Goals CRUD + milestone toggle/status transitions
+
+## Step 6 - Apps / Connections / Memory / Identity (plan_backend.md §6)
+- [ ] Connections/OAuth/capabilities
+- [ ] Memory CRUD with policy/audit
+- [ ] Agent identity settings persistence
+
+## Step 7 - Mail (plan_backend.md §7)
+- [ ] Mail read/thread/drafts/import
+- [ ] Send via approval action only
+
+## Step 8 - Calendar (plan_backend.md §8)
+- [ ] Calendar read range/detail
+- [ ] Create/update/delete via approval action
+
+## Step 9 - Browser / Agent Computer (plan_backend.md §9)
+- [ ] Browser sessions list/create/detail/stream/control/close
+
+## Step 10 - Files / Documents (plan_backend.md §10)
+- [ ] Files list/detail/content/fields/upload/import/fill with signed/authorized access
+
+## Step 11 - Agent Tools -> Backend Capability Mapping (plan_backend.md §11)
+- [ ] Backend tool registry, schema validation, policy gate, approval/receipt integration
+
+## Step 12 - Cross-Cutting Backend Requirements (plan_backend.md §12)
+- [ ] Auth/session hardening
+- [ ] Persistence replaces localStorage as source of truth
+- [ ] Realtime + replay
+- [ ] Action safety/idempotency/audit
+- [ ] Object storage + signed URLs
+- [ ] Workers/jobs
+- [ ] Search/indexing
+- [ ] Permissions/privacy/redaction
+- [ ] Observability/metrics/traces/rate limits
