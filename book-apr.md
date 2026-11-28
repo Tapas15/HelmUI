@@ -3,6 +3,12 @@
 > **Tracking rule:** This file is the detailed API/status log. `implement.md` is the source-of-action/progress tracker. Always read `implement.md` first at session start, then update both files when work changes.
 > **Plan source:** `Plan_Backend.md` (repo root) defines the implementation order/steps to follow.
 
+## Product/Deployment Context (remember always)
+- **Product direction:** Cross-platform app (web, desktop/Tauri, mobile/Capacitor) with cloud-deployed backend.
+- **Business model:** User's business decision; codebase may be open-source or closed-source later. Keep architecture flexible and avoid hard-coding distribution assumptions.
+- **Workflows:** Support user/business workflows as first-class product capability (tasks, approvals, automations, integrations, auditability).
+- **Design implication:** Backend APIs must stay portable, secure, multi-device ready, and deployable to cloud environments.
+
 ## Session Start Rule (for assistant)
 - On every new session: read `implement.md` and `book-apr.md`.
 - Report: "I remember everything" and summarize current step/status from these files.

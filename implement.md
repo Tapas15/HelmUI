@@ -4,6 +4,12 @@
 
 > **Plan source:** `Plan_Backend.md` (repo root) is the backend implementation plan/order of execution. `implement.md` tracks progress; `book-apr.md` tracks API-level status/verification.
 
+## Product/Deployment Context (remember always)
+- **Product direction:** Cross-platform app (web, desktop/Tauri, mobile/Capacitor) with cloud-deployed backend.
+- **Business model:** User's business decision; codebase may be open-source or closed-source later. Keep architecture flexible and avoid hard-coding distribution assumptions.
+- **Workflows:** Support user/business workflows as first-class product capability (tasks, approvals, automations, integrations, auditability).
+- **Design implication:** Backend APIs must stay portable, secure, multi-device ready, and deployable to cloud environments.
+
 This document tracks backend implementation progress. When a task is fully completed and verified, mark it with a strikethrough.
 
 ## Status Legend
