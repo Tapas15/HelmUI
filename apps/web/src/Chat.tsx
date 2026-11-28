@@ -1,7 +1,9 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, FileText, Plus, Square, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import { Btn, Card, CheckRow, ErrorNotice } from './ui';
+import { Btn, Card, CheckRow, Mascot } from './ui';
+import { ContextPanel } from './Today';
+import { useDevice } from './device';
 import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import type { ChatCard, ChoicePanel } from './types';
@@ -25,7 +27,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
   return (
     <div className="thread-card">
       <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>Browser</div><div className="small">{b.title}</div></div></div>
-      <div style={{ background: '#fff', borderRadius: 12, padding: 24, textAlign: 'center', color: '#697176' }}>{b.url}</div>
+      <div style={{ background:'var(--surface)', borderRadius: 12, padding: 24, textAlign: 'center', color: 'var(--muted)' }}>{b.url}</div>
       <Btn small onClick={() => open({ type: 'browser', browser: b })}>Take control</Btn>
     </div>
   );
@@ -36,7 +38,7 @@ function FileCardInline({ fileId }: { fileId: string }) {
   if (!f) return null;
   return (
     <button className="card file-card" onClick={() => open({ type: 'file', file: f })}>
-      <div className="file-preview"><div className="file-paper"><div className="row" style={{ gap: 5, marginBottom: 15 }}><FileText size={13} color="#1473c8" /><span style={{ fontSize: 7, color: '#1473c8' }}>DOCUMENT</span></div><div className="file-lines"><span style={{ width: '100%', background: '#a4bed0' }} /><span style={{ width: '75%' }} /><span style={{ width: '90%' }} /><span style={{ width: '95%' }} /><span style={{ width: '60%' }} /></div></div></div>
+      <div className="file-preview"><div className="file-paper"><div className="row" style={{ gap: 5, marginBottom: 15 }}><FileText size={13} color="var(--accent)" /><span style={{ fontSize: 7, color: 'var(--accent)' }}>DOCUMENT</span></div><div className="file-lines"><span style={{ width: '100%', background: '#a4bed0' }} /><span style={{ width: '75%' }} /><span style={{ width: '90%' }} /><span style={{ width: '95%' }} /><span style={{ width: '60%' }} /></div></div></div>
       <div style={{ padding: 21 }}><div style={{ fontWeight: 600 }}>{f.name}</div><div className="small">{f.pageCount} pages · PDF</div></div>
     </button>
   );
@@ -65,10 +67,10 @@ function Choices({ panel, messageId }: { panel: ChoicePanel; messageId: string }
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {panel.options.map((o) => (
-            <div key={o.id} style={{ background: '#f6f7f8', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div key={o.id} style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontWeight: 600 }}>{o.label}</div>
               {o.details.length > 0 && <div className="muted">{o.details.map((d) => `• ${d}`).join('\n')}</div>}
-              {o.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: '#1473c8' }}>{s.title}</a>)}
+              {o.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: 'var(--accent)' }}>{s.title}</a>)}
               <Btn small primary disabled={disabled} onClick={() => chooseOption(threadId, messageId, o.id)}>Choose this option</Btn>
             </div>
           ))}
@@ -86,61 +88,93 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   return null;
 }
 
+const SLASH = [
+  { cmd: '/plan', label: 'Plan my day', prompt: 'Plan my day' },
+  { cmd: '/inbox', label: 'Catch me up on email', prompt: 'Summarize my unread email' },
+  { cmd: '/trip', label: 'Prepare the aquarium trip', prompt: 'Help me prepare the aquarium trip' },
+  { cmd: '/web', label: 'Browse Hacker News', prompt: 'Check out Hacker News for cool stuff' },
+  { cmd: '/summarize', label: 'Summarize a website', prompt: 'Summarize copilotkit.ai' },
+];
+const SUGGESTIONS = ['Plan my day', 'Prepare the aquarium trip', 'Summarize copilotkit.ai', 'Find cool things on Hacker News'];
+
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, workspace, navigate } = useStore();
+  const { threads, threadId, sendMessage, workspace, agent } = useStore();
+  const { isDesktop } = useDevice();
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
-  const [away, setAway] = useState(false);
   const [busy, setBusy] = useState(false);
-  const logRef = useRef<HTMLDivElement>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const visible = thread.messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+  const thinking = busy;
+  const slashMatches = useMemo(() => draft.startsWith('/') && !draft.includes(' ') ? SLASH.filter(s => s.cmd.startsWith(draft.toLowerCase())) : [], [draft]);
 
-  useEffect(() => { if (!away) logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [thread.messages.length, away]);
-  const onScroll = () => { const el = logRef.current; if (!el) return; setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 100); };
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
+  useEffect(() => { setSlashIndex(0); }, [draft]);
+  // Auto-grow the composer
+  useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
-  function submit() {
-    const text = draft.trim();
-    if (!text || busy) return;
+  function send(text: string) {
     const files = workspace.files.filter((f) => attachments.includes(f.id));
     const full = text + (files.length ? `\n\nAttached documents: ${files.map((f) => `${f.name} (artifact ID: ${f.id})`).join(', ')}` : '');
     setDraft(''); setAttachments([]); setPicking(false); setBusy(true);
     sendMessage(full);
-    setTimeout(() => setBusy(false), 500);
+    setTimeout(() => setBusy(false), 700);
+  }
+  function submit() {
+    if (slashMatches.length) { send(slashMatches[slashIndex].prompt); return; }
+    const text = draft.trim();
+    if (!text || busy) return;
+    send(text);
   }
 
   return (
-    <div className="chat">
-      <div className="chat-log" ref={logRef} onScroll={onScroll}>
-        {!visible.length ? (
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 15, padding: '34px 0' }}>
-            <div style={{ fontSize: 28, letterSpacing: -1, textAlign: 'center', maxWidth: 350 }}>A little help. A lot more room for life.</div>
-            <div className="muted" style={{ maxWidth: 320, textAlign: 'center' }}>Tell me what’s on your mind. I can make a plan, work with your apps, and use my computer to help.</div>
-            <div style={{ width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-              {[['Find cool things on Hacker News', 'Check out Hacker News for cool stuff'], ['Summarize copilotkit.ai', 'Summarize copilotkit.ai']].map(([label, prompt]) => <Btn key={label} onClick={() => sendMessage(prompt)}>{label}</Btn>)}
-              <Btn onClick={() => navigate('goals')}>Keep an eye on a website</Btn>
+    <div className="chat-layout">
+      <div className="chat">
+        <div className="chat-log" aria-live="polite">
+          {visible.length <= 1 && (
+            <div className="chat-empty">
+              <Mascot size={72} variant={agent.identity.avatar || 'sky'} />
+              <h2>A little help. A lot more room for life.</h2>
+              <p className="muted" style={{ maxWidth: 380 }}>Tell me what’s on your mind. I can make a plan, work with your apps, and use my computer — and I’ll always ask before acting for you.</p>
+              <p className="small">Tip: type <span className="kbd">/</span> for shortcuts</p>
+            </div>
+          )}
+          {visible.length > 1 && visible.map((m) => (
+            <div key={m.id} className={`msg-group ${m.role}`}>
+              <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>
+              {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
+            </div>
+          ))}
+          {thinking && <div className="msg-group assistant"><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
+          <div ref={endRef} />
+        </div>
+
+        <div className="chat-dock">
+          {visible.length <= 2 && !draft && <div className="suggestions">{SUGGESTIONS.map(s => <button key={s} className="suggestion" onClick={() => send(s)}>{s}</button>)}</div>}
+          {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
+          <div className={`composer ${focused ? 'focus' : ''}`}>
+            {slashMatches.length > 0 && <div className="slash-menu" role="listbox">{slashMatches.map((s, i) => <button key={s.cmd} className={`slash-item ${i === slashIndex ? 'active' : ''}`} onMouseDown={(e) => { e.preventDefault(); send(s.prompt); }}><code>{s.cmd}</code>{s.label}</button>)}</div>}
+            {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
+            <div className="composer-row">
+              <button className="icon-btn" aria-label="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }}><Plus size={22} /></button>
+              <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder={isDesktop ? "Message Helm, or type / for shortcuts" : "Message Helm…"}
+                onKeyDown={(e) => {
+                  if (slashMatches.length && e.key === 'ArrowDown') { e.preventDefault(); setSlashIndex(i => Math.min(slashMatches.length - 1, i + 1)); }
+                  else if (slashMatches.length && e.key === 'ArrowUp') { e.preventDefault(); setSlashIndex(i => Math.max(0, i - 1)); }
+                  else if (e.key === 'Escape' && slashMatches.length) setDraft('');
+                  else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+                }} />
+              <button className={`send-btn ${draft.trim() ? 'ready' : ''}`} aria-label={busy ? 'Stop reply' : 'Send message'} disabled={!draft.trim() && !busy} onClick={() => (busy ? setBusy(false) : submit())}>{busy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2} />}</button>
             </div>
           </div>
-        ) : visible.map((m) => (
-          <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: m.role === 'user' ? 'flex-end' : 'flex-start', gap: 8 }}>
-            <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>
-            {m.cards?.map((c, i) => <div key={i} style={{ maxWidth: '95%', width: c.type === 'choices' || c.type === 'task' || c.type === 'artifact' ? '100%' : undefined }}><CardView card={c} messageId={m.id} /></div>)}
-          </div>
-        ))}
-        {busy && <div className="msg assistant" style={{ width: 74 }}><div className="row" style={{ gap: 7 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: '#697176', opacity: .4 }} /><span style={{ width: 8, height: 8, borderRadius: 4, background: '#697176', opacity: .75 }} /><span style={{ width: 8, height: 8, borderRadius: 4, background: '#697176', opacity: .5 }} /></div></div>}
-      </div>
-      {away && <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}><Btn small icon={ArrowDown} onClick={() => { setAway(false); logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }}>Latest messages</Btn></div>}
-      {picking && <Card style={{ marginBottom: 12, padding: 15 }}><div style={{ fontWeight: 600, marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
-      <div className={`composer ${focused ? 'focus' : ''}`}>
-        {attachments.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap', padding: 9 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="row" onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))} style={{ gap: 7, maxWidth: '100%', background: '#edf7fd', border: 0, borderRadius: 16, padding: '8px 11px' }}><FileText size={14} color="#1473c8" /><span style={{ fontSize: 12, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span><X size={13} color="#697176" /></button>)}</div>}
-        <div className="composer-row">
-          <button className="icon-btn" aria-label="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? '#edf7fd' : 'transparent' }}><Plus size={24} /></button>
-          <textarea aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-          <button className={`send-btn ${draft.trim() ? 'ready' : ''}`} aria-label={busy ? 'Stop reply' : 'Send message'} disabled={!draft.trim() && !busy} onClick={() => (busy ? setBusy(false) : submit())}>{busy ? <Square size={18} fill="#11191c" strokeWidth={0} /> : <ArrowUp size={25} strokeWidth={1.8} />}</button>
         </div>
       </div>
+      <ContextPanel />
     </div>
   );
 }

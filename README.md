@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # Helm
 
@@ -289,6 +289,21 @@ The UI is modified from one place:
 | Vite build/dev hangs or times out | Stale Node/Vite process or env issue | Stop Node processes, retry `pnpm install`, then `pnpm --filter @helm/web dev` or `build`. |
 
 </details>
+
+---
+
+## ✨ Redesign (branch `redesign`)
+
+| Area | What changed |
+|---|---|
+| **Design system** | All colours, radii, shadows and motion are CSS variables in `apps/web/src/styles.css`. Change the look from one place. |
+| **Dark mode** | System / Light / Dark, toggled from the sidebar or top bar (`apps/web/src/theme.ts`). |
+| **Today home** | New dashboard (`Today.tsx`): greeting, "Ask Helm" box, stats, approvals with one-tap Approve, schedule, inbox, ideas. |
+| **Desktop layout** | Sidebar with counts and side chats; chat gets an "at a glance" panel. Phones keep the bottom nav (now with labels). |
+| **Command palette** | `Ctrl/⌘ + K` to jump anywhere, run actions, review approvals, or ask Helm (`CommandPalette.tsx`). |
+| **Chat** | Suggestion chips, `/` slash commands, typing indicator, auto-growing composer. |
+| **Performance** | CopilotKit is lazy-loaded only when the runtime is reachable: main bundle **4.06 MB → 433 KB**. |
+| **Fixes** | No more blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
 
 ---
 

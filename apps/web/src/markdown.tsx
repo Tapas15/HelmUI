@@ -1,4 +1,4 @@
-﻿import MarkdownIt from 'markdown-it';
+import MarkdownIt from 'markdown-it';
 import { useMemo } from 'react';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });

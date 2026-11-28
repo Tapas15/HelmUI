@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { CalendarDays, Check, Download, Edit3, FileText, Globe2, Mail, Monitor, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
@@ -27,9 +27,9 @@ function ComputerSheet() {
   return <Sheet title="Agent computer" subtitle="Your agent works here. Step in whenever you need." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['Browser','Terminal','Files'] as const).map(t => <Btn key={t} small primary={tab===t} onClick={()=>setTab(t)}>{t}</Btn>)}</div>
-      {tab==='Browser' && <><Card style={{background:'#edf7fd'}}><div className="row" style={{gap:12}}><Monitor size={28} color="#1473c8"/><div><div style={{fontWeight:600}}>Browser connected</div><div className="muted">Your agent’s browser and documents, in one place.</div></div></div></Card>
+      {tab==='Browser' && <><Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12}}><Monitor size={28} color="var(--accent)"/><div><div style={{fontWeight:600}}>Browser connected</div><div className="muted">Your agent’s browser and documents, in one place.</div></div></div></Card>
         <div><Field label="Website address" value={url} onChange={(e:any)=>setUrl(e.target.value)} placeholder="https://example.com" /><Btn primary icon={PlusIcon} disabled={!url.trim()} onClick={()=>{ try { const b=createBrowser(url); setUrl(''); open({type:'browser',browser:b}); } catch(e:any){ setError(e.message); } }}>Open a browser session</Btn><ErrorNotice error={error} /></div>
-        {workspace.browsers.map(b => <div key={b.id} className="thread-card"><div className="row"><div className="link-icon" style={{width:36,height:36,borderRadius:9}}><Globe2 size={20} color="#1473c8"/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{b.title}</div><div className="small">{b.status}</div></div></div><div style={{background:'#fff',borderRadius:12,padding:24,color:'#697176',textAlign:'center'}}>{b.url}</div><Btn small onClick={()=>open({type:'browser',browser:b})}>Take control</Btn></div>)}</>}
+        {workspace.browsers.map(b => <div key={b.id} className="thread-card"><div className="row"><div className="link-icon" style={{width:36,height:36,borderRadius:9}}><Globe2 size={20} color="var(--accent)"/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{b.title}</div><div className="small">{b.status}</div></div></div><div style={{background:'var(--surface)',borderRadius:12,padding:24,color:'var(--muted)',textAlign:'center'}}>{b.url}</div><Btn small onClick={()=>open({type:'browser',browser:b})}>Take control</Btn></div>)}</>}
       {tab==='Terminal' && <Card><div style={{fontWeight:600,marginBottom:8}}>Terminal</div><div className="muted">A Linux workspace is available in the full desktop runtime. In this web replica, terminal actions are represented as task results and activity.</div></Card>}
       {tab==='Files' && <><div style={{fontWeight:600}}>Documents</div><div className="small">PDFs saved from mail, browser downloads, and your uploads.</div>{workspace.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages · PDF`} onClick={()=>open({type:'file',file:f})} />)}<Btn icon={PlusIcon} onClick={()=>{ close(); navigate('files'); }}>Import a document</Btn></>}
     </div>
@@ -44,9 +44,9 @@ function ReviewSheet() {
   const pending = action.status === 'awaiting_review';
   return <Sheet title={pending ? 'One last look' : action.title} subtitle="Review this exact action before it changes your connected account." onClose={close}>
     <div className="stack">
-      <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'#f0eefa'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' · ')}</div></div><Chip tint={pending?'#f0eefa':'#e3f3e8'}>{statusLabel(action.status)}</Chip></div>
+      <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' · ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
       <Card>{Object.entries(action.data).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k}</div><div style={{whiteSpace:'pre-wrap'}}>{Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '') || 'None'}</div></div>)}</Card>
-      {action.result && <Card style={{background:'#e3f3e8'}}>{action.result}</Card>}
+      {action.result && <Card style={{background:'var(--success-soft)'}}>{action.result}</Card>}
       {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} onClick={()=>decideAction(action.id,'approve')}>Approve</Btn><Btn icon={X} onClick={()=>decideAction(action.id,'deny')}>Don’t proceed</Btn></div> : <Btn onClick={close}>Done</Btn>}
     </div>
   </Sheet>;
@@ -102,7 +102,7 @@ function FileSheet() {
   const [values, setValues] = useState<Record<string, string | boolean>>(Object.fromEntries((f.fields||[]).filter(field=>field.type!=='unsupported').map(field => [field.name, field.type==='checkbox' ? field.value==='true' : field.value])));
   return <Sheet title={f.name} subtitle={`${f.pageCount} pages · ${Math.max(1,Math.round(f.size/1024))} KB · ${f.source}`} onClose={close} wide>
     <div className="stack">
-      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><FileText size={42} color="#697176"/><div className="muted">PDF preview placeholder in web replica</div><div className="small">{f.url}</div></div></Card>
+      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><FileText size={42} color="var(--muted)"/><div className="muted">PDF preview placeholder in web replica</div><div className="small">{f.url}</div></div></Card>
       <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn></div>
       {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} · unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={()=>{ const copy=fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
     </div>
@@ -115,7 +115,7 @@ function BrowserSheet() {
   const b = detail.browser;
   return <Sheet title={b.title} subtitle={`${b.status} · ${b.url}`} onClose={close} wide>
     <div className="stack">
-      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'#f3f4f5',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><Globe2 size={42} color="#697176"/><div style={{fontWeight:600}}>{b.title}</div><div className="muted">{b.url}</div><div className="small">Live browser console connects to the worker in the full runtime. This replica shows session state and controls.</div></div></Card>
+      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'var(--surface-2)',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><Globe2 size={42} color="var(--muted)"/><div style={{fontWeight:600}}>{b.title}</div><div className="muted">{b.url}</div><div className="small">Live browser console connects to the worker in the full runtime. This replica shows session state and controls.</div></div></Card>
       <div className="row" style={{flexWrap:'wrap'}}><Btn icon={RotateCw} onClick={()=>{}}>Refresh connection</Btn>{b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ closeBrowser(b.id); close(); }}>Close session</Btn>}</div>
     </div>
   </Sheet>;

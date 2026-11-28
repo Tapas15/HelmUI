@@ -1,4 +1,4 @@
-﻿import type { AgentWorkspace, Workspace, Thread } from './types';
+import type { AgentWorkspace, Workspace, Thread } from './types';
 import { nowIso } from './utils';
 
 const today = new Date();
@@ -44,7 +44,7 @@ export const initialAgent: AgentWorkspace = {
     { id:'task1', title:'Prepare aquarium trip', prompt:'Help me get ready for the aquarium trip', kind:'plan', status:'waiting_input', plan:[{id:'p1',title:'Find trip email',status:'succeeded',detail:'Found permission slip message.'},{id:'p2',title:'Review exhibit options',status:'running',detail:'Comparing hands-on exhibits.'},{id:'p3',title:'Prepare next steps',status:'pending'}], evidence:[{id:'ev1',kind:'mail',title:'Aquarium trip permission slip',excerpt:'Please review and sign the attached permission slip...'},{id:'ev2',kind:'web',title:'Rocky Shore',excerpt:'Bat-ray touch pool and hands-on experiences.',url:'https://www.montereybayaquarium.org/visit/exhibits/rocky-shore'}], input:{}, state:{}, createdAt: isoDay(0,9,0), updatedAt: isoDay(0,9,35), artifactIds:['art1'], suggestions:['Something hands-on'] },
   ],
   goals: [
-    { id:'g1', title:'Build a three-month emergency fund', description:'Save steadily and review spending monthly.', category:'Finances', status:'active', milestones:[{id:'gm1',title:'Track monthly spending',done:true},{id:'gm2',title:'Save first ,000',done:false},{id:'gm3',title:'Automate monthly transfer',done:false}], createdAt: isoDay(-20,8,0) },
+    { id:'g1', title:'Build a three-month emergency fund', description:'Save steadily and review spending monthly.', category:'Finances', status:'active', milestones:[{id:'gm1',title:'Track monthly spending',done:true},{id:'gm2',title:'Save first $1,000',done:false},{id:'gm3',title:'Automate monthly transfer',done:false}], createdAt: isoDay(-20,8,0) },
   ],
   monitors: [
     { id:'mon1', taskId:'task1', title:'Aquarium ticket availability', url:'https://www.montereybayaquarium.org/visit', condition:'contains', value:'Tickets available', intervalMinutes:30, status:'active', nextCheckAt: isoDay(0,10,30), lastCheckedAt: isoDay(0,10,0), lastValue:'Tickets available for selected dates', checks:12 },

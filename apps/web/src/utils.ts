@@ -1,5 +1,5 @@
-﻿export const colors = {
-  canvas: '#fcfcfc', card: '#fff', text: '#11191c', muted: '#697176', line: '#eeeef0', blue: '#c8e7ff', blueDark: '#1473c8', sky: '#edf7fd', green: '#e3f3e8', lavender: '#f0eefa', orange: '#fdf0df', danger: '#aa4a45',
+export const colors = {
+  canvas: 'var(--bg)', card: 'var(--surface)', text: 'var(--text)', muted: 'var(--muted)', line: 'var(--line)', blue: 'var(--accent-tint)', blueDark: 'var(--accent)', sky: 'var(--accent-soft)', green: 'var(--success-soft)', lavender: 'var(--violet-soft)', orange: 'var(--warm-soft)', danger: 'var(--danger)',
 };
 export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 10)}`;
 export const nowIso = () => new Date().toISOString();
