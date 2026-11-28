@@ -81,7 +81,6 @@ export default function AppShell() {
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
-            {section === 'chat' && <button className="computer-pill" onClick={() => open({ type: 'computer' })}><Monitor size={14} />Computer · ready<span className="dot" /></button>}
             {!device.isDesktop && bell}
           </div>
         </header>

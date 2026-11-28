@@ -122,7 +122,9 @@ html.desktop .sidebar { display: flex; flex-direction: column; gap: 6px; positio
 .side-foot { display: flex; align-items: center; gap: 8px; padding: 10px 4px 0 12px; border-top: 1px solid var(--line); }
 
 /* Top bar */
-.topbar { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: calc(10px + var(--safe-top)) 0 10px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.topbar { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: calc(10px + var(--safe-top)) 0 10px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); flex-wrap: wrap; }
+.topbar-subrow { width: 100%; order: 4; display: flex; justify-content: center; padding-bottom: 2px; }
+.topbar-subrow .computer-pill { width: 100%; max-width: 320px; justify-content: center; }
 .topbar-identity { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: none; padding: 4px 8px; border-radius: var(--radius-md); }
 .topbar-identity .text { min-width: 0; text-align: left; }
 .topbar-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
@@ -136,6 +138,9 @@ html:not(.desktop) .topbar-title { display: none; }
 .badge-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--attention); border: 2px solid var(--bg); }
 .computer-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 13px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .computer-pill:hover { border-color: var(--line-strong); color: var(--text); }
+.side-brand + .computer-pill { width: calc(100% - 16px); margin: 0 8px 12px; justify-content: center; }
+.topbar-subrow { width: 100%; display: flex; justify-content: center; padding-bottom: 2px; }
+.topbar-subrow .computer-pill { width: 100%; justify-content: center; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
 .dot.off { background: var(--faint); }
 
@@ -330,5 +335,4 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
   .msg { max-width: 90%; }
   .card { border-radius: var(--radius-md); padding: 16px; }
   .page-title { font-size: 25px; }
-  .computer-pill { display: none; }
 }
