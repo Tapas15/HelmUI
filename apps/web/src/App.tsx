@@ -44,6 +44,7 @@ export default function AppShell() {
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review · ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input · ${activeTask.title}` : activeTask.title) : 'Here when you need me';
+  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'computer' })}><Monitor size={14} />Computer · ready<span className="dot" /></button> : null;
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
@@ -60,6 +61,7 @@ export default function AppShell() {
         <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
+      {computerPill}
       <nav className="side-nav">{nav.map(item => <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => { if (item.id === 'chat') setThreadId('main'); navigate(item.id); }}>
         <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
       </button>)}</nav>
@@ -81,8 +83,10 @@ export default function AppShell() {
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
+            {device.isDesktop && computerPill}
             {!device.isDesktop && bell}
           </div>
+          {!device.isDesktop && computerPill && <div className="topbar-subrow">{computerPill}</div>}
         </header>
 
         <div className="content" data-device={device.kind}>
