@@ -1,4 +1,4 @@
-import { Bell, Check, Lightbulb, Menu, MessageCircle, Monitor, PanelsTopLeft, Plus, Shapes, SquareCheck, X } from 'lucide-react';
+import { Bell, Check, Lightbulb, Menu, MessageCircle, Monitor, Palette, PanelsTopLeft, Plus, Shapes, SquareCheck, X } from 'lucide-react';
 import { useMemo, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -31,11 +31,22 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
 };
 
 export default function AppShell() {
-  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread } = useStore();
+  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme } = useStore();
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+
+  const themes = [
+    { id: 'sand', name: 'Sand', accent: '#0f7a6c', bg: '#f7f5f0' },
+    { id: 'muse', name: 'Muse White', accent: '#111113', bg: '#ffffff' },
+    { id: 'transparent', name: 'Transparent', accent: '#0f7a6c', bg: 'rgba(255,255,255,0.45)' },
+    { id: 'midnight', name: 'Midnight', accent: '#c9a55c', bg: '#121418' },
+    { id: 'ocean', name: 'Ocean', accent: '#1f6feb', bg: '#f3f7fa' },
+    { id: 'rose', name: 'Rose', accent: '#b45c5c', bg: '#fbf6f5' },
+    { id: 'graphite', name: 'Graphite', accent: '#3d3d46', bg: '#f4f4f5' },
+  ];
 
   const pending = agent.notifications.filter(n => !n.read).length + workspace.actions.filter(a => a.status === 'awaiting_review').length;
   const counts: Partial<Record<Section, number>> = {
@@ -44,6 +55,7 @@ export default function AppShell() {
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review · ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input · ${activeTask.title}` : activeTask.title) : 'Here when you need me';
+  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'computer' })}><Monitor size={14} />Computer · ready<span className="dot" /></button> : null;
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
@@ -60,6 +72,18 @@ export default function AppShell() {
         <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
+      <button className="side-link" onClick={() => setThemeOpen(v => !v)} aria-expanded={themeOpen} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme}</span></button>
+      {themeOpen && <div className="theme-popover side" role="dialog" aria-label="Appearance">
+        <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={() => setThemeOpen(false)} /></div>
+        <div className="theme-grid">
+          {themes.map(t => <button key={t.id} className={`theme-option ${theme===t.id ? 'active' : ''}`} onClick={() => { setTheme(t.id); notify(`${t.name} theme applied.`); }}>
+            <span className="theme-swatch" style={{background:`linear-gradient(135deg, ${t.bg}, ${t.accent})`}}><span className="theme-dot" style={{background:t.accent}}/></span>
+            <span className="theme-name">{t.name}</span>
+            {theme===t.id && <Check size={14} />}
+          </button>)}
+        </div>
+      </div>}
+      {computerPill}
       <nav className="side-nav">{nav.map(item => <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => { if (item.id === 'chat') setThreadId('main'); navigate(item.id); }}>
         <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
       </button>)}</nav>
@@ -75,15 +99,27 @@ export default function AppShell() {
       <div className="main-inner">
         <header className="topbar">
           {!device.isDesktop && <IconBtn icon={Menu} label="Open conversations and menu" onClick={() => setMenuOpen(true)} />}
-          <button className="topbar-identity" onClick={() => navigate('activity')} aria-label={`Open ${agent.identity.name} activity and approvals`}>
+          <button className="topbar-identity" onClick={() => setThemeOpen(v => !v)} aria-label={`Open appearance settings. Current theme: ${theme}`} aria-expanded={themeOpen}>
             <Mascot size={40} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
             <div className="text"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
-            {section === 'chat' && <button className="computer-pill" onClick={() => open({ type: 'computer' })}><Monitor size={14} />Computer · ready<span className="dot" /></button>}
+            {device.isDesktop && computerPill}
             {!device.isDesktop && bell}
           </div>
+          {!device.isDesktop && computerPill && <div className="topbar-subrow">{computerPill}</div>}
+          {themeOpen && <div className="theme-popover" role="dialog" aria-label="Appearance">
+            <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={() => setThemeOpen(false)} /></div>
+            <div className="small muted" style={{marginBottom:12}}>Choose a premium color setting.</div>
+            <div className="theme-grid">
+              {themes.map(t => <button key={t.id} className={`theme-option ${theme===t.id ? 'active' : ''}`} onClick={() => { setTheme(t.id); notify(`${t.name} theme applied.`); }}>
+                <span className="theme-swatch" style={{background:`linear-gradient(135deg, ${t.bg}, ${t.accent})`}}><span className="theme-dot" style={{background:t.accent}}/></span>
+                <span className="theme-name">{t.name}</span>
+                {theme===t.id && <Check size={14} />}
+              </button>)}
+            </div>
+          </div>}
         </header>
 
         <div className="content" data-device={device.kind}>
