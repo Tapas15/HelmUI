@@ -5,37 +5,69 @@
    Palette: warm sand surfaces + a calm teal accent (pairs with the capybara).
    ========================================================================= */
 
-:root {
-  /* Surfaces */
-  --bg: #f7f5f0;
-  --surface: #ffffff;
-  --surface-2: #f1eee7;
-  --surface-3: #e8e4da;
+/* Theme presets - user selectable */
+:root, [data-theme="sand"] {
+  --bg: #f7f5f0; --surface: #ffffff; --surface-2: #f1eee7; --surface-3: #e8e4da;
   --overlay: rgba(28, 33, 30, 0.38);
+  --text: #1d2420; --muted: #5c6560; --faint: #8c948f;
+  --line: #e6e1d6; --line-strong: #d6d0c3;
+  --accent: #0f7a6c; --accent-strong: #0a6357; --accent-soft: #e2f1ed; --accent-tint: #c4e5dc; --on-accent: #ffffff;
+  --success: #2c8a4b; --success-soft: #e4f3e7;
+  --warm-soft: #fcf0da; --violet-soft: #f9ecdc; --attention: #b26a12;
+  --danger: #b4443a; --danger-soft: #fbebe8;
+  --shadow-sm: 0 1px 2px rgba(40, 35, 25, 0.06); --shadow-md: 0 6px 20px rgba(40, 35, 25, 0.08); --shadow-lg: 0 20px 50px rgba(40, 35, 25, 0.18);
+  color-scheme: light;
+}
+[data-theme="midnight"] {
+  --bg: #121418; --surface: #1a1d24; --surface-2: #232833; --surface-3: #2d3442;
+  --overlay: rgba(0,0,0,0.55);
+  --text: #eef1f5; --muted: #a8b0bd; --faint: #758091;
+  --line: #2d3442; --line-strong: #3b4557;
+  --accent: #c9a55c; --accent-strong: #ddb96d; --accent-soft: rgba(201,165,92,0.14); --accent-tint: rgba(201,165,92,0.28); --on-accent: #16181d;
+  --success: #57b87a; --success-soft: rgba(87,184,122,0.14);
+  --warm-soft: rgba(201,165,92,0.12); --violet-soft: rgba(160,140,200,0.14); --attention: #e0b05a;
+  --danger: #e06b62; --danger-soft: rgba(224,107,98,0.14);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3); --shadow-md: 0 8px 24px rgba(0,0,0,0.35); --shadow-lg: 0 20px 50px rgba(0,0,0,0.45);
+  color-scheme: dark;
+}
+[data-theme="ocean"] {
+  --bg: #f3f7fa; --surface: #ffffff; --surface-2: #e8eff5; --surface-3: #dbe6ef;
+  --overlay: rgba(20,35,50,0.38);
+  --text: #182532; --muted: #566b7c; --faint: #8499a8;
+  --line: #dde7ee; --line-strong: #cad8e3;
+  --accent: #1f6feb; --accent-strong: #1559c7; --accent-soft: #e7f0fd; --accent-tint: #c9ddfb; --on-accent: #ffffff;
+  --success: #2d8a5b; --success-soft: #e4f3ea;
+  --warm-soft: #fff4de; --violet-soft: #edf0fc; --attention: #b07a14;
+  --danger: #c44b4b; --danger-soft: #fdeaea;
+  --shadow-sm: 0 1px 2px rgba(20,40,60,0.06); --shadow-md: 0 6px 20px rgba(20,40,60,0.08); --shadow-lg: 0 20px 50px rgba(20,40,60,0.16);
+  color-scheme: light;
+}
+[data-theme="rose"] {
+  --bg: #fbf6f5; --surface: #ffffff; --surface-2: #f5ecea; --surface-3: #ede0dc;
+  --overlay: rgba(45,30,30,0.38);
+  --text: #2a2020; --muted: #6e5e5e; --faint: #9a8a8a;
+  --line: #eadedd; --line-strong: #dccbc8;
+  --accent: #b45c5c; --accent-strong: #964747; --accent-soft: #f8ebea; --accent-tint: #efd2d0; --on-accent: #ffffff;
+  --success: #3a8a5d; --success-soft: #e5f3ea;
+  --warm-soft: #fcf0e2; --violet-soft: #f5ebf3; --attention: #b07a20;
+  --danger: #b4443a; --danger-soft: #fbebe8;
+  --shadow-sm: 0 1px 2px rgba(50,30,30,0.05); --shadow-md: 0 6px 20px rgba(50,30,30,0.07); --shadow-lg: 0 20px 50px rgba(50,30,30,0.14);
+  color-scheme: light;
+}
+[data-theme="graphite"] {
+  --bg: #f4f4f5; --surface: #ffffff; --surface-2: #ebebed; --surface-3: #e0e0e3;
+  --overlay: rgba(20,20,24,0.4);
+  --text: #1c1c20; --muted: #5f6168; --faint: #90939b;
+  --line: #e2e2e6; --line-strong: #d0d0d6;
+  --accent: #3d3d46; --accent-strong: #25252c; --accent-soft: #ececef; --accent-tint: #d8d8de; --on-accent: #ffffff;
+  --success: #2f8652; --success-soft: #e5f3ea;
+  --warm-soft: #f7f1e4; --violet-soft: #eeeeF5; --attention: #a87318;
+  --danger: #b44a42; --danger-soft: #fbeae8;
+  --shadow-sm: 0 1px 2px rgba(20,20,30,0.06); --shadow-md: 0 6px 20px rgba(20,20,30,0.08); --shadow-lg: 0 20px 50px rgba(20,20,30,0.16);
+  color-scheme: light;
+}
 
-  /* Text — darker than before for easier reading */
-  --text: #1d2420;
-  --muted: #5c6560;
-  --faint: #8c948f;
-
-  /* Lines */
-  --line: #e6e1d6;
-  --line-strong: #d6d0c3;
-
-  /* Brand + meaning */
-  --accent: #0f7a6c;
-  --accent-strong: #0a6357;
-  --accent-soft: #e2f1ed;
-  --accent-tint: #c4e5dc;
-  --on-accent: #ffffff;
-  --success: #2c8a4b;
-  --success-soft: #e4f3e7;
-  --warm-soft: #fcf0da;
-  --violet-soft: #f9ecdc;   /* "needs you" (approvals) — warm amber tint */
-  --attention: #b26a12;
-  --danger: #b4443a;
-  --danger-soft: #fbebe8;
-
+:root {
   /* Shape */
   --radius-xs: 8px;
   --radius-sm: 12px;
@@ -43,11 +75,6 @@
   --radius-lg: 20px;
   --radius-xl: 26px;
   --radius-pill: 999px;
-
-  /* Depth */
-  --shadow-sm: 0 1px 2px rgba(40, 35, 25, 0.06);
-  --shadow-md: 0 6px 20px rgba(40, 35, 25, 0.08);
-  --shadow-lg: 0 20px 50px rgba(40, 35, 25, 0.18);
 
   /* Motion */
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -84,7 +111,6 @@
   font-size: 16px;
   color: var(--text);
   background: var(--bg);
-  color-scheme: light;
 }
 
 /* ---------- Base ---------- */
@@ -336,3 +362,14 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
   .card { border-radius: var(--radius-md); padding: 16px; }
   .page-title { font-size: 25px; }
 }
+
+.theme-popover { position:absolute; top:calc(100% + 4px); left:12px; right:12px; max-width:360px; padding:16px; border-radius:var(--radius-lg); background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow-lg); z-index:40; }
+.theme-popover.side { position:static; max-width:none; margin:0 0 12px; box-shadow:var(--shadow-md); }
+.theme-popover-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+.theme-grid { display:grid; gap:8px; }
+.theme-option { display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface-2); color:var(--text); font-size:14px; font-weight:600; text-align:left; }
+.theme-option:hover { border-color:var(--line-strong); background:var(--surface); }
+.theme-option.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-strong); }
+.theme-swatch { width:34px; height:34px; border-radius:10px; border:1px solid color-mix(in srgb, var(--line-strong) 70%, transparent); display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.theme-dot { width:10px; height:10px; border-radius:50%; box-shadow:0 0 0 2px rgba(255,255,255,.65); }
+.theme-name { flex:1; }

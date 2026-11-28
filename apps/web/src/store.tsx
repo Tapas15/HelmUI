@@ -8,6 +8,7 @@ import { browserAddress, browserSite, nowIso, uid } from './utils';
 type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
+  theme: string; setTheme: (t: string) => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void;     close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
   sendMessage: (text: string) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
@@ -32,6 +33,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => ls('helm:threads', initialThreads));
+  const [theme, setThemeState] = useState<string>(() => { try { return localStorage.getItem('helm:theme') || 'sand'; } catch { return 'sand'; } });
   const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
@@ -52,6 +54,9 @@ export function Provider({ children }: { children: ReactNode }) {
     detectProvider().then(p => { if (!alive) return; providerRef.current = p; setAiMode(p ? p.mode : 'scripted'); setAiLabel(p ? p.label : 'Demo'); });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('helm:theme', theme); } catch {} }, [theme]);
+  const setTheme = (t: string) => setThemeState(t);
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
@@ -164,6 +169,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => ({
     workspace, agent, threads, section, detail, threadId, toast,
     aiMode, aiLabel, aiBusy, stopReply: () => abortRef.current?.abort(),
+    theme, setTheme,
     navigate, open, close, notify, ask, setThreadId, refresh,
     newThread: () => { const id = uid('thread'); const t: Thread = { id, name: 'New side chat', updatedAt: nowIso(), messages: [{ id: uid('a'), role:'assistant', text:'This is a side chat. How can I help?' }] }; setThreads(ts => [t, ...ts]); setThreadId(id); setSection('chat'); },
     renameThread: (id, name) => setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name }))),
@@ -201,7 +207,7 @@ export function Provider({ children }: { children: ReactNode }) {
     createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
     closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
     delegateTask: (input) => createTaskRecord(input),
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }
