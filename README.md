@@ -292,22 +292,19 @@ The UI is modified from one place:
 
 ---
 
-## ✨ Redesign (branch `redesign`)
+## ✨ Redesign & fixes
+
+Same product, same screens and the same flow as the original (Chat first; Chat, Activity, Ideas, Goals, Apps). What changed:
 
 | Area | What changed |
 |---|---|
-| **Design system** | All colours, radii, shadows and motion are CSS variables in `apps/web/src/styles.css`. Change the look from one place. |
-| **Dark mode** | System / Light / Dark, toggled from the sidebar or top bar (`apps/web/src/theme.ts`). |
-| **Today home** | New dashboard (`Today.tsx`): greeting, "Ask Helm" box, stats, approvals with one-tap Approve, schedule, inbox, ideas. |
-| **Desktop layout** | Sidebar with counts and side chats; chat gets an "at a glance" panel. Phones keep the bottom nav (now with labels). |
-| **Command palette** | `Ctrl/⌘ + K` to jump anywhere, run actions, review approvals, or ask Helm (`CommandPalette.tsx`). |
-| **Chat** | Suggestion chips, `/` slash commands, typing indicator, auto-growing composer. |
-| **Performance** | CopilotKit is lazy-loaded only when the runtime is reachable: main bundle **4.06 MB → 433 KB**. |
-| **Real AI chat** | The main chat now uses a real model with tools (`ai.ts`, `agent.ts`): it reads your mail, drafts replies, proposes events, creates goals, tracks sites and remembers preferences. Emails and calendar changes always become an approval card first. |
-| **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or scripted demo replies when neither is available. |
-| **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (demo workspace until Gmail is connected). |
-| **Static build** | `pnpm --filter @helm/web build:static` builds a host-anywhere version without CopilotKit. |
-| **Fixes** | No more blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
+| **Look** | New calm palette (warm sand + teal), friendlier type (Plus Jakarta Sans), larger text and tap targets, labelled navigation. All colours are tokens in `apps/web/src/styles.css`. |
+| **Layout** | On wide screens the same destinations and side chats sit in a sidebar; phones keep the bottom navigation. |
+| **Real AI chat** | The main chat uses a real model with tools (`ai.ts`, `agent.ts`) built on the app's existing functions: read/search mail, draft email, propose event, create goal, track a website, remember, open a screen. Emails and calendar changes always become an approval card first. |
+| **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or the original scripted replies. |
+| **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (sample workspace until Gmail is connected). |
+| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB → ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
+| **Fixes** | No blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
 
 ---
 

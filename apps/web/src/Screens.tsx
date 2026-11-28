@@ -11,6 +11,51 @@ function Avatar({ name, i=0 }: { name: string; i?: number }) {
   return <div className="avatar" style={{background:bg}}>{initials}</div>;
 }
 
+// Original Today dashboard (kept as in the source repo; navigating to "today" opens Chat).
+export function TodayScreen() {
+  const { workspace: w, navigate, open, ask } = useStore();
+  const pending = w.actions.filter(a => a.status === 'awaiting_review');
+  const unread = w.mail.filter(m => m.unread);
+  const today = new Date().toISOString().slice(0,10);
+  const events = w.events.filter(e => (e.allDay ? e.start.slice(0,10) : e.start.slice(0,10)) === today).sort((a,b)=>a.start.localeCompare(b.start));
+  return <div className="stack">
+    <div className="hero">
+      <div style={{flex:1,display:'flex',flexDirection:'column',gap:15,zIndex:1}}>
+        <div className="row" style={{gap:7}}><Sparkles size={13} color="var(--accent)"/><span className="label" style={{color:'var(--accent)'}}>A little clarity, every day</span></div>
+        <h2>Your day, with a little<br/>more room to breathe.</h2>
+        <p className="muted" style={{maxWidth:420,color:'var(--muted)'}}>{events.length ? `${events.length} things on your calendar` : 'Your calendar has room'}{unread.length ? `, ${unread.length} unread emails` : ''}.<br/>Let’s make space for what matters.</p>
+        <div><Btn primary icon={Sparkles} onClick={() => ask('Help me plan my day')}>Plan my day</Btn></div>
+      </div>
+      <div className="hero-art"><div className="hero-circle"/><div className="hero-ring"/><img src={`${import.meta.env.BASE_URL}capybara.png`} alt="" style={{width:94,height:94,position:'relative',objectFit:'contain'}} /><div className="float-card" style={{top:17,left:-19,transform:'rotate(-7deg)'}}><Check size={14} color="var(--success)"/>A lighter day</div><div className="float-card" style={{bottom:18,right:-8,transform:'rotate(5deg)'}}><CalendarDays size={17} color="var(--accent)"/>Everything, together</div></div>
+    </div>
+    <div className="stats">
+      {[{label:'UNREAD EMAILS',value:unread.length,note:'A fresh look at your inbox',icon:Mail,section:'mail' as const,tint:'var(--accent-soft)'},{label:'ON THE CALENDAR',value:events.length,note:'Make room for your priorities',icon:CalendarDays,section:'calendar' as const,tint:'var(--success-soft)'},{label:'WAITING FOR YOU',value:pending.length,note:'Your review keeps things moving',icon:ShieldCheck,section:'activity' as const,tint:'var(--violet-soft)'}].map(item => <button key={item.label} className="card stat" onClick={()=>navigate(item.section)} style={{textAlign:'left'}}>
+        <div className="between"><span className="label" style={{fontSize:9,letterSpacing:1}}>{item.label}</span><span className="link-icon" style={{width:31,height:31,borderRadius:10,background:item.tint}}><item.icon size={15}/></span></div>
+        <div className="value">{String(item.value).padStart(2,'0')}</div><div className="small" style={{fontSize:10}}>{item.note}</div>
+      </button>)}
+    </div>
+    <div className="two-col">
+      <Card><SectionHeading title="On your calendar" action="Full calendar" onClick={()=>navigate('calendar')} />
+        {events.length ? events.slice(0,3).map((e,i)=><AgendaRow key={e.id} event={e} i={i} />) : <Empty icon={CalendarDays} title="Some breathing room" detail="No events scheduled today." />}
+        <button className="row" style={{gap:8,paddingTop:15,marginTop:9,borderTop:'1px solid var(--line)',background:'none',borderLeft:0,borderRight:0,borderBottom:0,width:'100%',color:'var(--muted)'}} onClick={()=>open({type:'event'})}><Plus size={15}/>Make time for something</button>
+      </Card>
+      <Card><SectionHeading title="From your inbox" action="Open mail" onClick={()=>navigate('mail')} />
+        {w.mail.length ? w.mail.slice(0,3).map((m,i)=><button key={m.id} className="list-row" style={{width:'100%',textAlign:'left',background:'none',borderLeft:0,borderRight:0,borderBottom:0,cursor:'pointer'}} onClick={()=>open({type:'mail',mail:m})}><Avatar name={m.sender} i={i}/><div style={{flex:1,minWidth:0}}><div className="between"><div style={{fontSize:12,fontWeight:600}}>{m.sender}</div><div className="small" style={{fontSize:10}}>{fmtTime(m.date)}</div></div><div style={{fontSize:12,lineHeight:'18px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{m.subject}</div><div className="small" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{m.body.replace(/\n/g,' ')}</div></div>{m.unread && <div style={{width:5,height:5,borderRadius:4,background:'#78abd0'}}/>}</button>) : <Empty icon={Inbox} title="Inbox is quiet" detail="Connect Google to bring your messages here." />}
+      </Card>
+    </div>
+    <div className="two-col">
+      <Card style={{background:'var(--surface-2)'}}><SectionHeading title="A hand with the little things" /><p className="muted" style={{marginBottom:15}}>Start with a thought. We’ll take it from there.</p>
+        {['What needs my attention today?','Help me catch up on my inbox','Show my recent documents'].map(p => <button key={p} className="between" style={{width:'100%',padding:'13px 0',border:0,borderTop:'1px solid var(--line)',background:'none',textAlign:'left'}} onClick={()=>ask(p)}><span style={{fontSize:12}}>{p}</span><ArrowUpRight size={15} color="var(--muted)"/></button>)}
+      </Card>
+      <Card><SectionHeading title={pending.length ? 'Ready for your review' : 'Recent activity'} action="View all" onClick={()=>navigate('activity')} />
+        {pending.length ? pending.slice(0,3).map(a => <LinkRow key={a.id} title={a.title} detail="Prepared · waiting for your approval" onClick={()=>open({type:'review',action:a})} icon={ShieldCheck} tint="var(--violet-soft)" />)
+        : w.activity.slice(0,3).map(a => <div key={a.id} className="row" style={{gap:13,padding:'12px 0'}}><div className="link-icon" style={{width:32,height:32,background:'var(--success-soft)'}}><Check size={14}/></div><div style={{flex:1}}><div style={{fontSize:12}}>{a.title}</div><div className="small">{relativeDate(a.date)}</div></div></div>)}
+        {!pending.length && !w.activity.length && <div className="muted">Your workspace is ready. Things you do here will appear in your activity.</div>}
+      </Card>
+    </div>
+  </div>;
+}
+
 export function AgendaRow({ event: e, i=0 }: { event: CalendarEvent; i?: number }) {
   const { open } = useStore();
   return <button className="agenda-row" onClick={()=>open({type:'event', event:e})}><div className="agenda-time"><div style={{fontSize:11}}>{e.allDay ? 'All day' : fmtTime(e.start, e.timeZone)}</div>{!e.allDay && <div className="small" style={{fontSize:10}}>{fmtTime(e.end, e.timeZone)}</div>}</div><div className="agenda-bar" style={{background:['#bcdaeb','#c7d6ab','#d9cdea'][i%3]}}/><div style={{flex:1}}><div style={{fontSize:13,fontWeight:500}}>{e.title}</div><div className="small" style={{fontSize:11}}>{e.location || (e.attendees.length ? `${e.attendees.length} attendees` : 'Time for you')}</div></div><ChevronRight size={14} color="var(--muted)"/></button>;

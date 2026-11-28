@@ -32,7 +32,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => ls('helm:threads', initialThreads));
-  const [section, setSection] = useState<Section>('today');
+  const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
   const [toast, setToast] = useState('');
@@ -59,7 +59,7 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
 
   const notify = (msg: string) => setToast(msg);
-  const navigate = (s: Section) => { setSection(s === 'connections' ? 'apps' : s); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
+  const navigate = (s: Section) => { setSection(s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
   const open = (d?: Detail) => setDetail(d);
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
   const close = () => setDetail(undefined);
