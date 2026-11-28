@@ -1,6 +1,8 @@
 # Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md` and `book-apr.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update both files when work changes. Strike through items/goals only when completed and verified.
+> **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md`.
+> **Git rule:** Never commit or push unless the user explicitly asks. Always ask before making any commit or push.
 
 > **Plan source:** `Plan_Backend.md` (repo root) is the backend implementation plan/order of execution. `implement.md` tracks progress; `book-apr.md` tracks API-level status/verification.
 

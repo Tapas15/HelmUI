@@ -11,8 +11,10 @@
 
 ## Session Start Rule (for assistant)
 - On every new session: read `implement.md` and `book-apr.md`.
+- When user says "read implement.md", read `implement.md`, `book-apr.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md`.
 - Report: "I remember everything" and summarize current step/status from these files.
 - Follow `Plan_Backend.md` order; do not skip cross-cutting safety requirements for implemented APIs.
+- **Git rule:** Never commit or push unless the user explicitly asks. Always ask before making any commit or push.
 - When a task/goal is achieved and verified, strike it through in `implement.md` and mark verified here.
 
 ## Current Snapshot
