@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarDays, Check, Download, Edit3, FileText, Globe2, Mail, Monitor, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
+import { api, type ActionAuditDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { TaskDetail, NotificationsSheet } from './AgentScreens';
 import { fmtDate, fmtTime, statusLabel } from './utils';
@@ -39,15 +40,28 @@ function PlusIcon(props:any){ return <span style={{display:'inline-flex'}}><X {.
 
 function ReviewSheet() {
   const { detail, workspace, close, decideAction } = useStore();
+  const [busy, setBusy] = useState<'approve'|'deny'|null>(null);
+  const [audit, setAudit] = useState<ActionAuditDto[]>([]);
+  const [auditError, setAuditError] = useState('');
   if (detail?.type !== 'review') return null;
   const action = workspace.actions.find(a => a.id === detail.action.id) || detail.action;
   const pending = action.status === 'awaiting_review';
+  useEffect(() => {
+    let alive = true;
+    setAuditError('');
+    api.get<{ audit: ActionAuditDto[] }>(`/v1/actions/${action.id}/audit`)
+      .then((r) => { if (alive) setAudit(r.audit || []); })
+      .catch((e: any) => { if (alive) setAuditError(e?.message || 'Failed to load audit'); });
+    return () => { alive = false; };
+  }, [action.id, action.status]);
+  const run = async (decision: 'approve'|'deny') => { setBusy(decision); try { await decideAction(action.id, decision); } finally { setBusy(null); } };
   return <Sheet title={pending ? 'One last look' : action.title} subtitle="Review this exact action before it changes your connected account." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' · ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
       <Card>{Object.entries(action.data).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k}</div><div style={{whiteSpace:'pre-wrap'}}>{Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '') || 'None'}</div></div>)}</Card>
       {action.result && <Card style={{background:'var(--success-soft)'}}>{action.result}</Card>}
-      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} onClick={()=>decideAction(action.id,'approve')}>Approve</Btn><Btn icon={X} onClick={()=>decideAction(action.id,'deny')}>Don’t proceed</Btn></div> : <Btn onClick={close}>Done</Btn>}
+      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approving…':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Declining…':'Don’t proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
+      <Card><SectionHeading title="Audit trail" /><ErrorNotice error={auditError} />{audit.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{statusLabel(ev.event)}</div><div className="small">{fmtDate(ev.createdAt)} · {fmtTime(ev.createdAt)}</div></div>{ev.idempotencyKey && <div className="small">Idempotency: {ev.idempotencyKey}</div>}</div>)}{!audit.length && !auditError && <div className="muted">No audit events yet.</div>}</Card>
     </div>
   </Sheet>;
 }
@@ -76,7 +90,7 @@ function EmailSheet() {
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
       {!!workspace.files.length && <Card style={{padding:16}}><div style={{fontWeight:600,marginBottom:8}}>Attachments</div>{workspace.files.map(f => <CheckRow key={f.id} label={`${f.name} · ${Math.max(1,Math.round(f.size/1024))} KB`} checked={attachments.includes(f.id)} onChange={()=>setAttachments(a=>a.includes(f.id)?a.filter(x=>x!==f.id):[...a,f.id])} />)}</Card>}
       <ErrorNotice error={error} />
-      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=createAction('email.send',{ to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>Save draft</Btn></div>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>Save draft</Btn></div>
     </div>
   </Sheet>;
 }
@@ -90,7 +104,7 @@ function EventSheet() {
     <div className="stack">
       <Field label="Event title" value={title} onChange={(ev:any)=>setTitle(ev.target.value)} /><Field label="Date" type="date" value={date} onChange={(ev:any)=>setDate(ev.target.value)} /><div className="two-col"><Field label="Start" type="time" value={start} onChange={(ev:any)=>setStart(ev.target.value)} /><Field label="End" type="time" value={end} onChange={(ev:any)=>setEnd(ev.target.value)} /></div>
       <Field label="Location or meeting link" value={location} onChange={(ev:any)=>setLocation(ev.target.value)} /><Field label="Attendees" value={attendees} onChange={(ev:any)=>setAttendees(ev.target.value)} placeholder="Email addresses, separated by commas" /><Field label="Notes" textarea value={desc} onChange={(ev:any)=>setDesc(ev.target.value)} />
-      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={()=>{ const startIso=new Date(`${date}T${start}:00`).toISOString(); const endIso=new Date(`${date}T${end}:00`).toISOString(); const data={ calendarId:e?.calendarId||'primary', title, start:startIso, end:endIso, allDay:false, timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone, location, description:desc, attendees: attendees.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean), ...(e?{eventId:e.id}:{}) }; const action=createAction(e?'calendar.update':'calendar.create', data, e?`Update event: ${title}`:`Create event: ${title}`); open({type:'review',action}); }}>Review {e?'changes':'event'}</Btn>{e && <Btn danger icon={Trash2} onClick={()=>{ const action=createAction('calendar.delete',{ calendarId:e.calendarId, eventId:e.id, title:e.title }, `Delete event: ${e.title}`); open({type:'review',action}); }}>Review deletion</Btn>}</div>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const startIso=new Date(`${date}T${start}:00`).toISOString(); const endIso=new Date(`${date}T${end}:00`).toISOString(); const data={ calendarId:e?.calendarId||'primary', title, start:startIso, end:endIso, allDay:false, timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone, location, description:desc, attendees: attendees.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean), ...(e?{eventId:e.id}:{}) }; const action=await createAction(e?'calendar.update':'calendar.create', data, e?`Update event: ${title}`:`Create event: ${title}`); open({type:'review',action}); }}>Review {e?'changes':'event'}</Btn>{e && <Btn danger icon={Trash2} onClick={async ()=>{ const action=await createAction('calendar.delete',{ calendarId:e.calendarId, eventId:e.id, title:e.title }, `Delete event: ${e.title}`); open({type:'review',action}); }}>Review deletion</Btn>}</div>
     </div>
   </Sheet>;
 }
@@ -123,13 +137,13 @@ function BrowserSheet() {
 
 function DelegateSheet() {
   const { detail, close, delegateTask, open } = useStore();
-  const [prompt, setPrompt] = useState(''); const [kind, setKind] = useState<'plan'|'document'|'finance'|'agent'>('plan');
+  const [prompt, setPrompt] = useState(''); const [kind, setKind] = useState<'plan'|'document'|'finance'|'agent'>('plan'); const [busy, setBusy] = useState(false);
   if (detail?.type !== 'delegate') return null;
   return <Sheet title="Hand over an outcome" subtitle="Helm saves a plan and keeps working on the server." onClose={close}>
     <div className="stack">
       <div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General task':statusLabel(k)}</Btn>)}</div>
       <Field label="What would you like done?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Make a practical plan for my week" />
-      <Btn primary disabled={!prompt.trim()} onClick={()=>{ const task = delegateTask({ prompt, kind, goalId: detail.goalId, milestoneId: detail.milestoneId }); open({type:'task', taskId: task.id}); }}>Delegate task</Btn>
+      <Btn primary disabled={!prompt.trim() || busy} onClick={async ()=>{ setBusy(true); try { const task = await delegateTask({ prompt, kind, goalId: detail.goalId, milestoneId: detail.milestoneId }); open({type:'task', taskId: task.id}); } finally { setBusy(false); } }}>{busy ? 'Delegating…' : 'Delegate task'}</Btn>
     </div>
   </Sheet>;
 }

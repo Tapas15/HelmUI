@@ -1,7 +1,7 @@
 ﻿import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type MePayload, type NotificationDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
+import { api, type ActionDto, type ActivityDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -18,9 +18,9 @@ type Ctx = {
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
   acceptIdea: (id: string) => void; dismissIdea: (id: string) => void; refreshIdeas: () => void;
-  createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => ActionProposal; decideAction: (id: string, decision: 'approve' | 'deny') => void;
+  createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Artifact; fillFile: (fileId: string, values: Record<string, string | boolean>) => Artifact;
-  createBrowser: (url: string) => BrowserSession; closeBrowser: (id: string) => void; delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => AgentTask;
+  createBrowser: (url: string) => BrowserSession; closeBrowser: (id: string) => void; delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   shellReady: boolean; shellError?: string;
 };
 
@@ -42,6 +42,20 @@ function threadFromDto(dto: ThreadDto, existing?: Thread): Thread {
 }
 function messageFromDto(dto: ThreadMessageDto): ChatMessage {
   return { id: dto.id, role: dto.role === 'system' ? 'assistant' : dto.role, text: dto.text || '', cards: (dto.cards as any[]) || [] };
+}
+function actionFromDto(dto: ActionDto): ActionProposal {
+  return { id: dto.id, title: dto.title, kind: dto.kind, data: dto.data || {}, status: dto.status as any, hash: dto.hash, createdAt: dto.createdAt, expiresAt: dto.expiresAt, result: dto.result, error: dto.error, account: dto.account };
+}
+function taskFromDto(dto: TaskDto): AgentTask {
+  return {
+    id: dto.id, title: dto.title, prompt: dto.prompt, kind: dto.kind as any, status: dto.status as any,
+    goalId: dto.goalId, milestoneId: dto.milestoneId, plan: (dto.plan || []) as any, evidence: (dto.evidence || []) as any,
+    input: dto.input || {}, state: dto.state || {}, createdAt: dto.createdAt, updatedAt: dto.updatedAt, nextRunAt: dto.nextRunAt,
+    actionId: dto.actionId, result: dto.result, error: dto.error, question: dto.question, suggestions: dto.suggestions || [], artifactIds: dto.artifactIds || [],
+  };
+}
+function activityFromDto(dto: ActivityDto): Workspace['activity'][number] {
+  return { id: dto.id, title: dto.title, detail: dto.detail, date: dto.date, status: dto.status, actionId: dto.actionId, taskId: dto.taskId } as any;
 }
 function notificationFromDto(n: NotificationDto): AgentWorkspace['notifications'][number] {
   return { id: n.id, title: n.title, body: n.body, read: n.read, createdAt: n.createdAt, taskId: n.taskId || undefined, actionId: n.actionId || undefined } as any;
@@ -74,13 +88,14 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[]) => {
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = []) => {
     setThemeState(me.preferences?.theme || 'sand');
-    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email } }));
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto) }));
     setAgent(a => ({
       ...a,
       identity: { ...a.identity, ...me.identity },
       notifications: notifDtos.map(notificationFromDto) as any,
+      tasks: tasks.map(taskFromDto),
     }));
     setThreads(prev => {
       const byId = new Map(prev.map(t => [t.id, t]));
@@ -108,12 +123,15 @@ export function Provider({ children }: { children: ReactNode }) {
   const bootstrapShell = async () => {
     try {
       await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
-      const [me, threadsRes, notifsRes] = await Promise.all([
+      const [me, threadsRes, notifsRes, actionsRes, tasksRes, activityRes] = await Promise.all([
         api.get<MePayload>('/v1/me'),
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
+        api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => ({ actions: [] as ActionDto[] })),
+        api.get<{ tasks: TaskDto[] }>('/v1/tasks').catch(() => ({ tasks: [] as TaskDto[] })),
+        api.get<{ activity: ActivityDto[] }>('/v1/activity').catch(() => ({ activity: [] as ActivityDto[] })),
       ]);
-      applyShell(me, threadsRes.threads || [], notifsRes.notifications || []);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || []);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
       setThreadId(active);
       await loadThreadMessages(active);
@@ -230,7 +248,7 @@ export function Provider({ children }: { children: ReactNode }) {
     const addCard = (card: ChatCard) => patchMessage(tid, assistantId, m => ({ ...m, cards: [...(m.cards || []), card] }));
     const tools = buildTools({
       workspace: () => wsRef.current, agent: () => agentRef.current,
-      navigate: s => navigate(s), createAction: (k, d, t) => value.createAction(k, d, t),
+      navigate: s => navigate(s), createAction: (k, d, t) => { void value.createAction(k, d, t); return { id: uid('action'), title: t, kind: k, data: d, status: 'awaiting_review', hash: '', createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString() } as ActionProposal; },
       createGoal: input => value.createGoal(input), createMonitor: input => value.createMonitor(input),
       addMemory: t => value.addMemory(t), addCard,
     });
@@ -355,28 +373,50 @@ export function Provider({ children }: { children: ReactNode }) {
     setGoalStatus: (goalId, status) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, status } : g) })),
     createMonitor: (input) => { const task = createTaskRecord({ title: `Monitor: ${input.title}`, prompt: `Watch ${input.url}`, kind: 'monitor' }); setAgent(a => ({ ...a, monitors: [{ id: uid('mon'), taskId: task.id, status: 'active', nextCheckAt: new Date(Date.now() + input.intervalMinutes * 60000).toISOString(), checks: 0, ...input }, ...a.monitors] })); },
     monitorAction: (id, action) => setAgent(a => ({ ...a, monitors: a.monitors.map(m => m.id !== id ? m : action==='pause' ? { ...m, status:'paused' } : action==='resume' ? { ...m, status:'active' } : action==='stop' ? { ...m, status:'stopped' } : { ...m, checks: m.checks+1, lastCheckedAt: nowIso(), lastValue: 'Checked successfully', nextCheckAt: new Date(Date.now()+m.intervalMinutes*60000).toISOString() }) })),
-    acceptIdea: (id) => { const idea = agent.ideas.find(i=>i.id===id); if (!idea) return; const task = createTaskRecord({ title: idea.title, prompt: idea.prompt, kind: idea.kind }); setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'accepted', taskId: task.id } : i) })); setDetail({ type:'task', taskId: task.id }); },
+    acceptIdea: (id) => { const idea = agent.ideas.find(i=>i.id===id); if (!idea) return; void value.delegateTask({ title: idea.title, prompt: idea.prompt, kind: idea.kind }).then((task) => { setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'accepted', taskId: task.id } : i) })); setDetail({ type:'task', taskId: task.id }); }); },
     dismissIdea: (id) => setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'dismissed' } : i) })),
     refreshIdeas: () => notify('Looking for new ideas from your connected sources.'),
-    createAction: (kind, data, title) => { const action: ActionProposal = { id: uid('action'), title, kind, data, status:'awaiting_review', hash: uid('hash'), createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString(), account: workspace.profile.email }; setWorkspace(w => ({ ...w, actions: [action, ...w.actions] })); return action; },
-    decideAction: (id, decision) => setWorkspace(w => {
-      const action = w.actions.find(a => a.id === id); if (!action) return w;
-      const d = action.data as any; const approve = decision === 'approve';
-      let events = w.events; let result: string | undefined;
-      if (approve && action.kind === 'email.send') result = `Sent to ${(d.to || []).join(', ')} (demo workspace — connect Gmail to send for real).`;
-      if (approve && action.kind === 'calendar.create') { events = [...w.events, { id: uid('e'), calendarId: d.calendarId || 'primary', title: d.title, start: d.start, end: d.end, allDay: !!d.allDay, timeZone: d.timeZone, location: d.location || '', description: d.description || '', attendees: d.attendees || [] }]; result = 'Added to your calendar.'; }
-      if (approve && action.kind === 'calendar.update' && d.eventId) { events = w.events.map(e => e.id === d.eventId ? { ...e, title: d.title, start: d.start, end: d.end, location: d.location, description: d.description } : e); result = 'Event updated.'; }
-      if (approve && action.kind === 'calendar.delete' && d.eventId) { events = w.events.filter(e => e.id !== d.eventId); result = 'Event removed.'; }
-      return { ...w, events,
-        actions: w.actions.map(a => a.id === id ? { ...a, status: approve ? 'succeeded' : 'denied', result } : a),
-        activity: [{ id: uid('act'), title: `${approve ? 'Approved' : 'Declined'}: ${action.title}`, detail: result || '', date: nowIso(), status: approve ? 'completed' : 'denied', actionId: id }, ...w.activity] };
-    }),
+    createAction: async (kind, data, title) => {
+      try {
+        const res = await api.post<{ action: ActionDto }>('/v1/actions', { title, kind, data });
+        const action = actionFromDto(res.action);
+        setWorkspace(w => ({ ...w, actions: [action, ...w.actions.filter(a => a.id !== action.id)] }));
+        void bootstrapShell();
+        return action;
+      } catch (err) {
+        console.error(err); notify('Failed to create action.');
+        const action: ActionProposal = { id: uid('action'), title, kind, data, status:'awaiting_review', hash: uid('hash'), createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString(), account: workspace.profile.email };
+        setWorkspace(w => ({ ...w, actions: [action, ...w.actions] }));
+        return action;
+      }
+    },
+    decideAction: async (id, decision) => {
+      try {
+        const res = await api.post<{ action: ActionDto }>(`/v1/actions/${id}/${decision}`, {}, );
+        const action = actionFromDto(res.action);
+        setWorkspace(w => ({ ...w, actions: w.actions.map(a => a.id === id ? action : a) }));
+        void bootstrapShell();
+      } catch (err) {
+        console.error(err); notify(`Failed to ${decision} action.`);
+      }
+    },
     saveDraft: (draft) => { setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: 'Draft saved', detail: draft.subject || 'Untitled draft', date: nowIso(), status:'completed' }, ...w.activity] })); notify('Draft saved.'); },
     importAttachment: (mail, attachmentId) => { const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`; const existing = workspace.files.find(f => f.name === name); if (existing) { setDetail({ type: 'file', file: existing }); return existing; } const file: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 245760, pageCount: 2, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Mail attachment', fields: attachmentId === 'f1' ? [{ name: 'student_name', value: '', type: 'text' }, { name: 'guardian_name', value: '', type: 'text' }, { name: 'emergency_phone', value: '', type: 'text' }, { name: 'can_attend', value: 'false', type: 'checkbox' }] : [] }; setWorkspace(w => ({ ...w, files: [file, ...w.files] })); return file; },
     fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
     createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
     closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
-    delegateTask: (input) => createTaskRecord(input),
+    delegateTask: async (input) => {
+      try {
+        const res = await api.post<{ task: TaskDto }>('/v1/tasks', input);
+        const task = taskFromDto(res.task);
+        setAgent(a => ({ ...a, tasks: [task, ...a.tasks.filter(t => t.id !== task.id)] }));
+        void bootstrapShell();
+        return task;
+      } catch (err) {
+        console.error(err); notify('Failed to delegate task.');
+        return createTaskRecord(input);
+      }
+    },
     shellReady, shellError,
   }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError]); // eslint-disable-line react-hooks/exhaustive-deps
 

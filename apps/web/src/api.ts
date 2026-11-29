@@ -48,6 +48,11 @@ export type ThreadMessageDto = { id: string; threadId: string; role: "user" | "a
 export type ChatRunDto = { id: string; status: string; threadId: string; assistantMessageId?: string | null };
 export type ChatRunResponse = { run: ChatRunDto; message?: { id: string; role: string; text: string } };
 export type UploadFileDto = { id: string; name: string; mimeType?: string | null; size?: number | null; url?: string | null; status?: string; note?: string };
+export type ActionDto = { id: string; title: string; kind: "email.send" | "calendar.create" | "calendar.update" | "calendar.delete"; data: Record<string, unknown>; status: string; hash: string; createdAt: string; expiresAt: string; result?: string; error?: string; account?: string };
+export type ActionAuditDto = { id: string; actionId: string; event: string; idempotencyKey?: string; requestHash?: string; detail?: Record<string, unknown>; createdAt: string };
+export type TaskDto = { id: string; title: string; prompt: string; kind: string; status: string; goalId?: string; milestoneId?: string; plan: any[]; evidence: any[]; input: Record<string, unknown>; state: Record<string, unknown>; createdAt: string; updatedAt: string; nextRunAt?: string; actionId?: string | null; result?: string; error?: string | null; question?: string; suggestions?: string[]; artifactIds?: string[] };
+export type TaskEventDto = { id: string; taskId: string; date: string; kind: string; title: string; detail: string; metadata?: Record<string, unknown> };
+export type ActivityDto = { id: string; title: string; detail: string; date: string; status: string; actionId?: string; taskId?: string; metadata?: Record<string, unknown> };
 
 export async function streamChatRun(
   body: { threadId: string; prompt: string },

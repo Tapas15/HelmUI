@@ -1,14 +1,33 @@
 ﻿import { Router } from "express";
+import { and, eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
+import { getDb } from "../db/client.js";
+import { actions, tasks } from "../db/schema.js";
 
 function notImplemented(entity: string) {
   return (_req: any, _res: any, next: any) => next(new AppError({ code: "not_implemented", message: `${entity} hydration not implemented yet`, status: 501, retryable: false }));
 }
 
 export const hydrationRouter = Router();
-hydrationRouter.get("/tasks/:id", requireAuth, notImplemented("Task"));
+hydrationRouter.get("/tasks/:id", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const id = String(req.params.id);
+    const [task] = await getDb().select().from(tasks).where(and(eq(tasks.id, id), eq(tasks.userId, userId))).limit(1);
+    if (!task) throw new AppError({ code: "not_found", message: "Task not found", status: 404, retryable: false });
+    res.json({ task });
+  } catch (err) { next(err); }
+});
 hydrationRouter.get("/browsers/:id", requireAuth, notImplemented("Browser"));
 hydrationRouter.get("/files/:id", requireAuth, notImplemented("File"));
 hydrationRouter.get("/artifacts/:id", requireAuth, notImplemented("Artifact"));
-hydrationRouter.get("/actions/:id", requireAuth, notImplemented("Action"));
+hydrationRouter.get("/actions/:id", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const id = String(req.params.id);
+    const [action] = await getDb().select().from(actions).where(and(eq(actions.id, id), eq(actions.userId, userId))).limit(1);
+    if (!action) throw new AppError({ code: "not_found", message: "Action not found", status: 404, retryable: false });
+    res.json({ action });
+  } catch (err) { next(err); }
+});

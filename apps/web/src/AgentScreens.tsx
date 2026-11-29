@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, FileText, Globe2, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, Settings2, ShieldCheck, Square, Target, Trash2, Users, X } from 'lucide-react';
 import { useStore } from './store';
+import { api, type TaskDto, type TaskEventDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { fmtDate, fmtTime, relativeDate, statusLabel } from './utils';
 import type { AgentTask, Goal, Idea, Monitor as MonitorType } from './types';
@@ -23,15 +24,45 @@ function EvidenceList({ items }: { items: { id: string; kind: string; title: str
 
 export function TaskDetail({ taskId }: { taskId: string }) {
   const { agent, close } = useStore();
-  const task = agent.tasks.find(t => t.id === taskId);
-  if (!task) return <Sheet title="Task unavailable" onClose={close}><div className="muted">This task is no longer available.</div></Sheet>;
-  const artifacts = agent.artifacts.filter(a => a.taskId === task.id);
-  return <Sheet title={task.title} subtitle={statusLabel(task.status)} onClose={close} wide>
+  const local = agent.tasks.find(t => t.id === taskId);
+  const [task, setTask] = useState<AgentTask | undefined>(local);
+  const [events, setEvents] = useState<TaskEventDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true); setError('');
+    Promise.all([
+      api.get<{ task: TaskDto }>(`/v1/tasks/${taskId}`).catch((e) => { throw e; }),
+      api.get<{ events: TaskEventDto[] }>(`/v1/tasks/${taskId}/events`).catch(() => ({ events: [] as TaskEventDto[] })),
+    ]).then(([tRes, eRes]) => {
+      if (!alive) return;
+      const dto = tRes.task;
+      setTask({
+        id: dto.id, title: dto.title, prompt: dto.prompt, kind: dto.kind as any, status: dto.status as any,
+        goalId: dto.goalId, milestoneId: dto.milestoneId, plan: (dto.plan || []) as any, evidence: (dto.evidence || []) as any,
+        input: dto.input || {}, state: dto.state || {}, createdAt: dto.createdAt, updatedAt: dto.updatedAt, nextRunAt: dto.nextRunAt,
+        actionId: dto.actionId, result: dto.result, error: dto.error, question: dto.question, suggestions: dto.suggestions || [], artifactIds: dto.artifactIds || [],
+      } as any);
+      setEvents(eRes.events || []);
+    }).catch((e: any) => { if (alive) setError(e?.message || 'Failed to load task'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [taskId]);
+
+  const current = task || local;
+  if (!current && loading) return <Sheet title="Loading task…" onClose={close}><div className="muted">Loading task details…</div></Sheet>;
+  if (!current) return <Sheet title="Task unavailable" onClose={close}><div className="muted">This task is no longer available.</div><ErrorNotice error={error} /></Sheet>;
+  const artifacts = agent.artifacts.filter(a => a.taskId === current.id);
+  return <Sheet title={current.title} subtitle={statusLabel(current.status)} onClose={close} wide>
     <div className="stack">
-      <Card><div className="small">Prompt</div><div style={{marginTop:6}}>{task.prompt}</div>{task.result && <><div className="small" style={{marginTop:12}}>Result</div><div style={{marginTop:6}}>{task.result}</div></>}</Card>
-      <Card><SectionHeading title="Plan" />{task.plan.map(s => <div key={s.id} className="between" style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div><div>{s.title}</div>{s.detail && <div className="small">{s.detail}</div>}</div><Chip>{statusLabel(s.status)}</Chip></div>)}</Card>
+      <ErrorNotice error={error} />
+      <Card><div className="small">Prompt</div><div style={{marginTop:6}}>{current.prompt}</div>{current.result && <><div className="small" style={{marginTop:12}}>Result</div><div style={{marginTop:6}}>{current.result}</div></>}{current.error && <><div className="small" style={{marginTop:12}}>Error</div><div style={{marginTop:6,color:'var(--danger)'}}>{String(current.error)}</div></>}</Card>
+      <Card><SectionHeading title="Plan" />{(current.plan || []).map((s: any) => <div key={s.id} className="between" style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div><div>{s.title}</div>{s.detail && <div className="small">{s.detail}</div>}</div><Chip>{statusLabel(s.status)}</Chip></div>)}{!(current.plan || []).length && <div className="muted">No plan steps recorded.</div>}</Card>
+      <Card><SectionHeading title="Events" />{events.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{ev.title}</div><Chip>{statusLabel(ev.kind)}</Chip></div>{ev.detail && <div className="muted">{ev.detail}</div>}<div className="small">{fmtDate(ev.date)} · {fmtTime(ev.date)}</div></div>)}{!events.length && <div className="muted">{loading ? 'Loading events…' : 'No events recorded.'}</div>}</Card>
       {!!artifacts.length && <Card><SectionHeading title="Artifacts" />{artifacts.map(a => <div key={a.id} style={{padding:'12px 0',borderTop:'1px solid var(--line)'}}><div style={{fontWeight:600}}>{a.title}</div><div className="muted">{a.summary}</div></div>)}</Card>}
-      {!!task.evidence.length && <Card><SectionHeading title="Sources" /><EvidenceList items={task.evidence} /></Card>}
+      {!!current.evidence?.length && <Card><SectionHeading title="Sources" /><EvidenceList items={current.evidence} /></Card>}
     </div>
   </Sheet>;
 }

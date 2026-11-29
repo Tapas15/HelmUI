@@ -135,6 +135,95 @@ export const choiceSelections = pgTable("choice_selections", {
   uniqueSelection: uniqueIndex("choice_selections_message_panel_user_idx").on(table.messageId, table.panelId, table.userId),
 }));
 
+export const actions = pgTable("actions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  kind: varchar("kind", { length: 64 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  status: varchar("status", { length: 32 }).notNull().default("awaiting_review"),
+  hash: varchar("hash", { length: 128 }).notNull(),
+  account: varchar("account", { length: 320 }),
+  result: text("result"),
+  error: text("error"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userStatusIdx: index("actions_user_status_idx").on(table.userId, table.status),
+  userCreatedIdx: index("actions_user_created_idx").on(table.userId, table.createdAt),
+}));
+
+export const actionAudits = pgTable("action_audits", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  actionId: varchar("action_id", { length: 64 }).notNull().references(() => actions.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  event: varchar("event", { length: 64 }).notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  requestHash: varchar("request_hash", { length: 128 }),
+  detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  actionCreatedIdx: index("action_audits_action_created_idx").on(table.actionId, table.createdAt),
+  idempotencyIdx: uniqueIndex("action_audits_action_idempotency_idx").on(table.actionId, table.idempotencyKey).where(sql`${table.idempotencyKey} is not null`),
+}));
+
+export const activityEntries = pgTable("activity_entries", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  detail: text("detail").notNull().default(""),
+  status: varchar("status", { length: 64 }).notNull().default("info"),
+  actionId: varchar("action_id", { length: 64 }).references(() => actions.id, { onDelete: "set null" }),
+  taskId: varchar("task_id", { length: 64 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("activity_entries_user_created_idx").on(table.userId, table.createdAt),
+}));
+
+export const tasks = pgTable("tasks", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  prompt: text("prompt").notNull(),
+  kind: varchar("kind", { length: 32 }).notNull().default("agent"),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  goalId: varchar("goal_id", { length: 64 }),
+  milestoneId: varchar("milestone_id", { length: 64 }),
+  plan: jsonb("plan").$type<unknown[]>().notNull().default([]),
+  evidence: jsonb("evidence").$type<unknown[]>().notNull().default([]),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
+  actionId: varchar("action_id", { length: 64 }),
+  result: text("result"),
+  error: text("error"),
+  question: text("question"),
+  suggestions: jsonb("suggestions").$type<string[]>().notNull().default([]),
+  artifactIds: jsonb("artifact_ids").$type<string[]>().notNull().default([]),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userStatusIdx: index("tasks_user_status_idx").on(table.userId, table.status),
+  userUpdatedIdx: index("tasks_user_updated_idx").on(table.userId, table.updatedAt),
+}));
+
+export const taskEvents = pgTable("task_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  taskId: varchar("task_id", { length: 64 }).notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 32 }).notNull(),
+  title: varchar("title", { length: 500 }).notNull(),
+  detail: text("detail").notNull().default(""),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  taskCreatedIdx: index("task_events_task_created_idx").on(table.taskId, table.createdAt),
+  userCreatedIdx: index("task_events_user_created_idx").on(table.userId, table.createdAt),
+}));
+
 export const usersRelations = relations(users, ({ one, many }) => ({
   preferences: one(userPreferences, { fields: [users.id], references: [userPreferences.userId] }),
   identity: one(agentIdentities, { fields: [users.id], references: [agentIdentities.userId] }),
@@ -146,6 +235,11 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   attachments: many(messageAttachments),
   computerSessions: many(computerSessions),
   choiceSelections: many(choiceSelections),
+  actions: many(actions),
+  actionAudits: many(actionAudits),
+  activityEntries: many(activityEntries),
+  tasks: many(tasks),
+  taskEvents: many(taskEvents),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -191,4 +285,30 @@ export const choiceSelectionsRelations = relations(choiceSelections, ({ one }) =
   thread: one(threads, { fields: [choiceSelections.threadId], references: [threads.id] }),
   message: one(threadMessages, { fields: [choiceSelections.messageId], references: [threadMessages.id] }),
   user: one(users, { fields: [choiceSelections.userId], references: [users.id] }),
+}));
+
+export const actionsRelations = relations(actions, ({ one, many }) => ({
+  user: one(users, { fields: [actions.userId], references: [users.id] }),
+  audits: many(actionAudits),
+  activityEntries: many(activityEntries),
+}));
+
+export const actionAuditsRelations = relations(actionAudits, ({ one }) => ({
+  action: one(actions, { fields: [actionAudits.actionId], references: [actions.id] }),
+  user: one(users, { fields: [actionAudits.userId], references: [users.id] }),
+}));
+
+export const activityEntriesRelations = relations(activityEntries, ({ one }) => ({
+  user: one(users, { fields: [activityEntries.userId], references: [users.id] }),
+  action: one(actions, { fields: [activityEntries.actionId], references: [actions.id] }),
+}));
+
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
+  user: one(users, { fields: [tasks.userId], references: [users.id] }),
+  events: many(taskEvents),
+}));
+
+export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
+  task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
+  user: one(users, { fields: [taskEvents.userId], references: [users.id] }),
 }));

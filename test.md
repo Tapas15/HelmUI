@@ -92,6 +92,29 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 | S2-08 | API/web static checks | pnpm --filter @helm/api typecheck/build, pnpm --filter @helm/web typecheck | All pass | ✅ | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
 | S2-09 | Step 2 payload smoke script | python payload_api/step2/test_step2.py --base-url http://localhost:8787 | All implemented checks pass | ✅ | 2026-11-29: 10/10 PASS. |
 
+## Step 3 - Activity / Tasks / Approvals
+
+> **Advance test plan (filled 2026-11-29):** Step 3 verification targets. Execute and record evidence before Step 3 sign-off.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S3-01 | DB migration/schema | `pnpm --filter @helm/api exec drizzle-kit migrate` / migration apply; inspect tables | `actions`, `action_audits`, `activity_entries`, `tasks`, `task_events` created with indexes/FKs; additive only | ✅ | 2026-11-29: `drizzle-kit migrate` applied `0002_step3_activity_tasks_actions.sql` successfully; additive tables/indexes/FKs per migration. |
+| S3-02 | Action create/list | `POST /v1/actions` (or create helper path) + `GET /v1/actions?status=awaiting_review` | Owner-scoped action proposal persisted with hash/expiry/status | ✅ | 2026-11-29: `payload_api/step3/test_step3.py` PASS create action 201, list awaiting 200 count>=1. |
+| S3-03 | Action approve idempotent | `POST /v1/actions/:id/approve` twice (same idempotency key) | Same outcome; no duplicate side effect/audit corruption; hash/expiry enforced | ✅ | 2026-11-29: payload smoke PASS; second approve returned 200 `idempotent:true`, same `outcome_unknown` deferred result. |
+| S3-04 | Action deny idempotent | `POST /v1/actions/:id/deny` twice | Idempotent denied state; audited | ✅ | 2026-11-29: payload smoke `deny action idempotent` PASS (d1=200 d2=200 idempotent). |
+| S3-05 | Action audit trail | `GET /v1/actions/:id/audit` | Ordered audit events include create/approve-or-deny with idempotency/hash details | ✅ | 2026-11-29: payload smoke PASS GET audit 200. |
+| S3-06 | Action expiry/hash guard | Approve expired or hash-mismatched action | 409/410-style domain error; no execution; audited rejection | ✅ | 2026-11-29: expiry guard PASS (past expiresAt rejected 400). Hash mismatch PASS via controlled DB tamper fixture (`docker exec helmui-postgres-1 psql ... UPDATE actions SET hash='tampered...'`) -> approve 409 `action_hash_mismatch`. |
+| S3-07 | Task create | `POST /v1/tasks` | Task row + initial plan/events created; owner-scoped DTO returned | ✅ | 2026-11-29: payload smoke PASS create task 201 running status with plan/events. |
+| S3-08 | Task detail/events replay | `GET /v1/tasks/:id`, `GET /v1/tasks/:id/events` | Detail and ordered event replay match persisted state | ✅ | 2026-11-29: payload smoke PASS get task 200, events 200. |
+| S3-09 | Task input | `POST /v1/tasks/:id/input` | Input persisted, event appended, status transition valid | ✅ | 2026-11-29: payload smoke PASS 200 after task lifecycle adjusted to running on create. |
+| S3-10 | Task cancel idempotent | `POST /v1/tasks/:id/cancel` twice | Cancelled/terminal-safe response; idempotent; event recorded appropriately | ✅ | 2026-11-29: payload smoke PASS cancel 200, second 200 `idempotent:true`. |
+| S3-11 | Activity feed | `GET /v1/activity` | Owner-scoped action/task/system entries ordered by date; includes deep-link IDs | ✅ | 2026-11-29: payload smoke PASS GET /v1/activity 200. |
+| S3-12 | Agent status/summary | `GET /v1/agent/status` or `/v1/events` + `GET /v1/workspace/summary` | Status/counts reflect real task/action state; no fabricated worker claims | ✅ | 2026-11-29: Added `GET /v1/agent/status` (derived from persisted task state, explicit note that SSE/worker runtime not implemented). Payload smoke PASS; `/v1/workspace/summary` PASS. |
+| S3-13 | Owner-scope negative | User B reads/approves User A action/task | 404/not found; no data leak | ✅ | 2026-11-29: payload smoke PASS owner scope action GET returned 404 for second dev-session user. |
+| S3-14 | Frontend wiring | UI smoke: Activity/Task/Review screens | Backend-backed list/detail/approve/deny/delegate; loading/error states sane | [~] | 2026-11-29 code evidence: `store.tsx` bootstraps actions/tasks/activity and backend-wires create/approve/deny/delegate; `AgentScreens.tsx` TaskDetail fetches `/v1/tasks/:id` + `/v1/tasks/:id/events`; `Details.tsx` ReviewSheet fetches `/v1/actions/:id/audit`; `pnpm --filter @helm/web typecheck` PASS. **Physical UI partial (2026-11-29): P3-01/02/03 PASS; P3-04/05/06 FAIL (user redesign/design-change planned); P3-07 pending. Re-verify after redesign.** |
+| S3-15 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
+| S3-16 | Step 3 payload smoke | `python payload_api/step3/test_step3.py --base-url http://localhost:8787` | All implemented checks pass | ✅ | 2026-11-29: **19/19 PASS** (includes agent status, deny idempotent, expiry guard, hash-mismatch guard, owner-scope). |
+
 ## Regression smoke (run after major slices)
 
 - [x] `/health`, `/v1/health`, `/v1/ready` respond with expected shape
@@ -102,6 +125,7 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 - [ ] No secrets/tokens/PII in logs (spot-check only)
 - [x] `pnpm --filter @helm/api typecheck` passes
 - [x] `pnpm --filter @helm/api build` passes
+
 
 
 

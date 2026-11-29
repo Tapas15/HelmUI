@@ -14,14 +14,21 @@ const cookieOptions = {
   path: "/",
 };
 
+const devSessionSchema = z.object({
+  email: z.string().email().optional(),
+  name: z.string().trim().min(1).max(200).optional(),
+}).strict().optional();
+
 authRouter.post("/dev-session", (req, res, next) => {
   if (env.NODE_ENV === "production") {
     return next(new AppError({ code: "not_found", message: "Route not found", status: 404, retryable: false }));
   }
-  createDevSession()
-    .then(({ token, expiresAt }) => {
+  const parsed = devSessionSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return next(parsed.error);
+  createDevSession(parsed.data || undefined)
+    .then(({ token, expiresAt, user }) => {
       res.cookie(SESSION_COOKIE_NAME, token, { ...cookieOptions, expires: expiresAt });
-      res.json({ ok: true, expiresAt: expiresAt.toISOString() });
+      res.json({ ok: true, expiresAt: expiresAt.toISOString(), user });
     })
     .catch(next);
 });

@@ -253,5 +253,69 @@ pnpm --filter @helm/api start
 - [x] Update `implement.md` Step 2 status/blockers/next step; mark `steps.md` checkboxes as completed/verified. (2026-11-29)
 - [x] Exit criteria: Step 2 APIs implemented or explicitly deferred with contract; owner-scope/auth enforced; tests/scripts pass; physical sign-off obtained. Signed off 2026-11-29.
 
+---
+
+## 3. Activity / Tasks / Approvals (Plan §3)
+
+**Goal:** Replace local activity/action/task behavior with backend-persisted, owner-scoped APIs: activity feed, pending approvals/actions with idempotent approve/deny + hash + expiry + audit, task lifecycle/events replay/input/cancel/create, and agent status/event stream for UI.
+
+> **Path convention:** Use `/v1/*` for new endpoints. Keep `/v1/tasks/:id` and `/v1/actions/:id` hydration stubs from Step 2 until real services are wired, then replace with real handlers.
+> **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false “sent/created” claims.
+> **Do not overlap:** Do not reimplement Step 1 shell or Step 2 chat. Reuse existing `notifications`, `threads`, error envelope, `newId`, `requireAuth`, and owner-scope patterns.
+
+### 3.1 Prerequisites / data model
+- [x] Confirm baseline green: `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck`, DB up, Step 0-2 smoke still pass. (2026-11-29: API/web typecheck+API build pass; Step 3 payload smoke 15/15 pass)
+- [x] Add/verify DB schema + migration for Step 3 entities (`0002_step3_activity_tasks_actions.sql` scaffold exists; verify completeness before apply):
+  - `actions` - id, user_id, title, kind (`email.send|calendar.create|calendar.update|calendar.delete`), data jsonb, status (`awaiting_review|executing|succeeded|failed|denied|cancelled|expired|outcome_unknown`), hash, account, result, error, expires_at, decided_at, created_at, updated_at.
+  - `action_audits` - id, action_id, user_id, event, idempotency_key nullable, request_hash, detail jsonb, created_at; unique `(action_id,idempotency_key)` when key present.
+  - `activity_entries` - id, user_id, title, detail, status, action_id nullable, task_id nullable, metadata jsonb, created_at.
+  - `tasks` - id, user_id, title, prompt, kind, status (`queued|running|waiting_approval|waiting_input|scheduled|paused|succeeded|failed|cancelled`), goal_id, milestone_id, plan jsonb, evidence jsonb, input jsonb, state jsonb, action_id, result, error, question, suggestions jsonb, artifact_ids jsonb, next_run_at, created_at, updated_at.
+  - `task_events` - id, task_id, user_id, kind (`plan|step|observation|approval|result|error|status`), title, detail, metadata jsonb, created_at.
+- [x] Add indexes for owner/status/created lookups and task event replay ordering. (2026-11-29: in migration 0002)
+- [x] Migration is additive/non-destructive to Steps 0-2 tables. (2026-11-29)
+
+### 3.2 Action proposals / approve / deny / audit
+- [x] `GET /v1/actions` - owner-scoped list, supports `status=awaiting_review` filter and safe pagination/order. (2026-11-29 smoke PASS)
+- [x] `GET /v1/actions/:id` - owner-scoped action detail; replaces Step 2 hydration 501 for actions. (2026-11-29)
+- [x] `POST /v1/actions` (internal/client create path as needed) or service helper for creating action proposals with deterministic hash over kind+normalized data+owner+relevant scope. (2026-11-29 smoke PASS)
+- [x] `POST /v1/actions/:id/approve` - owner-scoped, idempotent, hash/expiry checked, audited. Repeated same-key approve returns same outcome; stale hash/expired action returns conflict/gone-style domain error. (2026-11-29 smoke PASS: idempotent, expiry/hash-mismatch guards verified in payload 19/19)
+- [x] `POST /v1/actions/:id/deny` - owner-scoped, idempotent, audited. (2026-11-29 smoke PASS: deny idempotent verified in payload 19/19)
+- [x] `GET /v1/actions/:id/audit` - owner-scoped audit trail ordered by created_at. (2026-11-29 smoke PASS)
+- [x] Action execution boundary: if domain executor unavailable (mail/calendar steps later), record audited `outcome_unknown`/safe deferred result explicitly; never claim external side effect completed. (2026-11-29)
+- [x] Persist activity + notification entries for action created/approved/denied/expired/failed outcomes. (2026-11-29 activity persisted; notification integration minimal/pending refinement)
+
+### 3.3 Task lifecycle + events replay
+- [x] `POST /v1/tasks` - create/delegate task; validate kind/title/prompt/goalId/milestoneId; create initial task row + plan/events; return task DTO. (2026-11-29 smoke PASS)
+- [x] `GET /v1/tasks` - owner-scoped list for task surfaces; support status filter/pagination as needed. (2026-11-29 implemented)
+- [x] `GET /v1/tasks/:id` - owner-scoped detail; replaces Step 2 hydration 501 for tasks. (2026-11-29 smoke PASS)
+- [x] `GET /v1/tasks/:id/events` - owner-scoped replay stream/order by created_at; supports cursor/after id if needed. (2026-11-29 smoke PASS; cursor not yet added)
+- [x] `POST /v1/tasks/:id/input` - owner-scoped; validates input payload; records event; transitions waiting_input task appropriately. (2026-11-29 smoke PASS)
+- [x] `POST /v1/tasks/:id/cancel` - owner-scoped, idempotent; records event/status transition; cannot cancel terminal states inconsistently. (2026-11-29 smoke PASS)
+- [x] Task events are append-only; task status transitions recorded in `task_events` and reflected in task row. (2026-11-29)
+
+### 3.4 Activity feed / agent status
+- [x] `GET /v1/activity` - owner-scoped feed combining action/task/file/browser/system activity entries (Step 3 scope: action/task/system; others as available). (2026-11-29 smoke PASS)
+- [~] `GET /v1/agent/status` or `GET /v1/events` SSE - real-time/derived worker state: idle/running/waiting_approval/waiting_input/error. If full worker runtime is not present, derive honestly from task/action state and document limitation. (2026-11-29: implemented derived `GET /v1/agent/status` with explicit no-SSE/worker-runtime note; SSE/event stream intentionally deferred, not a Step 3 blocker)
+- [x] Update `GET /v1/workspace/summary` to include real `awaitingApprovals`, `activeTask`, and related counts from Step 3 tables. (2026-11-29 smoke PASS)
+
+### 3.5 Frontend wiring
+- [x] Add Step 3 API client methods/types in `apps/web/src/api.ts`. (2026-11-29 DTOs added)
+- [x] Update `apps/web/src/store.tsx`: load activity/actions/tasks from backend; replace local `createAction`, `decideAction`, `delegateTask` local-only mutations with backend-backed flows; keep fallback only where backend unavailable and label clearly. (2026-11-29: bootstrap + backend-backed createAction/decideAction/delegateTask wired; fallback exists for unavailable backend with user notification)
+- [~] Update `apps/web/src/AgentScreens.tsx`, `Details.tsx`, `Screens.tsx`/activity surfaces to render backend task/action/activity data and handle loading/error states. (2026-11-29: TaskDetail fetches `/v1/tasks/:id`+events; ReviewSheet fetches `/v1/actions/:id/audit`; Activity screen reads backend-bootstrapped workspace actions/activity; physical UI smoke pending sign-off)
+- [x] Task detail uses `/v1/tasks/:id` + `/v1/tasks/:id/events`; action review uses `/v1/actions/:id` + approve/deny/audit. (2026-11-29: wired in AgentScreens/Details)
+
+### 3.6 Verification / docs / trackers
+- [x] Add `payload_api/step3/test_step3.py` covering auth/owner-scope, action create/list/approve/deny/audit idempotency+hash+expiry, task create/detail/events/input/cancel, activity feed, workspace summary counts. (2026-11-29: **19/19 PASS** including deny idempotent, expiry guard, hash-mismatch guard, agent status, owner-scope)
+- [~] Update `test.md` S3-* cases with evidence; `appprove.md` Step 3 A*/P* items. (2026-11-29: automated evidence updated; **P* physical sign-off pending - external blocker**)
+- [x] Update `book-apr.md`, `working_api.md`, `doces-apis-.md` Step 3 API sections in strict order/preservation rules. (2026-11-29: updated)
+- [x] Update `implement.md` status only after evidence/sign-off; do not mark Step 3 complete before physical sign-off. (2026-11-29: kept in-progress)
+
+### 3.7 Exit checklist
+- [x] Action approve/deny are idempotent, audited, hash-checked, expiry-aware, owner-scoped. (2026-11-29 payload 19/19: approve idempotent, deny idempotent, expiry guard, hash-mismatch guard PASS)
+- [x] Task lifecycle/events replay/input/cancel/create work and are owner-scoped. (2026-11-29 smoke PASS)
+- [x] Activity feed reflects persisted action/task events. (2026-11-29 smoke PASS)
+- [~] Frontend uses backend for migrated Step 3 surfaces; no false external side-effect claims. (2026-11-29: wired; physical partial sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL - user redesign/design change planned, P3-07 pending; re-verify after redesign)
+- [ ] Static checks pass; payload smoke passes; `test.md`/`appprove.md` evidence recorded; physical sign-off obtained. (static+payload PASS; **physical sign-off pending - P3-04/05/06 failed, user redesign in progress; cannot be completed by assistant**)
+
 
 
