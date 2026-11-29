@@ -1,5 +1,5 @@
 import { Bell, Book, Brain, Check, Grid2x2Plus, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Palette, Plus, Trophy, X } from 'lucide-react';
-import { useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
@@ -43,6 +43,9 @@ export default function AppShell() {
   const [themeAnchor, setThemeAnchor] = useState<'sidebar' | 'topbar' | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [sideChatsOpen, setSideChatsOpen] = useState(true);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const prevCounts = useRef<{ activity: number; ideas: number }>({ activity: 0, ideas: 0 });
 
   const openTheme = (anchor: 'sidebar' | 'topbar') => {
     setThemeAnchor(current => (themeOpen && current === anchor ? (setThemeOpen(false), null) : (setThemeOpen(true), anchor)));
@@ -60,9 +63,32 @@ export default function AppShell() {
   ];
 
   const pending = agent.notifications.filter(n => !n.read).length + workspace.actions.filter(a => a.status === 'awaiting_review').length;
+  const activityCount = workspace.actions.filter(a => a.status === 'awaiting_review').length;
+  const ideasCount = agent.ideas.filter(i => i.status === 'new').length;
   const counts: Partial<Record<Section, number>> = {
-    activity: workspace.actions.filter(a => a.status === 'awaiting_review').length,
-    ideas: agent.ideas.filter(i => i.status === 'new').length,
+    activity: activityCount,
+    ideas: ideasCount,
+  };
+
+  useEffect(() => {
+    if (!device.isDesktop) { prevCounts.current = { activity: activityCount, ideas: ideasCount }; return; }
+    const prev = prevCounts.current;
+    const next = activityCount > prev.activity ? 'activity' : ideasCount > prev.ideas ? 'ideas' : null;
+    prevCounts.current = { activity: activityCount, ideas: ideasCount };
+    if (next) {
+      navigate(next);
+      requestAnimationFrame(() => contentRef.current?.scrollTo({ top: contentRef.current.scrollHeight, behavior: 'smooth' }));
+    }
+  }, [activityCount, ideasCount, device.isDesktop, navigate]);
+
+  const handleNav = (id: Section) => {
+    if (id === 'chat') {
+      setThreadId('main');
+      navigate('chat');
+      if (device.isDesktop) requestAnimationFrame(() => contentRef.current?.scrollTo({ top: contentRef.current.scrollHeight, behavior: 'smooth' }));
+      return;
+    }
+    navigate(id);
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review · ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input · ${activeTask.title}` : activeTask.title) : 'Here when you need me';
@@ -98,13 +124,21 @@ export default function AppShell() {
         </div>
       </div>}
       {computerPill}
-      <nav className="side-nav">{nav.map(item => <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => { if (item.id === 'chat') setThreadId('main'); navigate(item.id); }}>
+      <nav className="side-nav">{nav.map(item => <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
         <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
       </button>)}</nav>
-      <div className="side-section">Side chats<button aria-label="New side chat" title="New side chat" onClick={() => newThread()}><Plus size={16} /></button></div>
-      <div className="side-threads">
-        {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessagesSquare size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
-        {!activeThreads.length && <div className="small" style={{ padding: '4px 12px' }}>Keep a separate topic here.</div>}
+      <div style={{ position: 'relative' }}>
+        {sideChatsOpen && <div className="side-threads" style={{ position: 'absolute', bottom: 'calc(100% + 6px)', left: 0, right: 0, maxHeight: 280, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,.12))', padding: 6, zIndex: 30, flex: 'none', minHeight: 0 }}>
+          {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessagesSquare size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
+          {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
+        </div>}
+        <div className="side-section">
+          <button className="side-section-toggle" aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:0,color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer'}}>Side chats</button>
+          <span className="row" style={{gap:4}}>
+            <button aria-label={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} title={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer',fontSize:12}}>{sideChatsOpen ? '▴' : '▾'}</button>
+            <button aria-label="New side chat" title="New side chat" onClick={() => { setSideChatsOpen(true); newThread(); }}><Plus size={16} /></button>
+          </span>
+        </div>
       </div>
       <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
     </aside>
@@ -135,7 +169,7 @@ export default function AppShell() {
           </div>}
         </header>
 
-        <div className="content" data-device={device.kind}>
+        <div className="content" data-device={device.kind} ref={contentRef}>
           {section === 'chat' && <ChatScreen />}
           {page && <div className="page-scroll" key={section}>
             <div className="page-head"><h1 className="page-title">{page.title}</h1><p className="page-subtitle">{page.subtitle}</p></div>
@@ -145,7 +179,7 @@ export default function AppShell() {
         </div>
       </div>
 
-      <div className="nav-wrap"><nav className="nav" aria-label="Main navigation">{nav.map(item => <button key={item.id} className={isActive(item.id) ? 'active' : ''} aria-label={item.label} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => navigate(item.id)}>
+      <div className="nav-wrap"><nav className="nav" aria-label="Main navigation">{nav.map(item => <button key={item.id} className={isActive(item.id) ? 'active' : ''} aria-label={item.label} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
         <item.icon size={22} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count-dot" />}
       </button>)}</nav></div>
     </main>
