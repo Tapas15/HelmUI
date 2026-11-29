@@ -109,18 +109,31 @@ export function GoalsScreen() {
   </div>;
 }
 
+export function MemoryScreen() {
+  const { agent, addMemory, updateMemory, forgetMemory } = useStore();
+  const [memory, setMemory] = useState('');
+  return <div className="stack">
+    <Card style={{display:'flex',flexDirection:'column',gap:12}}>
+      <SectionHeading title="Memory" />
+      <div className="muted">Context you can inspect, correct or forget.</div>
+      {agent.memories.map(m => <div key={m.id} style={{paddingBottom:16,borderBottom:'1px solid var(--line)'}}><div>{m.text}</div><div className="small">{m.source} · {fmtDate(m.createdAt)}</div><div className="row" style={{marginTop:8}}><Btn small onClick={()=>{ const t=prompt('Edit memory', m.text); if(t) updateMemory(m.id,t); }}>Edit</Btn><Btn small danger onClick={()=>forgetMemory(m.id)}>Forget</Btn></div></div>)}
+      <Field label="Remember something about me" value={memory} onChange={(e:any)=>setMemory(e.target.value)} placeholder="I prefer morning meetings" />
+      <Btn disabled={!memory.trim()} onClick={()=>{ addMemory(memory.trim()); setMemory(''); }}>Remember</Btn>
+    </Card>
+  </div>;
+}
+
 export function AppsScreen() {
-  const { workspace, agent, navigate, open, saveIdentity, addMemory, updateMemory, forgetMemory } = useStore();
+  const { workspace, agent, navigate, open, saveIdentity } = useStore();
   const [query, setQuery] = useState(''); const [settings, setSettings] = useState(false);
-  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false); const [memory, setMemory] = useState('');
+  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
   const rows = [{id:'gmail',name:'Gmail',icon:Mail,color:'#ea5b4d',connected:true},{id:'calendar',name:'Google Calendar',icon:CalendarDays,color:'#4285f4',connected:true},{id:'browser',name:'Agent computer',icon:Globe2,color:'#1987cf',connected:true}].filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
   return <div className="stack">
     <Field label="Search apps" value={query} onChange={(e:any)=>setQuery(e.target.value)} placeholder="Search connectors" />
     <div style={{display:'flex',flexDirection:'column',gap:8}}><div className="small" style={{marginLeft:12}}>Connected</div><div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>{rows.map((r,i)=><button key={r.id} onClick={()=> r.id==='browser' ? open({type:'computer'}) : undefined} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,border:0,borderBottom:i<rows.length-1?'1px solid var(--line)':'none',background:'none',textAlign:'left'}}><div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><r.icon size={20} color={r.color}/></div><div style={{flex:1}}>{r.name}</div><ChevronRight size={18} color="var(--faint)"/></button>)}</div></div>
     <div style={{fontWeight:600}}>On your computer</div>
     <Card style={{padding:'3px 20px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Globe2} title="Agent computer" detail="Persistent browser sessions" onClick={()=>open({type:'computer'})} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
-    <Btn onClick={()=>setSettings(!settings)}>{settings ? 'Close agent settings' : 'Personality & memory'}</Btn>
-    {settings && <><Card style={{display:'flex',flexDirection:'column',gap:10}}><SectionHeading title="Your agent" /><div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div><Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} /><div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div><CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} /><Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save preferences</Btn></Card>
-    <Card style={{display:'flex',flexDirection:'column',gap:12}}><SectionHeading title="Memory" /><div className="muted">Context you can inspect, correct or forget.</div>{agent.memories.map(m => <div key={m.id} style={{paddingBottom:16,borderBottom:'1px solid var(--line)'}}><div>{m.text}</div><div className="small">{m.source} · {fmtDate(m.createdAt)}</div><div className="row" style={{marginTop:8}}><Btn small onClick={()=>{ const t=prompt('Edit memory', m.text); if(t) updateMemory(m.id,t); }}>Edit</Btn><Btn small danger onClick={()=>forgetMemory(m.id)}>Forget</Btn></div></div>)}<Field label="Remember something about me" value={memory} onChange={(e:any)=>setMemory(e.target.value)} placeholder="I prefer morning meetings" /><Btn disabled={!memory.trim()} onClick={()=>{ addMemory(memory.trim()); setMemory(''); }}>Remember</Btn></Card></>}
+    <Btn onClick={()=>setSettings(!settings)}>{settings ? 'Close agent settings' : 'Personality & settings'}</Btn>
+    {settings && <Card style={{display:'flex',flexDirection:'column',gap:10}}><SectionHeading title="Your agent" /><div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div><Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} /><div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div><CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} /><Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save preferences</Btn></Card>}
   </div>;
 }

@@ -1,4 +1,4 @@
-export type Section = 'chat' | 'activity' | 'ideas' | 'goals' | 'apps' | 'mail' | 'calendar' | 'browser' | 'files' | 'connections' | 'today';
+export type Section = 'chat' | 'activity' | 'ideas' | 'goals' | 'library' | 'computer' | 'apps' | 'memory' | 'mail' | 'calendar' | 'browser' | 'files' | 'connections' | 'today';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
   id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; date: string; unread: boolean; label: string; attachments: string[];

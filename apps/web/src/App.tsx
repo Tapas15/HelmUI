@@ -1,21 +1,23 @@
-import { Bell, Check, Lightbulb, Menu, MessageCircle, Monitor, Palette, PanelsTopLeft, Plus, Shapes, SquareCheck, X } from 'lucide-react';
+import { Bell, Book, Brain, Check, Grid2x2Plus, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Palette, Plus, Trophy, X } from 'lucide-react';
 import { useMemo, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';
 import { ActivityScreen, BrowserScreen, CalendarScreen, FilesScreen, MailScreen } from './Screens';
-import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen } from './AgentScreens';
+import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen } from './AgentScreens';
 import { Details } from './Details';
 import type { Section } from './types';
 
-// Same five destinations as the original app.
-const nav: { id: Section; label: string; icon: typeof MessageCircle }[] = [
-  { id: 'chat', label: 'Chat', icon: MessageCircle },
-  { id: 'activity', label: 'Activity', icon: PanelsTopLeft },
+const nav: { id: Section; label: string; icon: typeof MessagesSquare }[] = [
+  { id: 'chat', label: 'Chat', icon: MessagesSquare },
+  { id: 'activity', label: 'Activity', icon: LayoutDashboard },
   { id: 'ideas', label: 'Ideas', icon: Lightbulb },
-  { id: 'goals', label: 'Goals', icon: SquareCheck },
-  { id: 'apps', label: 'Apps', icon: Shapes },
+  { id: 'goals', label: 'Goals', icon: Trophy },
+  { id: 'library', label: 'Library', icon: Book },
+  { id: 'apps', label: 'Apps', icon: Grid2x2Plus },
+  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'computer', label: 'Computer', icon: Laptop },
 ];
 
 // Titles and subtitles are the original app's wording.
@@ -23,7 +25,10 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
+  library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
+  memory: { title: 'Memory', subtitle: 'Context you can inspect, correct or forget.', Screen: MemoryScreen },
+  computer: { title: 'Computer', subtitle: 'Your agent’s browser and workspace sessions.', Screen: BrowserScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
   calendar: { title: 'Calendar', subtitle: 'Time for what matters.', Screen: CalendarScreen },
   browser: { title: 'Browser', subtitle: 'Your connected browsing sessions.', Screen: BrowserScreen },
@@ -65,7 +70,10 @@ export default function AppShell() {
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
-  const isActive = (id: Section) => section === id || (id === 'apps' && ['mail', 'calendar', 'browser', 'files'].includes(section));
+  const isActive = (id: Section) => section === id
+    || (id === 'apps' && ['mail', 'calendar', 'connections'].includes(section))
+    || (id === 'library' && section === 'files')
+    || (id === 'computer' && section === 'browser');
   const openThread = (id: string) => { setThreadId(id); navigate('chat'); setMenuOpen(false); };
   const threadName = threadId === 'main' ? 'Main chat' : threads.find(t => t.id === threadId)?.name || 'Side chat';
 
@@ -95,7 +103,7 @@ export default function AppShell() {
       </button>)}</nav>
       <div className="side-section">Side chats<button aria-label="New side chat" title="New side chat" onClick={() => newThread()}><Plus size={16} /></button></div>
       <div className="side-threads">
-        {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessageCircle size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
+        {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessagesSquare size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
         {!activeThreads.length && <div className="small" style={{ padding: '4px 12px' }}>Keep a separate topic here.</div>}
       </div>
       <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
