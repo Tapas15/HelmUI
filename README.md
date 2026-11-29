@@ -424,4 +424,4 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 
 
 
-Read implement.md, book-apr.md, and Plan_Backend.md. Follow the session-start rule: report "I remember everything", summarize current backend status, and tell me the next step from Plan_Backend.md.
+Read implement.md.
