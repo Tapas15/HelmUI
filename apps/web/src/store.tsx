@@ -1,7 +1,7 @@
 ﻿import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type MePayload, type NotificationDto, type ThreadDto, ApiClientError } from './api';
+import { api, type MePayload, type NotificationDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -12,7 +12,7 @@ type Ctx = {
   theme: string; setTheme: (t: string) => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
-  sendMessage: (text: string) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
+  sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
@@ -37,8 +37,11 @@ function threadFromDto(dto: ThreadDto, existing?: Thread): Thread {
     archived: dto.archived,
     main: dto.isMain,
     updatedAt: dto.updatedAt,
-    messages: existing?.messages?.length ? existing.messages : (dto.isMain ? initialThreads.find(t => t.main)?.messages || [] : [{ id: uid('a'), role: 'assistant', text: 'This is a side chat. How can I help?' }]),
+    messages: existing?.messages || [],
   };
+}
+function messageFromDto(dto: ThreadMessageDto): ChatMessage {
+  return { id: dto.id, role: dto.role === 'system' ? 'assistant' : dto.role, text: dto.text || '', cards: (dto.cards as any[]) || [] };
 }
 function notificationFromDto(n: NotificationDto): AgentWorkspace['notifications'][number] {
   return { id: n.id, title: n.title, body: n.body, read: n.read, createdAt: n.createdAt, taskId: n.taskId || undefined, actionId: n.actionId || undefined } as any;
@@ -92,6 +95,16 @@ export function Provider({ children }: { children: ReactNode }) {
     setShellReady(true);
   };
 
+  const loadThreadMessages = async (tid: string) => {
+    try {
+      const res = await api.get<{ messages: ThreadMessageDto[] }>(`/v1/threads/${tid}/messages`);
+      const msgs = (res.messages || []).map(messageFromDto);
+      setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: msgs })));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const bootstrapShell = async () => {
     try {
       await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
@@ -101,6 +114,9 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
       ]);
       applyShell(me, threadsRes.threads || [], notifsRes.notifications || []);
+      const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
+      setThreadId(active);
+      await loadThreadMessages(active);
     } catch (err) {
       const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell';
       setShellError(msg);
@@ -109,6 +125,7 @@ export function Provider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {
@@ -130,6 +147,61 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
   const patchMessage = (tid: string, msgId: string, fn: (m: ChatMessage) => ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: t.messages.map(m => m.id === msgId ? fn(m) : m) })));
+  const activeRunRef = useRef<{ runId?: string; threadId?: string; assistantMessageId?: string } | null>(null);
+
+  async function persistMessage(tid: string, msg: { role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; toolTrace?: any[]; runId?: string }) {
+    const res = await api.post<{ message: ThreadMessageDto }>(`/v1/threads/${tid}/messages`, msg);
+    return res.message;
+  }
+
+  async function sendMessageViaBackend(tid: string, trimmed: string, attachmentFileIds: string[] = []) {
+    let prompt = trimmed;
+    if (attachmentFileIds.length) {
+      const uploaded: UploadFileDto[] = [];
+      for (const fid of attachmentFileIds) {
+        const f = wsRef.current.files.find((x: any) => x.id === fid);
+        if (!f) continue;
+        try {
+          const res = await api.post<{ file: UploadFileDto }>('/v1/files/upload', { name: f.name, mimeType: f.mimeType, size: f.size, url: f.url });
+          uploaded.push(res.file);
+        } catch (err) { console.error(err); }
+      }
+      if (uploaded.length) {
+        prompt += `\n\nAttached files: ${uploaded.map(f => `${f.name} (${f.id})`).join(', ')}`;
+      }
+    }
+    const localUser: ChatMessage = { id: uid('u-local'), role: 'user', text: trimmed };
+    const assistantId = uid('a-local');
+    setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length || m.role === 'user'), localUser, { id: assistantId, role: 'assistant', text: '' }] })));
+    setAiBusy(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      await streamChatRun({ threadId: tid, prompt }, {
+        onStarted: (data) => { activeRunRef.current = { runId: data.runId, threadId: tid, assistantMessageId: data.assistantMessageId }; patchMessage(tid, assistantId, m => ({ ...m, id: data.assistantMessageId || m.id })); },
+        onDelta: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          patchMessage(tid, targetId, m => ({ ...m, text: (m.text || '') + (data.delta || '') }));
+        },
+        onCompleted: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.' }));
+        },
+        onRunCompleted: () => { activeRunRef.current = null; },
+        onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },
+      }, controller.signal);
+      await loadThreadMessages(tid);
+    } catch (e: any) {
+      const stopped = controller.signal.aborted || e?.name === 'AbortError';
+      const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+      patchMessage(tid, targetId, m => ({ ...m, text: m.text || (stopped ? 'Stopped.' : `Sorry — something went wrong (${e?.message || 'unknown error'}).`) }));
+      if (!stopped) console.error(e);
+    } finally {
+      setAiBusy(false);
+      abortRef.current = null;
+      activeRunRef.current = null;
+    }
+  }
 
   function createTaskRecord(input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) {
     const id = uid('task');
@@ -178,9 +250,10 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   }
 
-  function sendMessage(text: string) {
+  function sendMessage(text: string, attachmentFileIds: string[] = []) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
+    if (shellReady && !shellError) { void sendMessageViaBackend(tid, trimmed, attachmentFileIds); return; }
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
     if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
     appendMessage(tid, user);
@@ -212,7 +285,15 @@ export function Provider({ children }: { children: ReactNode }) {
     const msg = threads.find(t => t.id === tid)?.messages.find(m => m.id === messageId);
     const panel = msg?.cards?.find(c => c.type === 'choices')?.panel;
     const opt = panel?.options.find(o => o.id === optionId);
+    if (shellReady && !shellError && panel?.id) {
+      void api.post(`/v1/chat/messages/${messageId}/choices`, { panelId: panel.id, optionId }).catch((err) => { console.error(err); notify('Failed to save choice.'); });
+    }
     appendMessage(tid, { id: uid('u'), role: 'user', text: `Selected: ${opt?.label || optionId}` });
+    if (shellReady && !shellError) {
+      void persistMessage(tid, { role: 'user', text: `Selected: ${opt?.label || optionId}` }).catch(console.error);
+      void sendMessageViaBackend(tid, `Selected option: ${opt?.label || optionId}`);
+      return;
+    }
     setTimeout(() => {
       if (optionId === 'opt2') {
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'Here are hands-on exhibit options based on official pages.', cards: [{ type:'choices', panel: { id: uid('panel'), title: 'Compare exhibits', mode:'sample', type:'comparison', options:[{id:'kelp',label:'Kelp Forest',details:['28-foot kelp exhibit','Sardines and leopard sharks'],sources:[{title:'Kelp Forest',url:'https://www.montereybayaquarium.org/visit/exhibits/kelp-forest/'}]},{id:'open-sea',label:'Open Sea',details:['Sea turtles, sardines, and tuna','90-foot viewing window'],sources:[{title:'Open Sea',url:'https://www.montereybayaquarium.org/visit/exhibits/open-sea/'}]},{id:'rocky',label:'Rocky Shore',details:['Bat-ray touch pool','Hands-on experiences'],sources:[{title:'Rocky Shore',url:'https://www.montereybayaquarium.org/visit/exhibits/rocky-shore'}]}], preferredId:'rocky' } }] });
@@ -226,17 +307,22 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     workspace, agent, threads, section, detail, threadId, toast,
-    aiMode, aiLabel, aiBusy, stopReply: () => abortRef.current?.abort(),
+      aiMode, aiLabel, aiBusy, stopReply: () => {
+        abortRef.current?.abort();
+        const runId = activeRunRef.current?.runId;
+        if (runId) void api.post(`/v1/chat/${runId}/cancel`, {}).catch(console.error);
+      },
     theme, setTheme,
     navigate, open, close, notify, ask, setThreadId, refresh,
-    newThread: () => {
-      void api.post<{ thread: ThreadDto }>('/v1/threads', {}).then(({ thread }) => {
-        const t = threadFromDto(thread);
-        setThreads(ts => [t, ...ts]);
-        setThreadId(thread.id);
-        setSection('chat');
-      }).catch((err) => { console.error(err); notify('Failed to create thread.'); });
-    },
+      newThread: () => {
+        void api.post<{ thread: ThreadDto }>('/v1/threads', {}).then(async ({ thread }) => {
+          const t = threadFromDto(thread);
+          setThreads(ts => [t, ...ts]);
+          setThreadId(thread.id);
+          setSection('chat');
+          await loadThreadMessages(thread.id);
+        }).catch((err) => { console.error(err); notify('Failed to create thread.'); });
+      },
     renameThread: (id, name) => {
       setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name })));
       void api.patch(`/v1/threads/${id}`, { name }).catch((err) => { console.error(err); notify('Failed to rename thread.'); void bootstrapShell(); });

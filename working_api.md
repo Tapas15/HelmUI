@@ -42,24 +42,27 @@
 | ✅ | PATCH | `/v1/notifications/:id/read` | Mark notification read | 2026-11-29; signed off |
 | ✅ | POST | `/v1/notifications/read-all` | Mark all notifications read | 2026-11-29; signed off |
 
-## Step 2 - Chat / AI (planned)
+## Step 2 - Chat / AI (✅ signed off 2026-11-29)
+
+> **Status:** Signed off by user on 2026-11-29 after automated smoke/API checks and physical UI verification. Deferred by plan: real card hydration (Steps 3/9/10), binary upload/object storage/thread attach (Step 10), computer runtime (Step 9).
 
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
-| [ ] | POST | `/v1/chat` | Persisted chat/thread message send | Plan §2 |
-| [ ] | GET | `/v1/threads/:id/messages` | Load persisted thread messages/cards | Plan §2 |
-| [ ] | POST | `/v1/threads/:id/messages` | Persist message | Plan §2 |
-| [ ] | POST | `/v1/chat/:runId/cancel` | Cancel server-side chat run | Plan §2 |
-| [ ] | GET | `/v1/tasks/:id` | Task card hydration | Plan §2 |
-| [ ] | GET | `/v1/browsers/:id` | Browser card hydration | Plan §2 |
-| [ ] | GET | `/v1/files/:id` | File card hydration | Plan §2 |
-| [ ] | GET | `/v1/artifacts/:id` | Artifact card hydration | Plan §2 |
-| [ ] | GET | `/v1/actions/:id` | Action/review card hydration | Plan §2 |
-| [ ] | POST | `/v1/tasks/:id/input` or equivalent | Choice selection / task input | Plan §2 |
-| [ ] | POST | `/v1/files/upload` | Upload attachment | Plan §2 |
-| [ ] | POST | `/v1/threads/:id/attachments` | Attach file to thread | Plan §2 |
-| [ ] | GET/POST | `/v1/computer/session` | Computer session create/get | Plan §2 |
-| [ ] | POST | `/v1/computer/actions` | Computer session actions | Plan §2 |
+| ✅ | GET | `/v1/threads/:id/messages` | Load persisted thread messages/cards | 2026-11-29 `payload_api/step2/test_step2.py` pass; owner-scoped |
+| ✅ | POST | `/v1/threads/:id/messages` | Persist message | 2026-11-29 verified; persists role/text/cards/toolTrace |
+| ✅ | POST | `/v1/chat/runs` | Create chat run (SSE/JSON fallback) | 2026-11-29 JSON fallback + SSE smoke verified (`run.started,message.delta,message.completed,run.completed`); frontend `streamChatRun` wired |
+| ✅ | POST | `/v1/chat/:runId/cancel` | Cancel server-side chat run | 2026-11-29 in-flight SSE cancel verified: `run.cancelled`, run status cancelled, partial assistant message persisted |
+| ✅ | GET | `/v1/chat/runs/:runId` | Get chat run status | Implemented/owner-scoped; covered by Step 2 smoke/sign-off |
+| ✅ | POST | `/v1/chat/messages/:id/choices` | Choice selection persistence | 2026-11-29 verified; frontend `chooseOption` wired; persists selection + updates card selectedId |
+| ✅ | POST | `/v1/files/upload` | Upload attachment metadata stub | 2026-11-29 verified; frontend uploads metadata before chat prompt; binary/object storage deferred to Step 10 |
+| ✅ | GET | `/v1/tasks/:id` | Task card hydration | 2026-11-29 501 `not_implemented` contract verified; signed off as stub contract (real hydration Step 3) |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | 501 stub contract signed off (real hydration Step 9) |
+| ✅ | GET | `/v1/files/:id` | File card hydration | 501 stub contract signed off (real hydration Step 10) |
+| ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration | 501 stub contract signed off (deferred) |
+| ✅ | GET | `/v1/actions/:id` | Action/review card hydration | 501 stub contract signed off (real hydration Step 3) |
+| ✅ | GET | `/v1/computer/session` | Computer session get/create | 2026-11-29 verified stub; runtime Step 9 |
+| ✅ | POST | `/v1/computer/session` | Computer session create/get | 2026-11-29 verified stub; runtime Step 9 |
+| ✅ | POST | `/v1/computer/actions` | Computer session actions | 2026-11-29 verified queued stub; runtime Step 9 |
 
 ## Step 3 - Activity / Tasks / Approvals (planned)
 
@@ -153,3 +156,6 @@
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
 | [ ] | Cross-cutting | n/a | Auth hardening, idempotency, audit, object storage, jobs, search, observability, rate limits | Plan §12 |
+
+
+

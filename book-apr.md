@@ -1,4 +1,4 @@
-# Helm Backend API Evidence Log (book-apr.md)
+﻿# Helm Backend API Evidence Log (book-apr.md)
 
 > **Role:** API-level verification/evidence log only. `implement.md` is the single source of truth for rules, memory, progress, and current status. Read `implement.md` first; update this file only with endpoint evidence (status, verification date, notes/issues).
 
@@ -15,6 +15,35 @@
 | 0 | GET | `/v1/me` | Current user/preferences scaffold | Working (scaffold) | Yes (2026-11-28) | Returns local dev user `usr_local_dev` and default theme. |
 | 0 | PATCH | `/v1/me/preferences` | Preferences update scaffold | Implemented, not smoke-tested | Partial | Accepts `theme`; not persisted to DB yet. |
 | 0 | ANY | unknown route | 404 error envelope | Working | Yes (2026-11-28) | `404 {"error":{"code":"not_found","message":"Route not found","retryable":false}}` with `x-request-id`. |
+| 1 | POST | `/v1/auth/dev-session` | Dev-only session bootstrap | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | POST | `/v1/auth/logout` | Logout/invalidate session | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | GET | `/v1/me` | Current user/profile/preferences/identity/summary | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | PATCH | `/v1/me/preferences` | Persist preferences/theme | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | GET | `/v1/agent/identity` | Get agent identity | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | PATCH | `/v1/agent/identity` | Update agent identity | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | GET | `/v1/workspace/summary` | Workspace counts/badges/active task | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | GET | `/v1/threads` | List threads | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | POST | `/v1/threads` | Create thread | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | PATCH | `/v1/threads/:id` | Rename/update thread | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | POST | `/v1/threads/:id/archive` | Archive thread | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | GET | `/v1/notifications` | List notifications | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | PATCH | `/v1/notifications/:id/read` | Mark notification read | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 1 | POST | `/v1/notifications/read-all` | Mark all notifications read | Working | Yes (2026-11-29) | Signed off Step 1. |
+| 2 | GET | `/v1/threads/:id/messages` | Load persisted thread messages | Working | Yes (2026-11-29) | Payload smoke + user physical sign-off. |
+| 2 | POST | `/v1/threads/:id/messages` | Persist thread message | Working | Yes (2026-11-29) | Persists message/cards/toolTrace; signed off. |
+| 2 | POST | `/v1/chat/runs` | Create chat run (SSE/JSON) | Working | Yes (2026-11-29) | SSE/JSON smoke + user physical sign-off. |
+| 2 | POST | `/v1/chat/:runId/cancel` | Cancel chat run | Working | Yes (2026-11-29) | In-flight cancel smoke + user physical sign-off. |
+| 2 | GET | `/v1/chat/runs/:runId` | Read chat run | Working | Yes (2026-11-29) | Owner-scoped; Step 2 sign-off. |
+| 2 | POST | `/v1/chat/messages/:id/choices` | Persist choice selection | Working | Yes (2026-11-29) | Payload smoke + user physical sign-off. |
+| 2 | POST | `/v1/files/upload` | Upload attachment metadata stub | Working (metadata stub) | Yes (2026-11-29) | Payload smoke + user physical sign-off; binary/object storage deferred to Step 10. |
+| 2 | GET | `/v1/computer/session` | Get latest computer session | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
+| 2 | POST | `/v1/computer/session` | Create computer session | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
+| 2 | POST | `/v1/computer/actions` | Queue computer action | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
+| 2 | GET | `/v1/tasks/:id` | Task hydration stub | Working (501 contract) | Yes (2026-11-29) | Contract smoke + user physical sign-off; real hydration deferred to Step 3. |
+| 2 | GET | `/v1/browsers/:id` | Browser hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 9. |
+| 2 | GET | `/v1/files/:id` | File hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 10. |
+| 2 | GET | `/v1/artifacts/:id` | Artifact hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; deferred. |
+| 2 | GET | `/v1/actions/:id` | Action hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 3. |
 
 ## Step Evidence
 
@@ -31,3 +60,5 @@
   - Persistent preferences/identity
   - Idempotency storage, audit/event DB persistence
   - Real OpenAI/CopilotKit runtime verification with API key
+
+

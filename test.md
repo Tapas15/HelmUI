@@ -70,6 +70,28 @@ Follow immediately after each implementation slice, before marking anything ✅:
 | S1-15 | Logout/session invalidation | `POST /v1/auth/logout` | Session removed; subsequent auth request 401 | ✅ | 2026-11-29 verified |
 | S1-16 | Cross-user owner scope | Second user cannot read other user's notification/thread data | 404/not found, no data leak | ✅ | 2026-11-29 seeded second user; read other notification returned 404 |
 
+
+## Step 2 - Chat / AI
+
+> **Advance test plan (filled 2026-11-29):** Tests below are the Step 2 verification targets to execute before Step 2 sign-off. Status/evidence updated as executed.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S2-01 | Persist thread messages | POST/GET /v1/threads/:id/messages via payload_api/step2/test_step2.py | Owner-scoped messages/cards/tool traces persisted and reloadable | ✅ | 2026-11-29: payload smoke PASS; frontend loads persisted messages; user physical sign-off PASS. |
+| S2-02 | Chat streaming | POST /v1/chat/runs with Accept: text/event-stream smoke script | SSE emits ordered run/message events | ✅ | 2026-11-29: SSE smoke PASS; observed 
+un.started,message.delta,message.completed,run.completed; cancel path observed 
+un.cancelled. Frontend streamChatRun wired. Browser/manual sign-off pending. |
+| S2-03 | Cancel run | Start in-flight SSE run then POST /v1/chat/:runId/cancel | Server-side run cancelled; terminal event/status persisted | ✅ | 2026-11-29: in-flight smoke PASS. Run 
+un_880f1b5ae01248f98a1f returned status:cancelled, stream ended 
+un.cancelled, assistant partial text persisted. |
+| S2-04 | Card hydration contracts | GET /v1/tasks/:id (and same contract for browsers/files/artifacts/actions) | Explicit 501 
+ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id payload smoke returned 501 contract. Other endpoints same stub pattern; real hydration deferred Steps 3/9/10. |
+| S2-05 | Choice selection | POST /v1/chat/messages/:id/choices | Selection persisted; message card selectedId updated; owner-scoped | ✅ | 2026-11-29: payload smoke PASS; frontend chooseOption wired; user physical sign-off PASS. |
+| S2-06 | Attachments upload stub | POST /v1/files/upload + frontend attach flow | Metadata upload recorded; permission/size/type policy enforced as implemented | ✅ | 2026-11-29: metadata stub payload PASS; frontend wired; user physical sign-off PASS. Binary/object storage + thread attach deferred Step 10. |
+| S2-07 | Computer session endpoints | GET/POST /v1/computer/session, POST /v1/computer/actions | Owner-scoped session create/get/action stub with explicit deferred runtime | ✅ | 2026-11-29: payload smoke PASS; user physical sign-off PASS. Real computer runtime/UI deferred Step 9. |
+| S2-08 | API/web static checks | pnpm --filter @helm/api typecheck/build, pnpm --filter @helm/web typecheck | All pass | ✅ | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
+| S2-09 | Step 2 payload smoke script | python payload_api/step2/test_step2.py --base-url http://localhost:8787 | All implemented checks pass | ✅ | 2026-11-29: 10/10 PASS. |
+
 ## Regression smoke (run after major slices)
 
 - [x] `/health`, `/v1/health`, `/v1/ready` respond with expected shape
@@ -80,3 +102,8 @@ Follow immediately after each implementation slice, before marking anything ✅:
 - [ ] No secrets/tokens/PII in logs (spot-check only)
 - [x] `pnpm --filter @helm/api typecheck` passes
 - [x] `pnpm --filter @helm/api build` passes
+
+
+
+
+

@@ -7,6 +7,7 @@ const redact = {
     "req.headers.cookie",
     "res.headers['set-cookie']",
     "*.OPENAI_API_KEY",
+    "*.LLM_API_KEY",
     "*.SESSION_SECRET",
     "*.password",
     "*.token",

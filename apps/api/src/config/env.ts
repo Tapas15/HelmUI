@@ -6,7 +6,11 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8787),
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
   OPENAI_API_KEY: z.string().optional(),
-  OPENAI_MODEL: z.string().default("gpt-4o-mini"),
+  OPENAI_BASE_URL: z.string().optional(),
+  OPENAI_MODEL: z.string().optional(),
+  LLM_API_KEY: z.string().optional(),
+  LLM_BASE_URL: z.string().optional(),
+  LLM_MODEL: z.string().optional(),
   SESSION_SECRET: z.string().default("dev-session-secret-change-me"),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
@@ -20,3 +24,15 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export type Env = typeof env;
+
+const openaiKey = env.OPENAI_API_KEY?.trim() || undefined;
+const llmKey = env.LLM_API_KEY?.trim() || undefined;
+const apiKey = llmKey || openaiKey;
+const provider = (llmKey ? "openai-compatible" : openaiKey ? "openai" : "scripted") as "openai" | "openai-compatible" | "scripted";
+const baseURL = (provider === "openai-compatible" ? (env.LLM_BASE_URL?.trim() || env.OPENAI_BASE_URL?.trim()) : (env.OPENAI_BASE_URL?.trim() || env.LLM_BASE_URL?.trim())) || undefined;
+const model = provider === "openai-compatible"
+  ? (env.LLM_MODEL?.trim() || env.OPENAI_MODEL?.trim() || "gpt-4o-mini")
+  : (env.OPENAI_MODEL?.trim() || env.LLM_MODEL?.trim() || "gpt-4o-mini");
+
+export const aiConfig = { apiKey, baseURL, model, provider };
+

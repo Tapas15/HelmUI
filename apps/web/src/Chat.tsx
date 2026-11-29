@@ -123,10 +123,11 @@ export default function ChatScreen() {
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
   function send(text: string) {
-    const files = workspace.files.filter((f) => attachments.includes(f.id));
-    const full = text + (files.length ? `\n\nAttached documents: ${files.map((f) => `${f.name} (artifact ID: ${f.id})`).join(', ')}` : '');
+    const full = text.trim();
+    if (!full) return;
+    const ids = [...attachments];
     setDraft(''); setAttachments([]); setPicking(false); setBusy(true);
-    sendMessage(full);
+    sendMessage(full, ids);
     setTimeout(() => setBusy(false), 700);
   }
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy) return; send(text); }

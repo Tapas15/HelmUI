@@ -186,3 +186,72 @@ pnpm --filter @helm/api start
 - [x] Workspace summary returns real counts where available.
 - [x] Frontend shell reads/writes migrated fields through backend (code wired/typechecked).
 - [x] `test.md` S1-01..S1-16 verified and `appprove.md` P1-P7 physically signed off by user (2026-11-29). Step 1 marked complete.
+
+---
+
+## 2. Chat / AI (Plan §2) — ✅ signed off 2026-11-29
+
+**Goal:** Persist thread messages/cards, add server-side chat runs with streaming/cancel, hydrate card entities, persist choice selections, support attachments, and provide computer session endpoints. Keep legacy `/api/chat` working during migration.
+
+> **Path convention:** Use `/v1/*` for new endpoints. Preserve legacy `/api/chat` and `/api/copilotkit`.
+> **Dependencies/boundaries:** Step 1 threads/auth/owner-scope are prerequisites (done). Full task/action/artifact/browser/file domain services arrive in Steps 3/9/10; Step 2 implements minimal persistence/hydration contracts needed for chat cards and clearly marks stubs/deferred behavior in `implement.md`/`test.md`.
+
+### 2.1 Prerequisites / data model
+- [x] Confirm Step 1 baseline green: API/web typecheck/build, DB up, Step 1 smoke green. (2026-11-29: Step 1 signed off; typecheck/build/smoke green before Step 2 work)
+- [ ] Add DB migration/schema for Step 2 entities:
+  - `thread_messages` - id, thread_id, user_id, role (`user|assistant|system|tool`), text, cards jsonb, tool_trace jsonb, run_id nullable, created_at, updated_at.
+  - `chat_runs` - id, thread_id, user_id, status (`queued|running|succeeded|failed|cancelled`), model, provider, prompt_message_id, assistant_message_id, error jsonb, started_at, finished_at, created_at.
+  - `message_attachments` - id, message_id/thread_id, user_id, file_id/artifact_id, name, mime_type, size, created_at.
+  - `computer_sessions` - id, user_id, thread_id nullable, status (`idle|active|closed|error`), title, url, control_state, metadata jsonb, created_at, updated_at.
+  - `choice_selections` - id, thread_id, message_id, user_id, panel_id, option_id, created_at (unique per message/panel/user as appropriate).
+- [x] Add indexes/constraints for owner-scope and lookup: thread_id+created_at, run status, attachment message/thread, computer session user/message-panel indexes added. (2026-11-29)
+- [x] Add seed-safe migration; no destructive changes to Step 1 tables. (2026-11-29)
+
+### 2.2 Message persistence APIs
+- [x] `GET /v1/threads/:id/messages` - owner-scoped, ordered by created_at, returns persisted messages/cards/tool traces; 404 if thread not owned. API/payload smoke verified 2026-11-29.
+- [x] `POST /v1/threads/:id/messages` - owner-scoped, validates/persists message/cards/toolTrace; API/payload smoke verified 2026-11-29.
+- [x] Ensure thread `updated_at` updates on message create. (implemented in route; smoke path exercised 2026-11-29)
+- [x] Keep Step 1 thread list/archive behavior intact. (no Step 1 route regressions observed; full regression smoke still recommended)
+
+### 2.3 Chat runs / streaming / cancel
+- [x] Create server-side chat run model/service: create run, persist user+assistant message, stream/finalize status. (2026-11-29)
+- [x] `POST /v1/chat/runs` supports SSE when `Accept: text/event-stream` and JSON fallback otherwise. SSE smoke verified 2026-11-29.
+- [~] Stream events: `run.started`, `message.delta`, `message.completed`, `run.completed`, `run.cancelled` verified; `run.failed`/`card.added` pending live evidence.
+- [~] `POST /v1/chat/:runId/cancel` - owner-scoped/idempotent implemented; cancel smoke returned succeeded on fast scripted run (race), needs strong in-flight cancel evidence.
+- [x] Preserve legacy `POST /api/chat` for existing web path; not removed/changed by Step 2 routes. (2026-11-29)
+
+### 2.4 Card hydration endpoints
+- [~] Add owner-scoped hydration endpoints/contracts used by chat cards: `GET /v1/tasks/:id`, `/v1/browsers/:id`, `/v1/files/:id`, `/v1/artifacts/:id`, `/v1/actions/:id` implemented as explicit 501 stubs (real hydration deferred Steps 3/9/10).
+- [x] For entities not yet fully implemented, return clear `501 not_implemented` with retryable=false; documented in trackers/docs. (2026-11-29)
+- [~] Card payloads in messages should prefer IDs + type; hydration resolves on demand. (contract documented; real resolvers deferred)
+
+### 2.5 Choice selection
+- [x] `POST /v1/chat/messages/:id/choices` - owner-scoped; validates/persists selection; payload smoke verified 2026-11-29.
+- [~] Return updated card/panel state; emit activity/audit hook point for later steps. (updated card returned; audit hook deferred)
+- [x] Frontend `chooseOption` uses backend when shell ready/persisted; local fallback only for non-backend/demo path. (2026-11-29)
+
+### 2.6 Attachments
+- [~] `POST /v1/files/upload` - authenticated metadata upload stub returns file metadata ID; binary/object storage deferred to Step 10. (2026-11-29)
+- [ ] `POST /v1/threads/:id/attachments` - owner-scoped; attach existing file/artifact to thread/message context; validate permissions. (deferred; metadata upload exists)
+- [~] Enforce size/type limits and safe metadata; no secrets in logs. (basic validation present; full policy/size/type enforcement pending Step 10)
+
+### 2.7 Computer session endpoints
+- [x] `GET /v1/computer/session` - returns latest session for user. Stub smoke verified 2026-11-29.
+- [x] `POST /v1/computer/session` - create/reuse computer session; owner-scoped. Stub smoke verified 2026-11-29.
+- [x] `POST /v1/computer/actions` - validates action type/payload; returns explicit queued stub response; runtime deferred to Step 9. (2026-11-29)
+- [x] Document runtime limitation clearly; do not claim full browser sandbox execution until Step 9. (2026-11-29)
+
+### 2.8 Frontend wiring
+- [x] Add Step 2 API client methods in `apps/web/src/api.ts` (`streamChatRun`, DTOs). (2026-11-29)
+- [x] Update `store.tsx` chat flow: load persisted messages for selected thread; send user message to backend; handle SSE/JSON run response; reconcile optimistic UI. (2026-11-29)
+- [~] Wire `chooseOption`, attachment picker upload/attach, and computer open/create flows to backend endpoints where available. (choices+attachment metadata upload wired; computer UI/runtime still Step 9)
+- [x] Keep scripted/demo fallback only when backend/AI unavailable; backend path preferred when shell ready. (2026-11-29)
+
+### 2.9 Docs / tracking / exit checklist
+- [x] Update `payload_api/step2/test_step2.py` with real checks. (10/10 pass, 2026-11-29)
+- [x] Record evidence in `test.md` (S2-*), `book-apr.md`, `working_api.md`, `doces-apis-.md`, `appprove.md`. Physical sign-off recorded 2026-11-29.
+- [x] Update `implement.md` Step 2 status/blockers/next step; mark `steps.md` checkboxes as completed/verified. (2026-11-29)
+- [x] Exit criteria: Step 2 APIs implemented or explicitly deferred with contract; owner-scope/auth enforced; tests/scripts pass; physical sign-off obtained. Signed off 2026-11-29.
+
+
+

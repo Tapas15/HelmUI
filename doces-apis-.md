@@ -308,25 +308,159 @@
 
 ---
 
-## Step 2 - Chat / AI (planned)
+## Step 2 - Chat / AI (✅ signed off 2026-11-29)
+
+> **Sign-off:** User physically verified and explicitly signed off on 2026-11-29. Automated checks: API/web typecheck/build, payload smoke 10/10, SSE/cancel smoke. Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10), computer runtime (Step 9).
 
 | Status | Method | Path | Purpose | Used in | Payload test |
 |---|---|---|---|---|---|
-| [ ] | POST | `/v1/chat` | Persisted chat/thread message send | Not used yet | `payload_api/step2/test_step2.py` placeholder |
-| [ ] | GET | `/v1/threads/:id/messages` | Load persisted messages/cards | Not used yet | placeholder |
-| [ ] | POST | `/v1/threads/:id/messages` | Persist message | Not used yet | placeholder |
-| [ ] | POST | `/v1/chat/:runId/cancel` | Cancel server-side run | Not used yet | placeholder |
-| [ ] | GET | `/v1/tasks/:id` | Task card hydration | Not used yet | placeholder |
-| [ ] | GET | `/v1/browsers/:id` | Browser card hydration | Not used yet | placeholder |
-| [ ] | GET | `/v1/files/:id` | File card hydration | Not used yet | placeholder |
-| [ ] | GET | `/v1/artifacts/:id` | Artifact card hydration | Not used yet | placeholder |
-| [ ] | GET | `/v1/actions/:id` | Action/review card hydration | Not used yet | placeholder |
-| [ ] | POST | `/v1/tasks/:id/input` | Choice selection/task input | Not used yet | placeholder |
-| [ ] | POST | `/v1/files/upload` | Upload attachment | Not used yet | placeholder |
-| [ ] | POST | `/v1/threads/:id/attachments` | Attach file to thread | Not used yet | placeholder |
-| [ ] | GET/POST | `/v1/computer/session` | Computer session create/get | Not used yet | placeholder |
-| [ ] | POST | `/v1/computer/actions` | Computer session actions | Not used yet | placeholder |
+| ✅ | GET | `/v1/threads/:id/messages` | Load persisted messages/cards | `apps/api/src/routes/thread-messages.ts`; frontend wiring pending | `payload_api/step2/test_step2.py` pass |
+| ✅ | POST | `/v1/threads/:id/messages` | Persist message | `apps/api/src/routes/thread-messages.ts` | `payload_api/step2/test_step2.py` pass |
+| ✅ | POST | `/v1/chat/runs` | Create chat run (SSE/JSON fallback) | `apps/api/src/routes/chat-v1.ts`; `apps/web/src/api.ts` `streamChatRun`; `store.tsx` | `payload_api/step2/test_step2.py` pass; SSE smoke pass |
+| ✅ | POST | `/v1/chat/:runId/cancel` | Cancel server-side run | `apps/api/src/routes/chat-v1.ts`; `store.tsx` stopReply | In-flight SSE cancel smoke pass 2026-11-29 |
+| ✅ | GET | `/v1/chat/runs/:runId` | Get chat run status | `apps/api/src/routes/chat-v1.ts` | Step 2 smoke/sign-off 2026-11-29 |
+| ✅ | POST | `/v1/chat/messages/:id/choices` | Persist choice selection | `apps/api/src/routes/chat-messages.ts`; `store.tsx` chooseOption | `payload_api/step2/test_step2.py` pass |
+| ✅ | POST | `/v1/files/upload` | Upload attachment metadata stub | `apps/api/src/routes/files.ts`; `store.tsx`/`Chat.tsx` attachment metadata upload | `payload_api/step2/test_step2.py` pass (metadata-only) |
+| ✅ | GET/POST | `/v1/computer/session` | Computer session get/create stub | `apps/api/src/routes/computer.ts`; frontend pending | `payload_api/step2/test_step2.py` pass |
+| ✅ | POST | `/v1/computer/actions` | Computer action stub | `apps/api/src/routes/computer.ts` | `payload_api/step2/test_step2.py` pass |
+| 🧪 | GET | `/v1/tasks/:id` | Task card hydration stub | `apps/api/src/routes/hydration.ts` | `payload_api/step2/test_step2.py` 501 contract pass |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 9 |
+| ✅ | GET | `/v1/files/:id` | File card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 10 |
+| ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; deferred |
+| ✅ | GET | `/v1/actions/:id` | Action card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 3 |
+
+### GET `/v1/threads/:id/messages`
+- **Purpose:** Load persisted thread messages/cards/tool traces (owner-scoped).
+- **Used in:** Backend `apps/api/src/routes/thread-messages.ts`; frontend pending Step 2 wiring.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (API smoke, 2026-11-29)
+- **Request:**
+```json
+{"method":"GET","url":"http://localhost:8787/v1/threads/main/messages","body":null}
+```
+- **Success response sample:**
+```json
+{"status":200,"body":{"messages":[{"id":"msg_e615196e5d564289a8a2","threadId":"main","role":"user","text":"hello from step 2","cards":[],"toolTrace":[],"runId":null,"createdAt":"2026-11-29T08:32:07.911Z","updatedAt":"2026-11-29T08:32:07.911Z"}]}}
+```
+
+### POST `/v1/threads/:id/messages`
+- **Purpose:** Persist a thread message.
+- **Used in:** Backend `apps/api/src/routes/thread-messages.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (API smoke, 2026-11-29)
+- **Request:**
+```json
+{"method":"POST","url":"http://localhost:8787/v1/threads/main/messages","body":{"role":"user","text":"hello from step 2"}}
+```
+- **Success response sample:**
+```json
+{"status":201,"body":{"message":{"id":"msg_e615196e5d564289a8a2","threadId":"main","role":"user","text":"hello from step 2","cards":[],"toolTrace":[],"createdAt":"2026-11-29T08:32:07.911Z","updatedAt":"2026-11-29T08:32:07.911Z"}}}
+```
+
+### POST `/v1/chat/runs`
+- **Purpose:** Create a persisted chat run; streams SSE events when `Accept: text/event-stream`, otherwise returns JSON fallback.
+- **Used in:** Backend `apps/api/src/routes/chat-v1.ts`; legacy `/api/chat` preserved.
+- **Payload test:** `payload_api/step2/test_step2.py` (JSON fallback)
+- **Status:** ✅ Pass (API smoke JSON fallback, 2026-11-29); live SSE client smoke pending.
+- **Request:**
+```json
+{"method":"POST","url":"http://localhost:8787/v1/chat/runs","body":{"threadId":"main","prompt":"Say hi"}}
+```
+- **Success response sample:**
+```json
+{"status":201,"body":{"run":{"id":"run_f26c90fa5c4945c0ab3c","status":"succeeded","threadId":"main","assistantMessageId":"msg_be04c37a87504185b09d"},"message":{"id":"msg_be04c37a87504185b09d","role":"assistant","text":"I received your request: Say hi\n\nAI provider is not configured on the backend, so this is a persisted scripted response."}}}
+```
+
+### POST `/v1/chat/messages/:id/choices`
+- **Purpose:** Persist chat card choice selection.
+- **Used in:** Backend `apps/api/src/routes/chat-messages.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (API smoke, 2026-11-29)
+- **Request:**
+```json
+{"method":"POST","url":"http://localhost:8787/v1/chat/messages/:id/choices","body":{"panelId":"p1","optionId":"opt1"}}
+```
+- **Success response sample:**
+```json
+{"status":200,"body":{"selection":{"id":"choice_1d514cea088c450da4bd","messageId":"msg_be04c37a87504185b09d","panelId":"p1","optionId":"opt1"},"message":{"id":"msg_be04c37a87504185b09d","cards":[]}}}
+```
+
+### POST `/v1/files/upload`
+- **Purpose:** Metadata-only attachment upload stub (binary/object storage deferred to Step 10).
+- **Used in:** Backend `apps/api/src/routes/files.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (API smoke metadata-only, 2026-11-29)
+- **Request:**
+```json
+{"method":"POST","url":"http://localhost:8787/v1/files/upload","body":{"name":"test.pdf","mimeType":"application/pdf","size":123}}
+```
+- **Success response sample:**
+```json
+{"status":201,"body":{"file":{"id":"file_d4c7553e2a2a440298bc","name":"test.pdf","mimeType":"application/pdf","size":123,"url":null,"status":"metadata_only","note":"Binary upload/object storage deferred to Step 10"}}}
+```
+
+### GET/POST `/v1/computer/session`, POST `/v1/computer/actions`
+- **Purpose:** Computer session stub endpoints; runtime integration deferred to Step 9.
+- **Used in:** Backend `apps/api/src/routes/computer.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (API smoke stub, 2026-11-29)
+- **Request/response sample:**
+```json
+{"request":{"method":"POST","url":"http://localhost:8787/v1/computer/session","body":{"url":"https://example.com","title":"Test"}},"response":{"status":201,"body":{"session":{"id":"cmp_e360ce3c8f864d76b783","status":"active","controlState":"agent","metadata":{"stub":true,"note":"Runtime integration deferred to Step 9"}}}}}
+```
+
+### GET `/v1/tasks/:id` hydration stub
+- **Purpose:** Explicit 501 contract for card hydration until Step 3 provides task service.
+- **Used in:** Backend `apps/api/src/routes/hydration.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py`
+- **Status:** ✅ Pass (501 contract, 2026-11-29)
+- **Request/response sample:**
+```json
+{"request":{"method":"GET","url":"http://localhost:8787/v1/tasks/abc","body":null},"response":{"status":501,"body":{"error":{"code":"not_implemented","message":"Task hydration not implemented yet","retryable":false}}}}
+```
+### GET `/v1/browsers/:id` hydration stub
+- **Purpose:** Explicit 501 contract for browser card hydration until Step 9 browser service exists.
+- **Used in:** Backend `apps/api/src/routes/hydration.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py` (contract pattern; individual smoke pending)
+- **Status:** ✅ Signed off as 501 contract (2026-11-29, real hydration deferred Step 9)
+- **Request/response sample:**
+```json
+{"request":{"method":"GET","url":"http://localhost:8787/v1/browsers/abc","body":null},"response":{"status":501,"body":{"error":{"code":"not_implemented","message":"Browser hydration not implemented yet","retryable":false}}}}
+```
+
+### GET `/v1/files/:id` hydration stub
+- **Purpose:** Explicit 501 contract for file card hydration until Step 10 file service exists.
+- **Used in:** Backend `apps/api/src/routes/hydration.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py` (contract pattern; individual smoke pending)
+- **Status:** ✅ Signed off as 501 contract (2026-11-29, real hydration deferred Step 10)
+- **Request/response sample:**
+```json
+{"request":{"method":"GET","url":"http://localhost:8787/v1/files/abc","body":null},"response":{"status":501,"body":{"error":{"code":"not_implemented","message":"File hydration not implemented yet","retryable":false}}}}
+```
+
+### GET `/v1/artifacts/:id` hydration stub
+- **Purpose:** Explicit 501 contract for artifact card hydration until artifact service exists.
+- **Used in:** Backend `apps/api/src/routes/hydration.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py` (contract pattern; individual smoke pending)
+- **Status:** ✅ Signed off as 501 contract (2026-11-29, deferred)
+- **Request/response sample:**
+```json
+{"request":{"method":"GET","url":"http://localhost:8787/v1/artifacts/abc","body":null},"response":{"status":501,"body":{"error":{"code":"not_implemented","message":"Artifact hydration not implemented yet","retryable":false}}}}
+```
+
+### GET `/v1/actions/:id` hydration stub
+- **Purpose:** Explicit 501 contract for action/review card hydration until Step 3 action service exists.
+- **Used in:** Backend `apps/api/src/routes/hydration.ts`.
+- **Payload test:** `payload_api/step2/test_step2.py` (contract pattern; individual smoke pending)
+- **Status:** ✅ Signed off as 501 contract (2026-11-29, real hydration deferred Step 3)
+- **Request/response sample:**
+```json
+{"request":{"method":"GET","url":"http://localhost:8787/v1/actions/abc","body":null},"response":{"status":501,"body":{"error":{"code":"not_implemented","message":"Action hydration not implemented yet","retryable":false}}}}
+```
 
 ## Steps 3-12 (planned)
 
 > For Steps 3-12, create detailed per-API sections when implementation starts, following the same format: purpose, used in frontend/backend or not used yet, payload script, request JSON, success/fail response sample, status. Planned endpoints are tracked in `working_api.md`.
+
+
+

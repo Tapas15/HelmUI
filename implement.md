@@ -9,12 +9,15 @@
 - **Document roles:** `Plan_Backend.md` = original plan (read-only unless user explicitly approves changes). `steps.md` = detailed step-wise implementation guide (how to build; no test-case duplication). `test.md` = verification/test authority (immediate workflow + test cases; no feature implementation details). `implement.md` = single source of truth for rules, memory, status, finished/achieved work. `book-apr.md` = API-level verification/evidence log only (no duplicated rules/status checklists). `appprove.md` = physical/manual app verification record for the user (what was tested by assistant, what user should physically verify/sign off). `working_api.md` = stepwise API reference: implemented/working/verified APIs by step, including upcoming planned APIs and sign-off status. `payload_api/` = stepwise Python API payload/smoke scripts for sign-off verification (`step0`..`step12`); scripts must be updated as APIs are implemented. `doces-apis-.md` = stepwise API documentation: for each API include purpose, used-in (frontend/backend or not used yet), payload test, request/response JSON sample, and pass/fail/sign-off status.
 - **`doces-apis-.md` order/preservation rule:** Maintain `doces-apis-.md` in strict execution order from Step 0 to Step 12. For each step, add/update that step's section in place as work progresses; never delete, rewrite, or modify already implemented/signed-off API entries from previous steps except to append an explicit dated correction note approved by the user. Keep future step sections as planned placeholders until implemented.
 - **Change-approval rule:** Before modifying, deleting, or adding anything outside the normal planned step execution updates (especially previously implemented/signed-off tracker entries, Plan/contract behavior, or destructive file changes), ask the user for confirmation and record the decision in `implement.md` when relevant.
+- **Step execution rule (strict):** Follow `Plan_Backend.md` order one step at a time. For the current step: write/refresh detailed implementation checklist in `steps.md`; fill advance verification targets in `test.md` before/during implementation; implement; run checks; update `test.md` evidence/status; update `appprove.md` with assistant-executed checks (A*) and user physical verification items (P*); update `book-apr.md`, `working_api.md`, `doces-apis-.md`, `payload_api/stepX`. Do not mark step ✅ until evidence exists and you give explicit physical sign-off.
+- **Test/appprove boundary:** `test.md` = test cases/verification evidence (S* IDs). `appprove.md` = assistant-executed checks and physical sign-off checklist; assistant checks are recorded as checks/evidence, physical UI confirmation remains yours.
 - **Current execution status:**
   - **Step 0:** ✅ completed/verified.
   - **Step 1:** ✅ completed and physically signed off (2026-11-29).
-  - **Current next step:** **Step 2 — Chat / AI** (`Plan_Backend.md` §2). Not started. Planned work: write Step 2 detailed steps in `steps.md`, then implement persisted thread messages/chat runs/streaming, `POST /v1/chat/:runId/cancel`, card hydration, choice selection, attachments upload/attach, and computer session endpoints; verify and update trackers/sign-off docs.
-  - **Steps remaining:** 11 (Steps 2–12).
-  - **Repo state:** `6291ba8` pushed to `Developement`; `implement.md` has local uncommitted rule updates.
+  - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10), computer runtime/UI (Step 9).
+  - **Current next step:** **Step 3 — Activity / Tasks / Approvals** (`Plan_Backend.md` §3). Not started.
+  - **Steps remaining:** 10 (Steps 3–12).
+  - **Repo state:** local uncommitted Step 2 implementation + tracker updates.
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
 - **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Mark ✅ only when completed and verified.
@@ -73,13 +76,18 @@
 - ✅ Notifications: `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all`
 - ✅ Frontend `store.tsx` wired to backend for shell data
 
-## ❌ Step 2 - Chat / AI (plan_backend.md §2)
-- ❌ Persisted thread messages + chat runs/streaming
-- ❌ `POST /v1/chat/:runId/cancel`
-- ❌ Card hydration endpoints
-- ❌ Choice selection endpoint
-- ❌ Attachments upload/attach
-- ❌ Computer session endpoints
+## ✅ Step 2 - Chat / AI (Plan_Backend.md §2) — signed off 2026-11-29
+
+- **Implementation status (2026-11-29):** Backend + frontend baseline implemented. DB/migration  001_flashy_miracleman.sql applied for 	hread_messages, chat_runs, message_attachments, computer_sessions, choice_selections. APIs: GET/POST /v1/threads/:id/messages, POST /v1/chat/runs (SSE/JSON), POST /v1/chat/:runId/cancel, GET /v1/chat/runs/:runId, POST /v1/chat/messages/:id/choices, POST /v1/files/upload metadata stub, GET/POST /v1/computer/session, POST /v1/computer/actions, hydration 501 stubs. Web wired: pi.ts streamChatRun, store.tsx loads persisted messages, sends via SSE run, cancel, choice persistence, attachment metadata upload; Chat.tsx passes attachment IDs. Legacy /api/chat preserved.
+- **Verified (2026-11-29):** pnpm --filter @helm/api typecheck/build pass; pnpm --filter @helm/web typecheck pass; payload_api/step2/test_step2.py 10/10 pass. SSE smoke observed 
+un.started,message.delta,message.completed,run.completed. Cancel endpoint smoke exercised but fast scripted run completed before cancel (race) — needs strong in-flight cancel evidence.
+- **Pending before ✅:** Physical UI sign-off in ppprove.md; strong in-flight cancel evidence; computer UI/runtime full integration (Step 9); binary object storage/thread attachment finalization (Step 10); real hydration for task/browser/file/artifact/action cards (Steps 3/9/10).
+- [x] Persisted thread messages + chat runs/streaming
+- [~] POST /v1/chat/:runId/cancel (implemented/idempotent; strong in-flight evidence pending)
+- [x] Card hydration endpoints (501 stubs with explicit contract; real hydration deferred)
+- [x] Choice selection endpoint
+- [x] Attachments upload/attach (metadata/upload stub; object storage/thread attach deferred to Step 10)
+- [x] Computer session endpoints (stub/runtime deferred to Step 9)
 
 ## ❌ Step 3 - Activity / Tasks / Approvals (plan_backend.md §3)
 - ❌ Activity feed
@@ -124,3 +132,7 @@
 - ❌ Search/indexing
 - ❌ Permissions/privacy/redaction
 - ❌ Observability/metrics/traces/rate limits
+
+
+
+

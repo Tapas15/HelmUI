@@ -8,7 +8,7 @@ import {
   copilotRuntimeNodeHttpEndpoint,
 } from "@copilotkit/runtime";
 import OpenAI from "openai";
-import { env } from "./config/env.js";
+import { env, aiConfig } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
@@ -16,9 +16,15 @@ import { requestId } from "./middleware/request-id.js";
 import { agentRouter } from "./routes/agent.js";
 import { authRouter } from "./routes/auth.js";
 import { chatRouter } from "./routes/chat.js";
+import { chatMessagesRouter } from "./routes/chat-messages.js";
+import { chatV1Router } from "./routes/chat-v1.js";
+import { computerRouter } from "./routes/computer.js";
+import { filesRouter } from "./routes/files.js";
 import { registerHealthRoutes } from "./routes/health.js";
+import { hydrationRouter } from "./routes/hydration.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
+import { threadMessagesRouter } from "./routes/thread-messages.js";
 import { threadsRouter } from "./routes/threads.js";
 import { workspaceRouter } from "./routes/workspace.js";
 
@@ -35,7 +41,7 @@ export function createApp() {
   );
   const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim());
   app.use(cors({ origin: corsOrigin, credentials: true }));
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.use(optionalAuth);
 
@@ -44,23 +50,29 @@ export function createApp() {
   app.use("/api/chat", chatRouter);
   app.use("/v1/me", meRouter);
   app.use("/v1/agent", agentRouter);
+  app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
   app.use("/v1/notifications", notificationsRouter);
   app.use("/v1/workspace", workspaceRouter);
+  app.use("/v1/chat", chatV1Router);
+  app.use("/v1/chat/messages", chatMessagesRouter);
+  app.use("/v1/computer", computerRouter);
+  app.use("/v1/files", filesRouter);
+  app.use("/v1", hydrationRouter);
 
   app.use("/api/copilotkit", (req, res) => {
-    if (!env.OPENAI_API_KEY) {
+    if (!aiConfig.apiKey) {
       return res.status(503).json({
         error: {
           code: "openai_not_configured",
-          message: "OPENAI_API_KEY is not set. Add it to apps/api/.env to enable CopilotKit.",
+          message: "LLM_API_KEY/OPENAI_API_KEY is not set. Add it to apps/api/.env to enable CopilotKit.",
           retryable: false,
         },
       });
     }
 
-    const openai = new OpenAI({ apiKey: env.OPENAI_API_KEY });
-    const serviceAdapter = new OpenAIAdapter({ openai, model: env.OPENAI_MODEL });
+    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
+    const serviceAdapter = new OpenAIAdapter({ openai, model: aiConfig.model });
     const runtime = new CopilotRuntime();
     const handler = copilotRuntimeNodeHttpEndpoint({
       endpoint: "/api/copilotkit",

@@ -1,8 +1,8 @@
-<div align="center">
+﻿<div align="center">
 
 # Helm
 
-**Cross-device workspace UI — one React codebase, packaged for Web, Desktop, and Mobile, with optional CopilotKit AI.**
+**Cross-device workspace UI â€” one React codebase, packaged for Web, Desktop, and Mobile, with optional CopilotKit AI.**
 
 <p>
   <a href="#-quick-start-runnable"><img alt="Quick Start" src="https://img.shields.io/badge/Quick_Start-runnable-2ea44f?style=for-the-badge"></a>
@@ -18,37 +18,89 @@
 
 ---
 
-## 📚 Table of Contents
+## ðŸ“š Table of Contents
 
-- [🚀 Quick Start (Runnable)](#-quick-start-runnable)
-- [⚙️ Backend Setup (Step 0 from Plan_Backend.md)](#-backend-setup-step-0-from-plan_backendmd)
-- [🧰 Technology Used](#-technology-used)
-- [🏗️ Best-Fit Architecture](#-best-fit-architecture)
-- [✅ Prerequisites](#-prerequisites)
-- [📦 Install](#-install)
-- [💻 Run (Development)](#-run-development)
-- [🖥️ Desktop (Tauri)](#-desktop-tauri)
-- [📱 Mobile (Capacitor)](#-mobile-capacitor)
-- [🤖 CopilotKit Setup](#-copilotkit-setup)
-- [🎨 Cross-Device UI](#-cross-device-ui)
-- [🛠️ Known Dev Issues & Fixes](#-known-dev-issues--fixes)
-- [⚠️ Caveats](#-caveats)
+- [ðŸš€ Quick Start (Runnable)](#-quick-start-runnable)
+- [âš™ï¸ Backend Setup (Step 0 from Plan_Backend.md)](#-backend-setup-step-0-from-plan_backendmd)
+- [ðŸ§° Technology Used](#-technology-used)
+- [ðŸ—ï¸ Best-Fit Architecture](#-best-fit-architecture)
+- [âœ… Prerequisites](#-prerequisites)
+- [ðŸ“¦ Install](#-install)
+- [ðŸ’» Run (Development)](#-run-development)
+- [ðŸ–¥ï¸ Desktop (Tauri)](#-desktop-tauri)
+- [ðŸ“± Mobile (Capacitor)](#-mobile-capacitor)
+- [ðŸ¤– CopilotKit Setup](#-copilotkit-setup)
+- [ðŸŽ¨ Cross-Device UI](#-cross-device-ui)
+- [ðŸ› ï¸ Known Dev Issues & Fixes](#-known-dev-issues--fixes)
+- [âš ï¸ Caveats](#-caveats)
 
 ---
 
-## 🚀 Quick Start (Runnable)
+## ðŸš€ Quick Start (Runnable)
 
 > [!TIP]
-> Run the full install at the **repo root**. The web UI can load even when CopilotKit runtime is not configured.
+> Run commands from the **repo root** unless noted. The API should be started from `apps/api` so `apps/api/.env` loads reliably.
+
+### 1. Install dependencies
 
 ```powershell
-cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\helm
+cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\new_29_2026\HelmUI
 pnpm install
-Copy-Item apps\api\.env.example apps\api\.env
-# Optional: set OPENAI_API_KEY in apps/api/.env for CopilotKit
+```
 
+### 2. Configure API env
+
+```powershell
+Copy-Item apps\api\.env.example apps\api\.env
+# Edit apps/api/.env and set one AI provider:
+# Kilo/OpenAI-compatible: LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+# OpenAI: OPENAI_API_KEY, OPENAI_MODEL
+```
+
+### 3. Start Postgres
+
+```powershell
+docker compose up -d postgres
+```
+
+### 4. Run API (Terminal 1)
+
+```powershell
+cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\new_29_2026\HelmUI\apps\api
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+$env:PORT="8787"
+$env:NODE_ENV="development"
+$env:CORS_ORIGIN="http://localhost:5173"
 pnpm dev
 ```
+
+Wait for: `[helm-api] listening on http://localhost:8787`
+
+### 5. Run Web (Terminal 2)
+
+```powershell
+cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\new_29_2026\HelmUI
+pnpm dev:web
+```
+
+### 6. Verify
+
+```powershell
+Invoke-RestMethod http://localhost:8787/api/chat
+```
+
+Expected: `configured:true` with your selected `model` and `provider`.
+
+Open web app: `http://localhost:5173`
+
+### Optional: run both from repo root
+
+```powershell
+pnpm dev
+```
+
+> [!NOTE]
+> If using `pnpm dev`, confirm the API process loaded `apps/api/.env`. If chat returns scripted "AI provider is not configured", restart API from `apps/api` using Step 4.
 
 <table>
   <tr>
@@ -67,15 +119,20 @@ pnpm dev
     <td>Confirms API is running</td>
   </tr>
   <tr>
+    <td><strong>API chat config</strong></td>
+    <td><code>http://localhost:8787/api/chat</code></td>
+    <td>Shows configured/model/provider</td>
+  </tr>
+  <tr>
     <td><strong>Copilot runtime</strong></td>
     <td><code>http://localhost:8787/api/copilotkit</code></td>
-    <td>Requires <code>OPENAI_API_KEY</code></td>
+    <td>Requires configured AI provider key</td>
   </tr>
 </table>
 
 ---
 
-## ⚙️ Backend Setup (Step 0 from Plan_Backend.md)
+## âš™ï¸ Backend Setup (Step 0 from Plan_Backend.md)
 
 Use this before implementing backend APIs from `plan_backend.md`.
 
@@ -108,8 +165,13 @@ Minimum current backend env (`apps/api/.env`):
 
 ```env
 PORT=8787
-OPENAI_API_KEY=        # optional now; required for real AI chat
+# AI: use OPENAI_* or an OpenAI-compatible provider via LLM_*
+OPENAI_API_KEY=
+OPENAI_BASE_URL=
 OPENAI_MODEL=gpt-4o-mini
+LLM_API_KEY=
+LLM_BASE_URL=
+LLM_MODEL=
 ```
 
 Planned backend env (add as backend features are implemented):
@@ -133,7 +195,7 @@ OBJECT_STORE_SECRET_KEY=minio123
 
 ```powershell
 pnpm --filter @helm/api add zod pino pino-pretty dotenv
-# DB (choose one when starting §1+ persistence)
+# DB (choose one when starting Â§1+ persistence)
 pnpm --filter @helm/api add drizzle-orm pg
 pnpm --filter @helm/api add -D drizzle-kit @types/pg
 ```
@@ -148,10 +210,48 @@ pnpm dev:api
 pnpm dev
 ```
 
+### Build
+
+```powershell
+# Build all workspaces (api + web)
+pnpm build
+
+# Build individually
+pnpm --filter @helm/api build
+pnpm --filter @helm/web build
+```
+
+### Restart API (stop 8787, rebuild, run)
+
+Use this when you change `apps/api/.env`, AI provider config, or backend code and need a clean restart:
+
+```powershell
+# stop existing API on 8787 (if any)
+Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue |
+  Select-Object -ExpandProperty OwningProcess -Unique |
+  ForEach-Object { Stop-Process -Id $_ -Force }
+
+cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\new_29_2026\HelmUI\apps\api
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+$env:PORT="8787"
+$env:NODE_ENV="development"
+$env:CORS_ORIGIN="http://localhost:5173"
+pnpm build
+node dist/index.js
+```
+
+Verify in another terminal:
+
+```powershell
+Invoke-RestMethod http://localhost:8787/api/chat
+```
+
+Expected when configured: `configured:true` with your selected `model`/`provider`.
+
 ### Verify
 
-- `http://localhost:8787/health` → `{ "ok": true, "service": "helm-api" }`
-- `GET http://localhost:8787/api/chat` → `{ "configured": false|true, "model": "..." }`
+- `http://localhost:8787/health` â†’ `{ "ok": true, "service": "helm-api" }`
+- `GET http://localhost:8787/api/chat` â†’ `{ "configured": false|true, "model": "..." }`
 - `http://localhost:5173` loads the web app.
 
 ### Step 0 exit checklist
@@ -160,11 +260,11 @@ pnpm dev
 - [ ] `apps/api/.env` exists.
 - [ ] `pnpm dev:api` starts.
 - [ ] `/health` responds OK.
-- [ ] Before §1 APIs: DB/migrations, Zod env validation, request ID, error envelope, auth/owner-scope middleware scaffolded.
+- [ ] Before Â§1 APIs: DB/migrations, Zod env validation, request ID, error envelope, auth/owner-scope middleware scaffolded.
 
 ---
 
-## 🧰 Technology Used
+## ðŸ§° Technology Used
 
 <table>
   <thead>
@@ -220,17 +320,17 @@ pnpm dev
 
 ---
 
-## 🏗️ Best-Fit Architecture
+## ðŸ—ï¸ Best-Fit Architecture
 
 ```text
 helm/
-├─ apps/
-│  ├─ web/       # React + Vite UI (shared across devices)
-│  ├─ api/       # CopilotKit runtime endpoint (Express)
-│  ├─ desktop/   # Tauri v2 native shell
-│  └─ mobile/    # Capacitor Android/iOS wrapper
-├─ packages/     # Shared packages (future)
-└─ pnpm-workspace.yaml
+â”œâ”€ apps/
+â”‚  â”œâ”€ web/       # React + Vite UI (shared across devices)
+â”‚  â”œâ”€ api/       # CopilotKit runtime endpoint (Express)
+â”‚  â”œâ”€ desktop/   # Tauri v2 native shell
+â”‚  â””â”€ mobile/    # Capacitor Android/iOS wrapper
+â”œâ”€ packages/     # Shared packages (future)
+â””â”€ pnpm-workspace.yaml
 ```
 
 | Layer | Choice | Why |
@@ -246,7 +346,7 @@ helm/
 
 ---
 
-## ✅ Prerequisites
+## âœ… Prerequisites
 
 | Requirement | Recommended | Used for |
 |---|---:|---|
@@ -259,7 +359,7 @@ helm/
 
 ---
 
-## 📦 Install
+## ðŸ“¦ Install
 
 ```powershell
 cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\helm
@@ -281,7 +381,7 @@ pnpm --filter @helm/api install
 
 ---
 
-## 💻 Run (Development)
+## ðŸ’» Run (Development)
 
 ```powershell
 pnpm dev          # web + api
@@ -301,7 +401,7 @@ pnpm dev:api
 
 ---
 
-## 🖥️ Desktop (Tauri)
+## ðŸ–¥ï¸ Desktop (Tauri)
 
 ```powershell
 pnpm desktop:dev
@@ -314,7 +414,7 @@ pnpm desktop:build
 
 ---
 
-## 📱 Mobile (Capacitor)
+## ðŸ“± Mobile (Capacitor)
 
 ```powershell
 pnpm --filter @helm/mobile cap:add:android   # first time
@@ -329,7 +429,7 @@ pnpm mobile:ios
 
 ---
 
-## 🤖 CopilotKit Setup
+## ðŸ¤– CopilotKit Setup
 
 1. Create env file:
    ```powershell
@@ -348,20 +448,20 @@ pnpm mobile:ios
 
 ---
 
-## 🎨 Cross-Device UI
+## ðŸŽ¨ Cross-Device UI
 
 The UI is modified from one place:
 
-- `apps/web/src/device.tsx` — detects `mobile/tablet/desktop`.
-- `apps/web/src/styles.css` — responsive layout and safe-area behavior.
-- `apps/web/src/*` components — shared screens and interactions.
+- `apps/web/src/device.tsx` â€” detects `mobile/tablet/desktop`.
+- `apps/web/src/styles.css` â€” responsive layout and safe-area behavior.
+- `apps/web/src/*` components â€” shared screens and interactions.
 
 > [!TIP]
 > Prefer changing shared components/CSS before adding device-specific forks.
 
 ---
 
-## 🛠️ Known Dev Issues & Fixes
+## ðŸ› ï¸ Known Dev Issues & Fixes
 
 <details open>
 <summary><strong>Common errors and solutions</strong></summary>
@@ -382,7 +482,7 @@ The UI is modified from one place:
 
 ---
 
-## ✨ Redesign & fixes
+## âœ¨ Redesign & fixes
 
 Same product, same screens and the same flow as the original (Chat first; Chat, Activity, Ideas, Goals, Apps). What changed:
 
@@ -393,12 +493,12 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 | **Real AI chat** | The main chat uses a real model with tools (`ai.ts`, `agent.ts`) built on the app's existing functions: read/search mail, draft email, propose event, create goal, track a website, remember, open a screen. Emails and calendar changes always become an approval card first. |
 | **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or the original scripted replies. |
 | **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (sample workspace until Gmail is connected). |
-| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB → ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
+| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB â†’ ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
 | **Fixes** | No blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
 
 ---
 
-## ⚠️ Caveats
+## âš ï¸ Caveats
 
 > [!WARNING]
 > **Platform build requirements**
@@ -417,7 +517,7 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 ---
 
 <div align="center">
-  <sub>Helm monorepo — built for cross-device iteration from a single UI codebase.</sub>
+  <sub>Helm monorepo â€” built for cross-device iteration from a single UI codebase.</sub>
 </div>
 
 

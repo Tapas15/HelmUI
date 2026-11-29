@@ -44,3 +44,66 @@ export type MePayload = {
 
 export type ThreadDto = { id: string; name: string; archived: boolean; isMain: boolean; createdAt: string; updatedAt: string };
 export type NotificationDto = { id: string; title: string; body: string; read: boolean; taskId?: string | null; actionId?: string | null; createdAt: string };
+export type ThreadMessageDto = { id: string; threadId: string; role: "user" | "assistant" | "system"; text: string; cards: any[]; toolTrace: any[]; runId?: string | null; createdAt: string; updatedAt: string };
+export type ChatRunDto = { id: string; status: string; threadId: string; assistantMessageId?: string | null };
+export type ChatRunResponse = { run: ChatRunDto; message?: { id: string; role: string; text: string } };
+export type UploadFileDto = { id: string; name: string; mimeType?: string | null; size?: number | null; url?: string | null; status?: string; note?: string };
+
+export async function streamChatRun(
+  body: { threadId: string; prompt: string },
+  handlers: {
+    onStarted?: (data: any) => void;
+    onDelta?: (data: any) => void;
+    onCompleted?: (data: any) => void;
+    onRunCompleted?: (data: any) => void;
+    onError?: (data: any) => void;
+  },
+  signal?: AbortSignal,
+): Promise<ChatRunResponse | void> {
+  const res = await fetch("/v1/chat/runs", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const ct = res.headers.get("content-type") || "";
+  if (!res.ok) {
+    const text = await res.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    const err = data?.error || { code: "http_error", message: res.statusText, retryable: res.status >= 500 };
+    throw new ApiClientError(res.status, err);
+  }
+  if (ct.includes("application/json")) {
+    return (await res.json()) as ChatRunResponse;
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, idx).replace(/\r\n/g, "\n");
+      buffer = buffer.slice(idx + 2);
+      let event = "message";
+      const dataLines: string[] = [];
+      for (const line of chunk.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) continue;
+      let data: any = null;
+      try { data = JSON.parse(dataLines.join("\n")); } catch { data = dataLines.join("\n"); }
+      if (event === "run.started") handlers.onStarted?.(data);
+      else if (event === "message.delta") handlers.onDelta?.(data);
+      else if (event === "message.completed") handlers.onCompleted?.(data);
+      else if (event === "run.completed") handlers.onRunCompleted?.(data);
+      else if (event === "error") handlers.onError?.(data);
+    }
+  }
+}

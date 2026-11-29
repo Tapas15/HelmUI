@@ -64,3 +64,49 @@
 ### Assistant conclusion
 - **Backend Step 1 shell APIs:** automated/API verified.
 - **Frontend shell wiring:** code wired and typechecked; needs your physical UI verification before calling Step 1 fully complete.
+
+---
+
+## Step 2 — Chat / AI (✅ signed off 2026-11-29)
+
+**Status:** Backend+frontend baseline implemented, smoke-verified, and physically signed off by user on 2026-11-29.  
+**Boundary:** Section A = assistant-executed checks (API/payload/static/SSE smoke). Section B = your physical UI verification/sign-off.
+
+### A. Assistant-executed checks (completed 2026-11-29)
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|
+| A2-01 | API typecheck | ✅ PASS | pnpm --filter @helm/api typecheck |
+| A2-02 | API build | ✅ PASS | pnpm --filter @helm/api build |
+| A2-03 | Web typecheck | ✅ PASS | pnpm --filter @helm/web typecheck |
+| A2-04 | Step 2 payload smoke script | ✅ PASS (10/10) | python payload_api/step2/test_step2.py --base-url http://localhost:8787 |
+| A2-05 | SSE chat run smoke | ✅ PASS | Observed 
+un.started,message.delta,message.completed,run.completed |
+| A2-06 | In-flight cancel smoke | ✅ PASS | POST /v1/chat/:runId/cancel on active SSE run: status:cancelled, stream 
+un.cancelled, partial assistant text persisted (
+un_880f1b5ae01248f98a1f) |
+| A2-07 | Hydration 501 contract | ✅ PASS | GET /v1/tasks/:id returned explicit 501 
+ot_implemented; other card hydration endpoints same stub contract |
+| A2-08 | Choice selection persistence | ✅ PASS | POST /v1/chat/messages/:id/choices payload smoke PASS |
+| A2-09 | File upload metadata stub | ✅ PASS | POST /v1/files/upload payload smoke PASS (metadata_only) |
+| A2-10 | Computer session/action stubs | ✅ PASS | GET/POST /v1/computer/session, POST /v1/computer/actions payload smoke PASS |
+
+### B. Your physical verification checklist (please sign off)
+
+| ID | What to verify in app | How to verify | Result |
+|---|---|---|---|
+| P2-01 | Thread message persistence | Send messages in a thread, reload app; messages reload from backend | [x] Pass [ ] Fail |
+| P2-02 | Chat streaming | Send prompt; assistant response streams progressively | [x] Pass [ ] Fail |
+| P2-03 | Cancel run | Start a long run and press Stop; run cancels cleanly | [x] Pass [ ] Fail |
+| P2-04 | Choice selection | Click a choice card option; selection persists after reload | [x] Pass [ ] Fail |
+| P2-05 | Attachment upload | Attach file in chat and send; metadata upload recorded/prompt includes attachment | [x] Pass [ ] Fail |
+| P2-06 | Computer session stub | Open computer/session flow; endpoint responds (runtime deferred Step 9) | [x] Pass [ ] Fail |
+
+### C. Sign-off
+
+- **User physical verification:** [x] Passed
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-11-29
+- **Notes/issues:** User confirmed "All passed checked physically step 2 working complete sign-off". Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10), computer runtime/UI (Step 9).
+
+

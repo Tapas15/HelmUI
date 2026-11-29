@@ -1,13 +1,13 @@
 import { Router } from "express";
 import OpenAI from "openai";
 import { z } from "zod";
-import { env } from "../config/env.js";
+import { aiConfig } from "../config/env.js";
 import { validateBody } from "../middleware/errors.js";
 
 export const chatRouter = Router();
 
 chatRouter.get("/", (_req, res) => {
-  res.json({ configured: !!env.OPENAI_API_KEY, model: env.OPENAI_MODEL });
+  res.json({ configured: !!aiConfig.apiKey, model: aiConfig.model, provider: aiConfig.provider });
 });
 
 const ChatSchema = z.object({
@@ -16,11 +16,11 @@ const ChatSchema = z.object({
 });
 
 chatRouter.post("/", validateBody(ChatSchema), async (req, res) => {
-  if (!env.OPENAI_API_KEY) {
+  if (!aiConfig.apiKey) {
     return res.status(503).json({
       error: {
         code: "openai_not_configured",
-        message: "OPENAI_API_KEY is not set in apps/api/.env",
+        message: "LLM_API_KEY/OPENAI_API_KEY is not set in apps/api/.env",
         retryable: false,
       },
     });
@@ -28,9 +28,9 @@ chatRouter.post("/", validateBody(ChatSchema), async (req, res) => {
 
   const { messages, tools } = req.body as z.infer<typeof ChatSchema>;
   try {
-    const openai = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
     const completion = await openai.chat.completions.create({
-      model: env.OPENAI_MODEL,
+      model: aiConfig.model,
       messages,
       ...(Array.isArray(tools) && tools.length ? { tools, tool_choice: "auto" } : {}),
     });
