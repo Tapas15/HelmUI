@@ -1,10 +1,16 @@
 # Helm Backend Implementation Reference
 
-> **Assistant rule:** On every new session, read `implement.md` and `book-apr.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update both files when work changes. Strike through items/goals only when completed and verified.
-> **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md`.
+> **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, and `steps.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Strike through items/goals only when completed and verified.
+> **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md` to execute, referencing `steps.md` for step-wise implementation details and `implement.md` for what is finished.
 > **Git rule:** Never commit or push unless the user explicitly asks. Always ask before making any commit or push.
 
-> **Plan source:** `Plan_Backend.md` (repo root) is the backend implementation plan/order of execution. `implement.md` tracks progress; `book-apr.md` tracks API-level status/verification.
+> **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details.
+
+## What the assistant must remember
+- **Document roles:** `Plan_Backend.md` = original plan (read-only unless user explicitly approves changes). `steps.md` = detailed step-wise implementation guide. `implement.md` = rules, memory, status, finished/achieved work. `book-apr.md` = API-level verification/status log.
+- **Current execution status:** Step 0 is completed and verified. Step 1 is the next execution step. Steps 2-12 are planned.
+- **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Strike through only when completed and verified.
+- **Step 1 overlap note:** Agent identity persistence appears in Plan §1 and §6. Treat Step 1 `GET/PATCH /v1/agent/identity` as the owning implementation; Step 6 should verify/reuse it, not duplicate it.
 
 ## Product/Deployment Context (remember always)
 - **Product direction:** Cross-platform app (web, desktop/Tauri, mobile/Capacitor) with cloud-deployed backend.
@@ -46,7 +52,7 @@ This document tracks backend implementation progress. When a task is fully compl
 ### Notes / follow-ups
 - `/v1/ready` reports DB/Redis as `not_configured` until wired.
 - Auth is a dev scaffold; replace with real session/OIDC before production.
-- DB/migrations, idempotency storage, real audit/event persistence still pending for �1+.
+- DB/migrations, idempotency storage, real audit/event persistence still pending for �1+.
 - Detailed API/status log maintained in ook-apr.md.
 
 ---
@@ -82,7 +88,7 @@ This document tracks backend implementation progress. When a task is fully compl
 ## Step 6 - Apps / Connections / Memory / Identity (plan_backend.md §6)
 - [ ] Connections/OAuth/capabilities
 - [ ] Memory CRUD with policy/audit
-- [ ] Agent identity settings persistence
+- [ ] Agent identity settings persistence (verify/reuse Step 1; do not duplicate)
 
 ## Step 7 - Mail (plan_backend.md §7)
 - [ ] Mail read/thread/drafts/import
