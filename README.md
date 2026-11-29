@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # Helm
 
@@ -663,7 +663,7 @@ The UI is modified from one place:
 
 ---
 
-## âœ¨ Redesign & fixes
+## Redesign & Fixes
 
 Same product, same screens and the same flow as the original (Chat first; Chat, Activity, Ideas, Goals, Apps). What changed:
 
