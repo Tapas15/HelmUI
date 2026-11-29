@@ -1,0 +1,66 @@
+﻿# Helm App Approval / Physical Verification
+
+> **Purpose:** Physical/manual verification record for implemented functionality. This file is for you (the reviewer) to see what I tested, how I tested it, what passed, what still needs visual confirmation in the running app, and where to sign off.
+> **Rule:** I mark "Automated/API Verified" only when I executed it. "Physical App Verified" is for your manual confirmation in the UI. Do not treat automated checks as full UX approval.
+
+## Status Legend
+- ✅ Automated/API verified by assistant
+- 🧪 Ready for your physical verification
+- ⏳ Pending / not executed
+- ❌ Failed
+
+## Step 1 - App Shell / Navigation / Identity (Plan_Backend.md §1, 2026-11-29) — ✅ SIGNED OFF
+
+**Step scope:** DB-backed auth/session, `/v1/me`, preferences, agent identity, workspace summary, threads, notifications, and frontend shell wiring in `apps/web/src/store.tsx`.
+**Sign-off:** User confirmed physical verification/sign-off on 2026-11-29. Step 1 marked complete.
+
+### Environment used by assistant
+- Docker Postgres 16 (`helmui-postgres-1`)
+- API: `apps/api` built and run on `http://localhost:8787`
+- DB: `postgres://helm:helm@localhost:5432/helm`
+- Migrations: `pnpm --filter @helm/api exec tsx src/db/migrate.ts`
+
+### Automated/API checks executed
+
+| ID | What was tested | How I tested | Result | Evidence |
+|---|---|---|---|---|
+| A1 | API typecheck/build | `pnpm --filter @helm/api typecheck` and `build` | ✅ | Both passed |
+| A2 | Web typecheck | `pnpm --filter @helm/web typecheck` | ✅ | Passed |
+| A3 | DB migration | `drizzle` migration applied on clean DB | ✅ | `migrations applied` |
+| A4 | Readiness | `GET /v1/ready` | ✅ | `{"ok":true,"checks":{"api":"ok","database":"ok","redis":"configured"}}` |
+| A5 | Dev session bootstrap | `POST /v1/auth/dev-session` | ✅ | 200, returned `ok:true` and expiry; session cookie set |
+| A6 | Auth required | Unauthenticated `GET /v1/me` | ✅ | 401 standard envelope `unauthorized` |
+| A7 | Current user/profile | Authenticated `GET /v1/me` | ✅ | Returned `usr_local_dev`, preferences, identity, summary |
+| A8 | Preferences persistence | `PATCH /v1/me/preferences` theme=`ocean`, then `GET /v1/me` | ✅ | Theme persisted/read back as `ocean` |
+| A9 | Identity persistence | `PATCH /v1/agent/identity` name/tone/avatar/showChatUpdates | ✅ | Persisted `concise/lilac/showChatUpdates:false` |
+| A10 | Workspace summary | `GET /v1/workspace/summary` | ✅ | Returned unread/approvals/ideas/activeTask/threadCount |
+| A11 | Threads list/create | `GET /v1/threads`, `POST /v1/threads` | ✅ | Main thread listed; created new thread ID returned |
+| A12 | Thread rename/archive | `PATCH /v1/threads/:id`, `POST /v1/threads/:id/archive` | ✅ | Renamed and archived; main thread guarded in code |
+| A13 | Notifications list/read/read-all | `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all` | ✅ | Read marked true; read-all idempotent (`updated:0`) |
+| A14 | Logout invalidation | `POST /v1/auth/logout`, then `GET /v1/me` with same session | ✅ | Logout returned ok; subsequent `/v1/me` returned 401 |
+| A15 | Cross-user owner scope | Seeded second user/session; bearer token for user2 listed notifications; attempted read of user1 notification | ✅ | User2 saw only own notification; reading user1 notification returned 404 `not_found` (no leak) |
+| A16 | 404 envelope | `GET /v1/nope` | ✅ | Standard error envelope returned |
+
+### Physical verification you should do in the running app
+
+> Run: `docker compose up -d postgres` then `pnpm dev` (or `pnpm dev:api` + `pnpm dev:web`). Open web app at `http://localhost:5173`.
+
+| ID | What to verify | Steps | Expected result | Your sign-off |
+|---|---|---|---|---|
+| P1 | App loads shell from backend | Open app fresh; check top/side identity, theme, threads, notifications bell. | UI loads without shell errors; identity/profile/theme reflect backend data. | [ ] Pass [ ] Fail |
+| P2 | Theme persistence | Change Appearance theme; refresh page/reopen app. | Selected theme persists after reload (backend-backed). | [ ] Pass [ ] Fail |
+| P3 | Agent identity persistence | In Apps/Identity settings, change name/tone/avatar/showChatUpdates; refresh. | Changes persist after reload and appear in shell. | [ ] Pass [ ] Fail |
+| P4 | Threads create/rename/archive | Create side chat, rename it, archive it, restore if available. | Thread operations update UI and persist after refresh. | [ ] Pass [ ] Fail |
+| P5 | Notifications read/read-all | Open notifications; mark one read; use read-all if present. | Read state updates and persists after refresh. | [ ] Pass [ ] Fail |
+| P6 | Workspace summary/counts | Observe badges/counts for notifications/approvals/ideas/active task. | Counts match backend summary; no obvious stale mock counts for migrated fields. | [ ] Pass [ ] Fail |
+| P7 | Auth/session behavior | Clear cookies/session or use logout flow if exposed; reload. | App recovers via dev-session bootstrap in dev, or shows clear auth state; no cross-user stale data. | [ ] Pass [ ] Fail |
+
+### Known gaps / not fully verified
+- Full browser UI smoke was not executed by assistant (web build was started but not completed in this run due long build timeout; API smoke covered backend behavior).
+- Cross-user test used seeded DB records and bearer token; no second real browser session UX test.
+- Production auth hardening (OIDC/CSRF/secure cookie strategy) not complete; current dev-session route is dev-only by design.
+- Redis is configured but not a real readiness dependency yet.
+
+### Assistant conclusion
+- **Backend Step 1 shell APIs:** automated/API verified.
+- **Frontend shell wiring:** code wired and typechecked; needs your physical UI verification before calling Step 1 fully complete.

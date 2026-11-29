@@ -1,9 +1,36 @@
+﻿import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
+import { closeDb } from "./db/client.js";
+import { ensureDevSeed } from "./db/bootstrap.js";
 
-const app = createApp();
+async function main() {
+  if (env.DATABASE_URL) {
+    await ensureDevSeed();
+    logger.info("database seed ensured");
+  } else {
+    logger.warn("DATABASE_URL not configured; Step 1 DB-backed endpoints will fail");
+  }
 
-app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, `[helm-api] listening on http://localhost:${env.PORT}`);
+  const app = createApp();
+  const server = createServer(app);
+
+  server.listen(env.PORT, () => {
+    logger.info({ port: env.PORT, env: env.NODE_ENV }, `[helm-api] listening on http://localhost:${env.PORT}`);
+  });
+
+  const shutdown = async () => {
+    logger.info("shutting down");
+    server.close();
+    await closeDb().catch((err) => logger.error({ err }, "error closing db"));
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
+main().catch((err) => {
+  logger.error({ err }, "failed to start api");
+  process.exit(1);
 });

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+﻿import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
@@ -12,6 +12,10 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api/chat': {
+        target: 'http://localhost:8787',
+        changeOrigin: true,
+      },
+      '/v1': {
         target: 'http://localhost:8787',
         changeOrigin: true,
       },

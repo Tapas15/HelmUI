@@ -1,5 +1,6 @@
-import express from "express";
+﻿import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import { pinoHttp } from "pino-http";
 import {
   CopilotRuntime,
@@ -12,9 +13,14 @@ import { logger } from "./lib/logger.js";
 import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
+import { agentRouter } from "./routes/agent.js";
+import { authRouter } from "./routes/auth.js";
 import { chatRouter } from "./routes/chat.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { meRouter } from "./routes/me.js";
+import { notificationsRouter } from "./routes/notifications.js";
+import { threadsRouter } from "./routes/threads.js";
+import { workspaceRouter } from "./routes/workspace.js";
 
 export function createApp() {
   const app = express();
@@ -27,13 +33,20 @@ export function createApp() {
       customProps: (req) => ({ requestId: req.requestId }),
     }),
   );
-  app.use(cors({ origin: env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim()) }));
+  const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map((s) => s.trim());
+  app.use(cors({ origin: corsOrigin, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
+  app.use(cookieParser());
   app.use(optionalAuth);
 
   registerHealthRoutes(app);
+  app.use("/v1/auth", authRouter);
   app.use("/api/chat", chatRouter);
   app.use("/v1/me", meRouter);
+  app.use("/v1/agent", agentRouter);
+  app.use("/v1/threads", threadsRouter);
+  app.use("/v1/notifications", notificationsRouter);
+  app.use("/v1/workspace", workspaceRouter);
 
   app.use("/api/copilotkit", (req, res) => {
     if (!env.OPENAI_API_KEY) {
