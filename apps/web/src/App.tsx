@@ -35,8 +35,14 @@ export default function AppShell() {
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [themeAnchor, setThemeAnchor] = useState<'sidebar' | 'topbar' | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+
+  const openTheme = (anchor: 'sidebar' | 'topbar') => {
+    setThemeAnchor(current => (themeOpen && current === anchor ? (setThemeOpen(false), null) : (setThemeOpen(true), anchor)));
+  };
+  const closeTheme = () => { setThemeOpen(false); setThemeAnchor(null); };
 
   const themes = [
     { id: 'sand', name: 'Sand', accent: '#0f7a6c', bg: '#f7f5f0' },
@@ -72,9 +78,9 @@ export default function AppShell() {
         <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
-      <button className="side-link" onClick={() => setThemeOpen(v => !v)} aria-expanded={themeOpen} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme}</span></button>
-      {themeOpen && <div className="theme-popover side" role="dialog" aria-label="Appearance">
-        <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={() => setThemeOpen(false)} /></div>
+      <button className="side-link" onClick={() => openTheme('sidebar')} aria-expanded={themeOpen && themeAnchor === 'sidebar'} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme}</span></button>
+      {themeOpen && themeAnchor === 'sidebar' && <div className="theme-popover side" role="dialog" aria-label="Appearance">
+        <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
         <div className="theme-grid">
           {themes.map(t => <button key={t.id} className={`theme-option ${theme===t.id ? 'active' : ''}`} onClick={() => { setTheme(t.id); notify(`${t.name} theme applied.`); }}>
             <span className="theme-swatch" style={{background:`linear-gradient(135deg, ${t.bg}, ${t.accent})`}}><span className="theme-dot" style={{background:t.accent}}/></span>
@@ -99,18 +105,17 @@ export default function AppShell() {
       <div className="main-inner">
         <header className="topbar">
           {!device.isDesktop && <IconBtn icon={Menu} label="Open conversations and menu" onClick={() => setMenuOpen(true)} />}
-          <button className="topbar-identity" onClick={() => setThemeOpen(v => !v)} aria-label={`Open appearance settings. Current theme: ${theme}`} aria-expanded={themeOpen}>
+          <button className="topbar-identity" onClick={() => openTheme('topbar')} aria-label={`Open appearance settings. Current theme: ${theme}`} aria-expanded={themeOpen && themeAnchor === 'topbar'}>
             <Mascot size={40} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
             <div className="text"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
-            {device.isDesktop && computerPill}
             {!device.isDesktop && bell}
           </div>
           {!device.isDesktop && computerPill && <div className="topbar-subrow">{computerPill}</div>}
-          {themeOpen && <div className="theme-popover" role="dialog" aria-label="Appearance">
-            <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={() => setThemeOpen(false)} /></div>
+          {themeOpen && themeAnchor === 'topbar' && <div className="theme-popover" role="dialog" aria-label="Appearance">
+            <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
             <div className="small muted" style={{marginBottom:12}}>Choose a premium color setting.</div>
             <div className="theme-grid">
               {themes.map(t => <button key={t.id} className={`theme-option ${theme===t.id ? 'active' : ''}`} onClick={() => { setTheme(t.id); notify(`${t.name} theme applied.`); }}>
