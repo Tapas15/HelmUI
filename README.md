@@ -320,29 +320,210 @@ Expected when configured: `configured:true` with your selected `model`/`provider
 
 ---
 
-## ðŸ—ï¸ Best-Fit Architecture
+## Architecture Roadmap (Steps 0-12)
 
-```text
-helm/
-â”œâ”€ apps/
-â”‚  â”œâ”€ web/       # React + Vite UI (shared across devices)
-â”‚  â”œâ”€ api/       # CopilotKit runtime endpoint (Express)
-â”‚  â”œâ”€ desktop/   # Tauri v2 native shell
-â”‚  â””â”€ mobile/    # Capacitor Android/iOS wrapper
-â”œâ”€ packages/     # Shared packages (future)
-â””â”€ pnpm-workspace.yaml
+> **Status legend:** ✅ Done/Signed off &nbsp;|&nbsp; 🟡 In progress/Partial &nbsp;|&nbsp; ⬜ Planned &nbsp;|&nbsp; 🔒 Approval-gated
+
+### 1) System Architecture Map
+
+```mermaid
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "Inter, Segoe UI, Arial",
+    "fontSize": "14px",
+    "primaryTextColor": "#1f2937",
+    "lineColor": "#64748b"
+  },
+  "flowchart": { "curve": "basis", "nodeSpacing": 35, "rankSpacing": 45 }
+}}%%
+flowchart TB
+  classDef done fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d;
+  classDef partial fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f;
+  classDef planned fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#334155;
+  classDef infra fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e;
+  classDef external fill:#fae8ff,stroke:#a855f7,stroke-width:1.5px,color:#581c87;
+  classDef gate fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d;
+  classDef client fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#4c1d95;
+
+  subgraph CLIENTS["🖥️ Client Surfaces"]
+    direction LR
+    WEB["🌐 Web App<br/>React 19 + Vite<br/>apps/web"]:::done
+    DESKTOP["🖥️ Desktop Shell<br/>Tauri v2<br/>apps/desktop"]:::planned
+    MOBILE["📱 Mobile Shell<br/>Capacitor<br/>apps/mobile"]:::planned
+  end
+
+  subgraph EDGE["⚙️ API Edge / Platform Foundation — Step 0 ✅"]
+    direction LR
+    MW["🧱 Middleware<br/>request-id • CORS • cookies<br/>Zod validation • auth scaffold<br/>error envelope • Pino logs"]:::infra
+    HEALTH["❤️ Health/Ready<br/>/health • /v1/health<br/>/v1/ready DB check"]:::infra
+    ENV["🔐 Env/Config<br/>Zod env • secrets redaction"]:::infra
+  end
+
+  subgraph DOMAIN["🧩 Domain Modules (Plan Steps 1-11)"]
+    direction TB
+
+    subgraph ROW1[" "]
+      direction LR
+      S1["✅ Step 1 — App Shell / Identity<br/>/v1/me • /v1/agent/identity<br/>/v1/me/preferences<br/>/v1/workspace/summary<br/>/v1/threads • /v1/notifications"]:::done
+      S2["✅ Step 2 — Chat / AI<br/>/v1/threads/:id/messages<br/>/v1/chat/runs (SSE) • cancel<br/>choices • upload metadata stub<br/>computer/card contract stubs"]:::done
+      S3["🟡 Step 3 — Activity / Tasks / Approvals<br/>/v1/activity • /v1/agent/status<br/>/v1/actions + approve/deny/audit<br/>/v1/tasks + events/input/cancel<br/><b>P3 1-3 PASS • 4-6 redesign • 7 pending</b>"]:::partial
+    end
+
+    subgraph ROW2[" "]
+      direction LR
+      S4["⬜ Step 4 — Ideas<br/>list • refresh<br/>accept • dismiss"]:::planned
+      S5["⬜ Step 5 — Goals<br/>CRUD • milestones<br/>status transitions"]:::planned
+      S6["⬜ Step 6 — Apps / Connections / Memory<br/>connections • OAuth • capabilities<br/>memory CRUD + policy + audit<br/>identity reuse"]:::planned
+    end
+
+    subgraph ROW3[" "]
+      direction LR
+      S7["⬜ Step 7 — Mail<br/>read • thread • drafts • import<br/>🔒 send only via approval action"]:::planned
+      S8["⬜ Step 8 — Calendar<br/>read range/detail<br/>🔒 create/update/delete via approval"]:::planned
+      S9["⬜ Step 9 — Browser / Agent Computer<br/>sessions • actions<br/>runtime/UI • hydration"]:::planned
+    end
+
+    subgraph ROW4[" "]
+      direction LR
+      S10["⬜ Step 10 — Files / Documents<br/>real storage • thread attach<br/>artifact/file hydration<br/>PDF/form handling"]:::planned
+      S11["⬜ Step 11 — Agent Tools → Capabilities<br/>tool registry • capability map<br/>permission checks • audit hooks<br/>safe execution boundaries"]:::planned
+    end
+  end
+
+  subgraph CROSS["🛡️ Step 12 — Cross-Cutting Hardening ⬜"]
+    direction LR
+    X1["Auth/OIDC<br/>prod sessions"]:::planned
+    X2["Idempotency<br/>audit/replay"]:::planned
+    X3["Jobs/Queues<br/>workers/retries"]:::planned
+    X4["Observability<br/>metrics/traces"]:::planned
+    X5["Rate limits<br/>backup/deploy"]:::planned
+  end
+
+  subgraph DATA["🗄️ Data & Runtime Plane"]
+    direction LR
+    PG[("🐘 Postgres<br/>Drizzle ORM<br/>migrations")]:::infra
+    REDIS[("⚡ Redis / Queue<br/>jobs • cache")]:::planned
+    OBJ[("🪣 Object Storage<br/>files/artifacts")]:::planned
+    SSE["📡 SSE / Event Streams<br/>chat runs now<br/>agent/events later"]:::infra
+  end
+
+  subgraph EXT["🔌 External Services"]
+    direction LR
+    LLM["🤖 LLM Provider<br/>OpenAI-compatible / Kilo"]:::external
+    OAUTH["🔑 OAuth Providers<br/>Google etc."]:::external
+    GMAIL["✉️ Gmail / Mail API"]:::external
+    GCAL["📅 Google Calendar API"]:::external
+    BR["🌍 Browser Runtime<br/>managed computer"]:::external
+  end
+
+  WEB -->|HTTPS /v1 + /api| MW
+  DESKTOP -. planned .-> MW
+  MOBILE -. planned .-> MW
+  MW --> HEALTH
+  MW --> ENV
+  MW --> S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 & S9 & S10 & S11
+
+  S1 --> PG
+  S2 --> PG
+  S2 --> SSE
+  S2 --> LLM
+  S3 --> PG
+  S4 --> PG
+  S5 --> PG
+  S6 --> PG
+  S6 -.-> OAUTH
+  S7 --> PG
+  S7 -.-> GMAIL
+  S8 --> PG
+  S8 -.-> GCAL
+  S9 --> PG
+  S9 -.-> BR
+  S10 --> PG
+  S10 -.-> OBJ
+  S11 --> S3
+  S11 -.-> S6 & S7 & S8 & S9 & S10
+
+  S7 ==>|"🔒 approve before send"| S3
+  S8 ==>|"🔒 approve before mutation"| S3
+
+  X1 --- MW
+  X2 --- S3
+  X3 -.-> REDIS
+  X4 --- MW
+  X5 -.-> OBJ
+
+  style CLIENTS fill:#faf5ff,stroke:#7c3aed,stroke-width:2px
+  style EDGE fill:#eff6ff,stroke:#0284c7,stroke-width:2px
+  style DOMAIN fill:#f8fafc,stroke:#475569,stroke-width:2px
+  style CROSS fill:#fff7ed,stroke:#ea580c,stroke-width:2px
+  style DATA fill:#ecfeff,stroke:#0891b2,stroke-width:2px
+  style EXT fill:#fdf4ff,stroke:#c026d3,stroke-width:2px
+  style ROW1 fill:#ffffff,stroke:#cbd5e1,stroke-dasharray: 4 4
+  style ROW2 fill:#ffffff,stroke:#cbd5e1,stroke-dasharray: 4 4
+  style ROW3 fill:#ffffff,stroke:#cbd5e1,stroke-dasharray: 4 4
+  style ROW4 fill:#ffffff,stroke:#cbd5e1,stroke-dasharray: 4 4
 ```
 
-| Layer | Choice | Why |
-|---|---|---|
-| **Shared UI** | `apps/web` (React 19 + Vite + TS) | One UI codebase to modify for all devices. |
-| **Desktop** | `apps/desktop` (Tauri v2) | Small, native Windows/macOS/Linux shell. |
-| **Mobile** | `apps/mobile` (Capacitor) | Android/iOS WebView wrapper with native plugin path. |
-| **AI runtime** | `apps/api` (CopilotKit + Express) | Real interactive assistant; frontend uses `/api/copilotkit`. |
-| **Package manager** | pnpm workspaces | Fast, monorepo-friendly. |
+### 2) Approval-Gated Safety Flow (Steps 3, 7, 8)
 
-> [!NOTE]
-> OpenMuse was studied for product flow only. This is a fresh implementation and packaging layout.
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Arial","fontSize":"14px"}}}%%
+flowchart LR
+  classDef user fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#3b0764;
+  classDef agent fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a;
+  classDef safe fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d;
+  classDef gate fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d;
+  classDef ext fill:#fae8ff,stroke:#a855f7,stroke-width:1.5px,color:#581c87;
+  classDef audit fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f;
+
+  U["👤 User Request"]:::user
+  A["🤖 Agent / Tool Plan"]:::agent
+  P["📋 Create Action Proposal<br/>hash • expiry • awaiting_review"]:::audit
+  R{"🧑‍⚖️ Human Review<br/>Step 3"}:::gate
+  D["❌ Deny<br/>audited • idempotent"]:::gate
+  AP["✅ Approve<br/>idempotent • hash/expiry check"]:::safe
+  DEFER["🟡 Deferred Domain Execution<br/>Step 3 records outcome_unknown<br/>no false external side effect"]:::audit
+  MAIL["✉️ Step 7 Mail Send"]:::ext
+  CAL["📅 Step 8 Calendar Mutation"]:::ext
+  AUD["🧾 Audit / Activity / Task Events"]:::safe
+
+  U --> A --> P --> R
+  R -->|deny| D --> AUD
+  R -->|approve| AP --> DEFER
+  DEFER -->|"when Step 7 connected"| MAIL --> AUD
+  DEFER -->|"when Step 8 connected"| CAL --> AUD
+```
+
+### 3) Step Delivery & Status Matrix
+
+| Step | Module | Key APIs / Capabilities | Depends On | Status |
+|:---:|---|---|---|:---:|
+| **0** | Backend Foundation | Env/Zod, request-id, error envelope, logging, auth scaffold, `/health`, `/v1/ready` | — | ✅ |
+| **1** | App Shell / Identity | `/v1/me`, preferences, agent identity, threads, notifications, workspace summary | 0 | ✅ |
+| **2** | Chat / AI | Thread messages, chat runs SSE/cancel, choices, upload metadata stub, computer/card stubs | 0,1 | ✅ |
+| **3** | Activity / Tasks / Approvals | Activity feed, action approve/deny/audit/hash/expiry, task lifecycle/events/input/cancel, agent status | 1,2 | 🟡 |
+| **4** | Ideas | Ideas list/refresh/accept/dismiss | 1,3 | ⬜ |
+| **5** | Goals | Goals CRUD, milestones, status transitions | 1,3 | ⬜ |
+| **6** | Apps / Connections / Memory | OAuth/connections/capabilities, memory CRUD+policy+audit, identity reuse | 1,3 | ⬜ |
+| **7** | Mail | Read/thread/drafts/import; **send via approval action** | 3,6 | ⬜ |
+| **8** | Calendar | Read range/detail; **create/update/delete via approval action** | 3,6 | ⬜ |
+| **9** | Browser / Agent Computer | Sessions/actions/runtime/UI, browser hydration | 2,3 | ⬜ |
+| **10** | Files / Documents | Real object storage, thread attach, file/artifact hydration, PDF/forms | 2,3 | ⬜ |
+| **11** | Agent Tools → Capabilities | Tool registry, capability mapping, permission checks, safe execution/audit | 3-10 | ⬜ |
+| **12** | Cross-Cutting Hardening | Prod auth/OIDC, idempotency/audit hardening, queues, rate limits, observability, backup/deploy | 0-11 | ⬜ |
+
+### 4) Current Implementation Snapshot
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, Segoe UI, Arial","fontSize":"14px"}}}%%
+pie showData title HelmUI Backend Progress (Plan Steps 0-12)
+    "Completed & Signed Off (0-2)" : 3
+    "In Progress / Partial (3)" : 1
+    "Planned (4-12)" : 9
+```
+
+> **Step 3 partial detail (2026-11-29):** Backend/API payload smoke 19/19 PASS. Physical sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL (redesign pending), P3-07 pending. External mail/calendar side effects remain deferred to Steps 7/8 and are recorded as `outcome_unknown` — no false external side-effect claims.
 
 ---
 
