@@ -10,6 +10,7 @@
 - **`doces-apis-.md` order/preservation rule:** Maintain `doces-apis-.md` in strict execution order from Step 0 to Step 12. For each step, add/update that step's section in place as work progresses; never delete, rewrite, or modify already implemented/signed-off API entries from previous steps except to append an explicit dated correction note approved by the user. Keep future step sections as planned placeholders until implemented.
 - **Change-approval rule:** Before modifying, deleting, or adding anything outside the normal planned step execution updates (especially previously implemented/signed-off tracker entries, Plan/contract behavior, or destructive file changes), ask the user for confirmation and record the decision in `implement.md` when relevant.
 - **Step execution rule (strict):** Follow `Plan_Backend.md` order one step at a time. For the current step: write/refresh detailed implementation checklist in `steps.md`; fill advance verification targets in `test.md` before/during implementation; implement; run checks; update `test.md` evidence/status; update `appprove.md` with assistant-executed checks (A*) and user physical verification items (P*); update `book-apr.md`, `working_api.md`, `doces-apis-.md`, `payload_api/stepX`. Do not mark step ✅ until evidence exists and you give explicit physical sign-off.
+- **Step close rule:** When everything for a step is implemented, verified with evidence, and you give explicit physical sign-off, immediately update/close that step as ✅ in `implement.md`, `steps.md`, `test.md`, `book-apr.md`, `working_api.md`, `appprove.md`, and `doces-apis-.md` as part of the same completion flow. Format closed steps in `implement.md` like Step 1: heading `## ✅ Step N - ... (Plan_Backend.md §N)`, then `**Completed:**` (scope + sign-off date), `**Verified YYYY-MM-DD:**` (evidence), `**Deferred by plan (not Step N blockers):**` when applicable, and a flat `- ✅ ...` checklist of delivered APIs/capabilities. Do not leave signed-off steps with `[~]`, pending-before-✅, or stale blocker text.
 - **Test/appprove boundary:** `test.md` = test cases/verification evidence (S* IDs). `appprove.md` = assistant-executed checks and physical sign-off checklist; assistant checks are recorded as checks/evidence, physical UI confirmation remains yours.
 - **Current execution status:**
   - **Step 0:** ✅ completed/verified.
@@ -76,18 +77,18 @@
 - ✅ Notifications: `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all`
 - ✅ Frontend `store.tsx` wired to backend for shell data
 
-## ✅ Step 2 - Chat / AI (Plan_Backend.md §2) — signed off 2026-11-29
+## ✅ Step 2 - Chat / AI (Plan_Backend.md §2)
 
-- **Implementation status (2026-11-29):** Backend + frontend baseline implemented. DB/migration  001_flashy_miracleman.sql applied for 	hread_messages, chat_runs, message_attachments, computer_sessions, choice_selections. APIs: GET/POST /v1/threads/:id/messages, POST /v1/chat/runs (SSE/JSON), POST /v1/chat/:runId/cancel, GET /v1/chat/runs/:runId, POST /v1/chat/messages/:id/choices, POST /v1/files/upload metadata stub, GET/POST /v1/computer/session, POST /v1/computer/actions, hydration 501 stubs. Web wired: pi.ts streamChatRun, store.tsx loads persisted messages, sends via SSE run, cancel, choice persistence, attachment metadata upload; Chat.tsx passes attachment IDs. Legacy /api/chat preserved.
-- **Verified (2026-11-29):** pnpm --filter @helm/api typecheck/build pass; pnpm --filter @helm/web typecheck pass; payload_api/step2/test_step2.py 10/10 pass. SSE smoke observed 
-un.started,message.delta,message.completed,run.completed. Cancel endpoint smoke exercised but fast scripted run completed before cancel (race) — needs strong in-flight cancel evidence.
-- **Pending before ✅:** Physical UI sign-off in ppprove.md; strong in-flight cancel evidence; computer UI/runtime full integration (Step 9); binary object storage/thread attachment finalization (Step 10); real hydration for task/browser/file/artifact/action cards (Steps 3/9/10).
-- [x] Persisted thread messages + chat runs/streaming
-- [~] POST /v1/chat/:runId/cancel (implemented/idempotent; strong in-flight evidence pending)
-- [x] Card hydration endpoints (501 stubs with explicit contract; real hydration deferred)
-- [x] Choice selection endpoint
-- [x] Attachments upload/attach (metadata/upload stub; object storage/thread attach deferred to Step 10)
-- [x] Computer session endpoints (stub/runtime deferred to Step 9)
+- **Completed:** Backend + frontend chat baseline implemented and physically signed off (2026-11-29). Persisted thread messages, chat runs with SSE/JSON fallback, cancel, choice selection, attachment metadata upload stub, computer session/action stubs, and explicit 501 card-hydration contract stubs; frontend wired in `api.ts`, `store.tsx`, and `Chat.tsx`. Legacy `/api/chat` preserved.
+- **Verified 2026-11-29:** DB migration `0001_flashy_miracleman.sql` applied (`thread_messages`, `chat_runs`, `message_attachments`, `computer_sessions`, `choice_selections`). `pnpm --filter @helm/api typecheck/build` and `pnpm --filter @helm/web typecheck` pass. `payload_api/step2/test_step2.py` 10/10 pass. SSE smoke observed `run.started,message.delta,message.completed,run.completed`. In-flight cancel verified (`run.cancelled`, status cancelled, partial assistant text persisted). Physical UI sign-off recorded in `appprove.md`.
+- **Deferred by plan (not Step 2 blockers):** Real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10), computer runtime/UI (Step 9).
+- ✅ Persisted thread messages: `GET/POST /v1/threads/:id/messages`
+- ✅ Chat runs/streaming: `POST /v1/chat/runs` (SSE/JSON), `GET /v1/chat/runs/:runId`
+- ✅ Cancel run: `POST /v1/chat/:runId/cancel` (idempotent; in-flight cancel evidence recorded)
+- ✅ Choice selection: `POST /v1/chat/messages/:id/choices`
+- ✅ Attachments metadata stub: `POST /v1/files/upload` (binary/object storage + thread attach deferred to Step 10)
+- ✅ Computer session stubs: `GET/POST /v1/computer/session`, `POST /v1/computer/actions` (runtime/UI deferred to Step 9)
+- ✅ Card hydration contract stubs: `GET /v1/tasks/:id`, `/v1/browsers/:id`, `/v1/files/:id`, `/v1/artifacts/:id`, `/v1/actions/:id` (501 `not_implemented`; real hydration deferred to owning steps)
 
 ## ❌ Step 3 - Activity / Tasks / Approvals (plan_backend.md §3)
 - ❌ Activity feed
