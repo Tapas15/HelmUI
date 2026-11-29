@@ -1,5 +1,6 @@
-import type { Request, Response } from "express";
+﻿import type { Request, Response } from "express";
 import { env } from "../config/env.js";
+import { checkDbConnection } from "../db/client.js";
 
 export function registerHealthRoutes(app: import("express").Express) {
   app.get("/health", (_req: Request, res: Response) => {
@@ -10,15 +11,18 @@ export function registerHealthRoutes(app: import("express").Express) {
     res.json({ ok: true, service: "helm-api", version: "0.1.0" });
   });
 
-  app.get("/v1/ready", (_req: Request, res: Response) => {
-    // Step 0 scaffold: DB/Redis/object-store checks will be added when those deps are wired.
-    res.json({
-      ok: true,
-      checks: {
-        api: "ok",
-        database: env.DATABASE_URL ? "configured" : "not_configured",
-        redis: env.REDIS_URL ? "configured" : "not_configured",
-      },
+  app.get("/v1/ready", async (_req: Request, res: Response) => {
+    const db = await checkDbConnection();
+    const checks = {
+      api: "ok" as const,
+      database: db.ok ? "ok" : env.DATABASE_URL ? "error" : "not_configured",
+      redis: env.REDIS_URL ? "configured" : "not_configured",
+    };
+    const ok = checks.api === "ok" && checks.database === "ok";
+    res.status(ok ? 200 : 503).json({
+      ok,
+      checks,
+      ...(db.error && !db.ok ? { errors: { database: db.error } } : {}),
     });
   });
 }

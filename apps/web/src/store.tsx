@@ -1,6 +1,7 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+﻿import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
+import { api, type MePayload, type NotificationDto, type ThreadDto, ApiClientError } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -9,7 +10,7 @@ type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
-  navigate: (s: Section) => void; open: (d?: Detail) => void;     close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
+  navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
   sendMessage: (text: string) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
@@ -20,6 +21,7 @@ type Ctx = {
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => ActionProposal; decideAction: (id: string, decision: 'approve' | 'deny') => void;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Artifact; fillFile: (fileId: string, values: Record<string, string | boolean>) => Artifact;
   createBrowser: (url: string) => BrowserSession; closeBrowser: (id: string) => void; delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => AgentTask;
+  shellReady: boolean; shellError?: string;
 };
 
 const Store = createContext<Ctx | null>(null);
@@ -28,12 +30,25 @@ const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
 
 function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id ? fn(t) : t); }
 function makeArtifact(taskId: string, kind: AgentArtifact['kind'], title: string, summary: string, data: Record<string, unknown>): AgentArtifact { return { id: uid('art'), taskId, kind, title, summary, data, createdAt: nowIso() }; }
+function threadFromDto(dto: ThreadDto, existing?: Thread): Thread {
+  return {
+    id: dto.id,
+    name: dto.name,
+    archived: dto.archived,
+    main: dto.isMain,
+    updatedAt: dto.updatedAt,
+    messages: existing?.messages?.length ? existing.messages : (dto.isMain ? initialThreads.find(t => t.main)?.messages || [] : [{ id: uid('a'), role: 'assistant', text: 'This is a side chat. How can I help?' }]),
+  };
+}
+function notificationFromDto(n: NotificationDto): AgentWorkspace['notifications'][number] {
+  return { id: n.id, title: n.title, body: n.body, read: n.read, createdAt: n.createdAt, taskId: n.taskId || undefined, actionId: n.actionId || undefined } as any;
+}
 
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
-  const [threads, setThreads] = useState<Thread[]>(() => ls('helm:threads', initialThreads));
-  const [theme, setThemeState] = useState<string>(() => { try { return localStorage.getItem('helm:theme') || 'sand'; } catch { return 'sand'; } });
+  const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
+  const [theme, setThemeState] = useState<string>('sand');
   const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
@@ -42,9 +57,10 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiMode, setAiMode] = useState<AiMode>('detecting');
   const [aiLabel, setAiLabel] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [shellReady, setShellReady] = useState(false);
+  const [shellError, setShellError] = useState<string | undefined>();
   const providerRef = useRef<AiProvider | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  // Refs give async AI/tool code the latest state instead of a stale render's copy.
   const wsRef = useRef(workspace); wsRef.current = workspace;
   const agentRef = useRef(agent); agentRef.current = agent;
   const threadsRef = useRef(threads); threadsRef.current = threads;
@@ -55,12 +71,54 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('helm:theme', theme); } catch {} }, [theme]);
-  const setTheme = (t: string) => setThemeState(t);
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[]) => {
+    setThemeState(me.preferences?.theme || 'sand');
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email } }));
+    setAgent(a => ({
+      ...a,
+      identity: { ...a.identity, ...me.identity },
+      notifications: notifDtos.map(notificationFromDto) as any,
+    }));
+    setThreads(prev => {
+      const byId = new Map(prev.map(t => [t.id, t]));
+      const mapped = threadDtos.map(dto => threadFromDto(dto, byId.get(dto.id)));
+      if (!mapped.some(t => t.main || t.id === 'main')) {
+        const localMain = byId.get('main') || initialThreads.find(t => t.main);
+        if (localMain) mapped.unshift(localMain);
+      }
+      return mapped;
+    });
+    setShellError(undefined);
+    setShellReady(true);
+  };
+
+  const bootstrapShell = async () => {
+    try {
+      await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
+      const [me, threadsRes, notifsRes] = await Promise.all([
+        api.get<MePayload>('/v1/me'),
+        api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
+        api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
+      ]);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || []);
+    } catch (err) {
+      const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell';
+      setShellError(msg);
+      setShellReady(true);
+    }
+  };
+
+  useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
+  const setTheme = (t: string) => {
+    setThemeState(t);
+    void api.patch('/v1/me/preferences', { theme: t }).catch((err) => { notify('Failed to save theme preference.'); console.error(err); });
+  };
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
-  useEffect(() => save('helm:threads', threads), [threads]);
+  // Threads/messages remain local until Step 2 persistence; do not persist shell metadata as source of truth.
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
 
   const notify = (msg: string) => setToast(msg);
@@ -68,7 +126,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const open = (d?: Detail) => setDetail(d);
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
   const close = () => setDetail(undefined);
-  const refresh = () => notify('Workspace refreshed.');
+  const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
   const patchMessage = (tid: string, msgId: string, fn: (m: ChatMessage) => ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: t.messages.map(m => m.id === msgId ? fn(m) : m) })));
@@ -85,7 +143,7 @@ export function Provider({ children }: { children: ReactNode }) {
       ? makeArtifact(id, 'finance', 'Finance summary', 'Spending summary from imported data.', { income: 4200, spending: 2310.4, saved: 1889.6, period: { from: '2026-11-01', to: '2026-11-28' }, categories: [{ name: 'Food', amount: 640.2 }, { name: 'Transport', amount: 220 }, { name: 'Subscriptions', amount: 89.99 }], transactions: [{ id: 'tx1', date: '2026-11-02', description: 'Groceries', category: 'Food', amount: 84.5 }] })
       : makeArtifact(id, input.kind === 'document' ? 'report' : 'plan', input.kind === 'document' ? 'Document draft' : 'Task plan', 'Prepared by Helm.', { presentation: 'I prepared a first pass you can review.', highlights: ['Captured the request', 'Prepared a reviewable output', 'Kept sensitive actions for approval'], sections: [{ title: 'Next steps', items: ['Review the result', 'Approve any external action'] }] });
     task.artifactIds = [artifact.id]; task.status = 'succeeded'; task.result = 'Ready for your review.'; task.plan[1].status = 'succeeded';
-    setAgent(a => ({ ...a, tasks: [task, ...a.tasks], artifacts: [artifact, ...a.artifacts], notifications: [{ id: uid('n'), taskId: id, title: `${title} is ready`, body: task.result || 'Task completed.', createdAt: nowIso(), read: false }, ...a.notifications] }));
+    setAgent(a => ({ ...a, tasks: [task, ...a.tasks], artifacts: [artifact, ...a.artifacts], notifications: [{ id: uid('n'), taskId: id, title: `${title} is ready`, body: task.result || 'Task completed.', createdAt: nowIso(), read: false } as any, ...a.notifications] }));
     setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: `Completed: ${title}`, detail: task.result || '', date: nowIso(), status: 'completed' }, ...w.activity] }));
     return task;
   }
@@ -171,15 +229,41 @@ export function Provider({ children }: { children: ReactNode }) {
     aiMode, aiLabel, aiBusy, stopReply: () => abortRef.current?.abort(),
     theme, setTheme,
     navigate, open, close, notify, ask, setThreadId, refresh,
-    newThread: () => { const id = uid('thread'); const t: Thread = { id, name: 'New side chat', updatedAt: nowIso(), messages: [{ id: uid('a'), role:'assistant', text:'This is a side chat. How can I help?' }] }; setThreads(ts => [t, ...ts]); setThreadId(id); setSection('chat'); },
-    renameThread: (id, name) => setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name }))),
-    archiveThread: (id, archived) => setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, archived }))),
+    newThread: () => {
+      void api.post<{ thread: ThreadDto }>('/v1/threads', {}).then(({ thread }) => {
+        const t = threadFromDto(thread);
+        setThreads(ts => [t, ...ts]);
+        setThreadId(thread.id);
+        setSection('chat');
+      }).catch((err) => { console.error(err); notify('Failed to create thread.'); });
+    },
+    renameThread: (id, name) => {
+      setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name })));
+      void api.patch(`/v1/threads/${id}`, { name }).catch((err) => { console.error(err); notify('Failed to rename thread.'); void bootstrapShell(); });
+    },
+    archiveThread: (id, archived) => {
+      if (archived) {
+        setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, archived: true })));
+        void api.post(`/v1/threads/${id}/archive`, {}).catch((err) => { console.error(err); notify('Failed to archive thread.'); void bootstrapShell(); });
+      } else {
+        setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, archived: false })));
+        void api.patch(`/v1/threads/${id}`, { archived: false }).catch((err) => { console.error(err); notify('Failed to restore thread.'); void bootstrapShell(); });
+      }
+    },
     sendMessage, chooseOption,
-    saveIdentity: (patch) => setAgent(a => ({ ...a, identity: { ...a.identity, ...patch } })),
+    saveIdentity: (patch) => {
+      setAgent(a => ({ ...a, identity: { ...a.identity, ...patch } as any }));
+      void api.patch('/v1/agent/identity', patch).then((res: any) => {
+        if (res?.identity) setAgent(a => ({ ...a, identity: { ...a.identity, ...res.identity } }));
+      }).catch((err) => { console.error(err); notify('Failed to save identity.'); void bootstrapShell(); });
+    },
     addMemory: (text) => setAgent(a => ({ ...a, memories: [{ id: uid('mem'), text, source: 'User added in Apps', createdAt: nowIso() }, ...a.memories] })),
     updateMemory: (id, text) => setAgent(a => ({ ...a, memories: a.memories.map(m => m.id === id ? { ...m, text } : m) })),
     forgetMemory: (id) => setAgent(a => ({ ...a, memories: a.memories.filter(m => m.id !== id) })),
-    markNotificationRead: (id) => setAgent(a => ({ ...a, notifications: a.notifications.map(n => n.id === id ? { ...n, read: true } : n) })),
+    markNotificationRead: (id) => {
+      setAgent(a => ({ ...a, notifications: a.notifications.map(n => n.id === id ? { ...n, read: true } : n) }));
+      void api.patch(`/v1/notifications/${id}/read`, {}).catch((err) => { console.error(err); });
+    },
     createGoal: (input) => setAgent(a => ({ ...a, goals: [{ id: uid('g'), title: input.title, description: input.description, category: input.category, status:'active', createdAt: nowIso(), milestones: input.milestones.filter(Boolean).map(m => ({ id: uid('gm'), title: m, done:false })) }, ...a.goals] })),
     toggleMilestone: (goalId, milestoneId) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, milestones: g.milestones.map(m => m.id === milestoneId ? { ...m, done: !m.done } : m) } : g) })),
     setGoalStatus: (goalId, status) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, status } : g) })),
@@ -207,7 +291,8 @@ export function Provider({ children }: { children: ReactNode }) {
     createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
     closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
     delegateTask: (input) => createTaskRecord(input),
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+    shellReady, shellError,
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

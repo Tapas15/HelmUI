@@ -1,0 +1,113 @@
+﻿import { createHash, randomBytes } from "node:crypto";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { getDb } from "./client.js";
+import { agentIdentities, notifications, sessions, threads, userPreferences, users } from "./schema.js";
+
+export const DEV_USER = {
+  id: "usr_local_dev",
+  email: "tapas@example.com",
+  name: "Tapas",
+} as const;
+
+export const SESSION_COOKIE_NAME = "helm_session";
+
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function generateSessionToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export async function ensureDevSeed(): Promise<void> {
+  const db = getDb();
+  await db.insert(users).values({
+    id: DEV_USER.id,
+    email: DEV_USER.email,
+    name: DEV_USER.name,
+  }).onConflictDoUpdate({
+    target: users.id,
+    set: { email: DEV_USER.email, name: DEV_USER.name, updatedAt: new Date() },
+  });
+
+  await db.insert(userPreferences).values({
+    userId: DEV_USER.id,
+    theme: "sand",
+  }).onConflictDoNothing();
+
+  await db.insert(agentIdentities).values({
+    userId: DEV_USER.id,
+    name: "Helm",
+    tone: "warm",
+    avatar: "sky",
+    showChatUpdates: true,
+  }).onConflictDoNothing();
+
+  const existingMain = await db.select({ id: threads.id }).from(threads)
+    .where(and(eq(threads.userId, DEV_USER.id), eq(threads.isMain, true))).limit(1);
+  if (existingMain.length === 0) {
+    await db.insert(threads).values({
+      id: "main",
+      userId: DEV_USER.id,
+      name: "Helm",
+      archived: false,
+      isMain: true,
+    }).onConflictDoNothing();
+  }
+
+  const existingNotifs = await db.select({ count: sql<number>`count(*)::int` }).from(notifications)
+    .where(eq(notifications.userId, DEV_USER.id));
+  if ((existingNotifs[0]?.count ?? 0) === 0) {
+    await db.insert(notifications).values([
+      {
+        id: "notif_seed_1",
+        userId: DEV_USER.id,
+        title: "Workspace ready",
+        body: "Step 1 shell data is now backed by the database.",
+        read: false,
+        metadata: {},
+      },
+    ]).onConflictDoNothing();
+  }
+}
+
+export async function createDevSession(): Promise<{ token: string; expiresAt: Date }> {
+  await ensureDevSeed();
+  const token = generateSessionToken();
+  const tokenHash = hashSessionToken(token);
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await getDb().insert(sessions).values({
+    id: `sess_${randomBytes(12).toString("hex")}`,
+    tokenHash,
+    userId: DEV_USER.id,
+    expiresAt,
+  });
+  return { token, expiresAt };
+}
+
+export async function getSessionUserByToken(token: string) {
+  const tokenHash = hashSessionToken(token);
+  const now = new Date();
+  const rows = await getDb()
+    .select({
+      sessionId: sessions.id,
+      expiresAt: sessions.expiresAt,
+      userId: users.id,
+      email: users.email,
+      name: users.name,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) return null;
+  await getDb().update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
+  return { id: row.userId, email: row.email, name: row.name };
+}
+
+export async function deleteSessionByToken(token: string): Promise<void> {
+  const tokenHash = hashSessionToken(token);
+  await getDb().delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+}

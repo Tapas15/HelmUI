@@ -1,4 +1,4 @@
-# Helm Backend Implementation Reference
+﻿# Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items ✅ only when completed and verified.
 > **Session-start command:** When user says "read implement.md", read `implement.md`, `book-apr.md`, `test.md`, and `Plan_Backend.md`; follow session-start rule: report "I remember everything", summarize current backend status, and tell the next step from `Plan_Backend.md` to execute, referencing `steps.md` for step-wise implementation details, `test.md` for verification checks, and `implement.md` for what is finished.
@@ -6,11 +6,18 @@
 > **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work.
 
 ## What the assistant must remember
-- **Document roles:** `Plan_Backend.md` = original plan (read-only unless user explicitly approves changes). `steps.md` = detailed step-wise implementation guide. `test.md` = test/checklist for verifying implemented work. `implement.md` = single source of truth for rules, memory, status, finished/achieved work. `book-apr.md` = API-level verification/evidence log only (no duplicated rules/status checklists).
-- **Current execution status:** Step 0 is completed and verified. Step 1 is the next execution step. Steps 2-12 are planned.
-- **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified.
+- **Document roles:** `Plan_Backend.md` = original plan (read-only unless user explicitly approves changes). `steps.md` = detailed step-wise implementation guide (how to build; no test-case duplication). `test.md` = verification/test authority (immediate workflow + test cases; no feature implementation details). `implement.md` = single source of truth for rules, memory, status, finished/achieved work. `book-apr.md` = API-level verification/evidence log only (no duplicated rules/status checklists). `appprove.md` = physical/manual app verification record for the user (what was tested by assistant, what user should physically verify/sign off). `working_api.md` = stepwise API reference: implemented/working/verified APIs by step, including upcoming planned APIs and sign-off status. `payload_api/` = stepwise Python API payload/smoke scripts for sign-off verification (`step0`..`step12`); scripts must be updated as APIs are implemented. `doces-apis-.md` = stepwise API documentation: for each API include purpose, used-in (frontend/backend or not used yet), payload test, request/response JSON sample, and pass/fail/sign-off status.
+- **`doces-apis-.md` order/preservation rule:** Maintain `doces-apis-.md` in strict execution order from Step 0 to Step 12. For each step, add/update that step's section in place as work progresses; never delete, rewrite, or modify already implemented/signed-off API entries from previous steps except to append an explicit dated correction note approved by the user. Keep future step sections as planned placeholders until implemented.
+- **Change-approval rule:** Before modifying, deleting, or adding anything outside the normal planned step execution updates (especially previously implemented/signed-off tracker entries, Plan/contract behavior, or destructive file changes), ask the user for confirmation and record the decision in `implement.md` when relevant.
+- **Current execution status:**
+  - **Step 0:** ✅ completed/verified.
+  - **Step 1:** ✅ completed and physically signed off (2026-11-29).
+  - **Current next step:** **Step 2 — Chat / AI** (`Plan_Backend.md` §2). Not started. Planned work: write Step 2 detailed steps in `steps.md`, then implement persisted thread messages/chat runs/streaming, `POST /v1/chat/:runId/cancel`, card hydration, choice selection, attachments upload/attach, and computer session endpoints; verify and update trackers/sign-off docs.
+  - **Steps remaining:** 11 (Steps 2–12).
+  - **Repo state:** `6291ba8` pushed to `Developement`; `implement.md` has local uncommitted rule updates.
+- **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
+- **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
 - **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Mark ✅ only when completed and verified.
-- **Step 1 overlap note:** Agent identity persistence appears in Plan §1 and §6. Treat Step 1 `GET/PATCH /v1/agent/identity` as the owning implementation; Step 6 should verify/reuse it, not duplicate it.
 
 ## Product/Deployment Context (remember always)
 - **Product direction:** Cross-platform app (web, desktop/Tauri, mobile/Capacitor) with cloud-deployed backend.
@@ -47,21 +54,24 @@
 - ✅ Smoke test: `/health`, `/api/chat`, `/v1/ready`, `/v1/me` returned expected JSON
 
 ### Notes / follow-ups
-- `/v1/ready` reports DB/Redis as `not_configured` until wired.
-- Auth is a dev scaffold; replace with real session/OIDC before production.
-- DB/migrations, idempotency storage, real audit/event persistence still pending for Step 1+.
+- `/v1/ready` now performs real DB check when `DATABASE_URL` configured (Step 1). Redis still config-reported.
+- Auth is DB-backed session scaffold for local dev; replace with real session/OIDC before production.
+- DB/migrations for Step 1 shell entities added; broader persistence/idempotency/audit still pending for later steps.
 - Detailed API/status log maintained in `book-apr.md`.
 
 ---
 
-## ❌ Step 1 - App Shell / Navigation / Identity (plan_backend.md §1)
-- ❌ `GET /v1/me` real user/profile from DB/session
-- ❌ `GET/PATCH /v1/agent/identity` persisted identity
-- ❌ `GET/PATCH /v1/me/preferences` persisted preferences/theme sync
-- ❌ `GET /v1/workspace/summary` counts/badges/active task
-- ❌ Threads: `GET/POST /v1/threads`, `PATCH /v1/threads/:id`, `POST /v1/threads/:id/archive`
-- ❌ Notifications: `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all`
-- ❌ Frontend `store.tsx` wired to backend for shell data
+## ✅ Step 1 - App Shell / Navigation / Identity (Plan_Backend.md §1)
+
+- **Completed:** Backend routes, DB schema/migrations, dev session auth, owner-scope filtering, and frontend `store.tsx` shell wiring implemented and verified. User physically signed off on 2026-11-29.
+- **Verified 2026-11-29:** DB migrations applied; `/v1/ready` DB ok; dev session + `/v1/me`; preferences persisted; agent identity persisted; workspace summary; threads list/create/rename/archive; notifications list/read/read-all; logout invalidation; cross-user owner-scope negative; 401/404 envelopes. `pnpm --filter @helm/api typecheck/build` and `pnpm --filter @helm/web typecheck` pass. Physical UI sign-off recorded in `appprove.md`.
+- ✅ `GET /v1/me` real user/profile from DB/session
+- ✅ `GET/PATCH /v1/agent/identity` persisted identity
+- ✅ `GET/PATCH /v1/me/preferences` persisted preferences/theme sync
+- ✅ `GET /v1/workspace/summary` counts/badges/active task
+- ✅ Threads: `GET/POST /v1/threads`, `PATCH /v1/threads/:id`, `POST /v1/threads/:id/archive`
+- ✅ Notifications: `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all`
+- ✅ Frontend `store.tsx` wired to backend for shell data
 
 ## ❌ Step 2 - Chat / AI (plan_backend.md §2)
 - ❌ Persisted thread messages + chat runs/streaming
