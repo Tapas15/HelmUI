@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type ActionAuditDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { TaskDetail, NotificationsSheet } from './AgentScreens';
 import { fmtDate, fmtTime, statusLabel } from './utils';
-
-const DESKTOP_URL = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
+import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
   const { detail, close } = useStore();
@@ -14,6 +13,7 @@ export function Details() {
   if (detail.type === 'task') return <TaskDetail taskId={detail.taskId} />;
   if (detail.type === 'notifications') return <NotificationsSheet />;
   if (detail.type === 'computer') return <ComputerSheet />;
+  if (detail.type === 'desktop') return <DesktopSheet />;
   if (detail.type === 'review') return <ReviewSheet />;
   if (detail.type === 'mail') return <MailSheet />;
   if (detail.type === 'email') return <EmailSheet />;
@@ -27,20 +27,25 @@ export function Details() {
 function ComputerSheet() {
   const { workspace, close, createBrowser, open, navigate } = useStore();
   const [url, setUrl] = useState(''); const [error, setError] = useState(''); const [tab, setTab] = useState<'Browser'|'Desktop'|'Terminal'|'Files'>('Browser');
-  const openDesktop = () => { window.open(DESKTOP_URL, '_blank', 'noopener,noreferrer'); };
+  const openDesktop = () => { open({ type: 'desktop' }); };
   return <Sheet title="Agent computer" subtitle="Your agent works here. Step in whenever you need." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['Browser','Desktop','Terminal','Files'] as const).map(t => <Btn key={t} small primary={tab===t} onClick={()=>setTab(t)}>{t}</Btn>)}</div>
       {tab==='Browser' && <><Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12}}><Monitor size={28} color="var(--accent)"/><div><div style={{fontWeight:600}}>Browser connected</div><div className="muted">Your agent’s browser and documents, in one place.</div></div></div></Card>
-        <div><Field label="Website address" value={url} onChange={(e:any)=>setUrl(e.target.value)} placeholder="https://example.com" /><Btn primary icon={PlusIcon} disabled={!url.trim()} onClick={()=>{ try { const b=createBrowser(url); setUrl(''); open({type:'browser',browser:b}); } catch(e:any){ setError(e.message); } }}>Open a browser session</Btn><ErrorNotice error={error} /></div>
+        <div><Field label="Website address" value={url} onChange={(e:any)=>setUrl(e.target.value)} placeholder="https://example.com" /><Btn primary icon={Plus} disabled={!url.trim()} onClick={()=>{ try { const b=createBrowser(url); setUrl(''); open({type:'browser',browser:b}); } catch(e:any){ setError(e.message); } }}>Open a browser session</Btn><ErrorNotice error={error} /></div>
         {workspace.browsers.map(b => <div key={b.id} className="thread-card"><div className="row"><div className="link-icon" style={{width:36,height:36,borderRadius:9}}><Globe2 size={20} color="var(--accent)"/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{b.title}</div><div className="small">{b.status}</div></div></div><div style={{background:'var(--surface)',borderRadius:12,padding:24,color:'var(--muted)',textAlign:'center'}}>{b.url}</div><Btn small onClick={()=>open({type:'browser',browser:b})}>Take control</Btn></div>)}</>}
-      {tab==='Desktop' && <Card><div className="row" style={{gap:12,alignItems:'flex-start'}}><Monitor size={28} color="var(--accent)"/><div style={{flex:1}}><div style={{fontWeight:600}}>Live desktop runtime</div><div className="muted" style={{marginTop:4}}>Open the live desktop in a separate window. This keeps Helm UI responsive while giving you full desktop control.</div><div className="small" style={{marginTop:8,wordBreak:'break-all'}}>Desktop URL: {DESKTOP_URL}</div><div className="row" style={{gap:8,marginTop:12,flexWrap:'wrap'}}><Btn primary icon={ExternalLink} onClick={openDesktop}>Open desktop window</Btn><Btn small onClick={()=>navigator.clipboard?.writeText(DESKTOP_URL).catch(()=>{})}>Copy URL</Btn></div></div></div></Card>}
+      {tab==='Desktop' && <Card><div className="row" style={{gap:12,alignItems:'flex-start'}}><Monitor size={28} color="var(--accent)"/><div style={{flex:1}}><div style={{fontWeight:600}}>Live desktop runtime</div><div className="muted" style={{marginTop:4}}>Open the live KDE desktop in an interactive popup, or in a separate window for full control.</div><div className="small" style={{marginTop:8,wordBreak:'break-all'}}>Desktop URL: {DESKTOP_URL}</div><div className="row" style={{gap:8,marginTop:12,flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={openDesktop}>Take control</Btn><Btn small icon={ExternalLink} onClick={()=>window.open(DESKTOP_URL,'_blank','noopener,noreferrer')}>Open window</Btn><Btn small onClick={()=>navigator.clipboard?.writeText(DESKTOP_URL).catch(()=>{})}>Copy URL</Btn></div></div></div></Card>}
       {tab==='Terminal' && <Card><div style={{fontWeight:600,marginBottom:8}}>Terminal</div><div className="muted">A Linux workspace is available in the full desktop runtime. In this web replica, terminal actions are represented as task results and activity.</div></Card>}
-      {tab==='Files' && <><div style={{fontWeight:600}}>Documents</div><div className="small">PDFs saved from mail, browser downloads, and your uploads.</div>{workspace.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages · PDF`} onClick={()=>open({type:'file',file:f})} />)}<Btn icon={PlusIcon} onClick={()=>{ close(); navigate('files'); }}>Import a document</Btn></>}
+      {tab==='Files' && <><div style={{fontWeight:600}}>Documents</div><div className="small">PDFs saved from mail, browser downloads, and your uploads.</div>{workspace.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages · PDF`} onClick={()=>open({type:'file',file:f})} />)}<Btn icon={Plus} onClick={()=>{ close(); navigate('files'); }}>Import a document</Btn></>}
     </div>
   </Sheet>;
 }
-function PlusIcon(props:any){ return <span style={{display:'inline-flex'}}><X {...props} style={{transform:'rotate(45deg)'}}/></span>; }
+function DesktopSheet() {
+  const { close } = useStore();
+  return <Sheet title="Live desktop" subtitle="Interactive KDE desktop. Take control here, or open in a new window if embedding is limited." onClose={close} wide>
+    <DesktopConsole />
+  </Sheet>;
+}
 
 function ReviewSheet() {
   const { detail, workspace, close, decideAction } = useStore();
@@ -135,13 +140,14 @@ function FileSheet() {
 }
 
 function BrowserSheet() {
-  const { detail, close, closeBrowser } = useStore();
+  const { detail, close, closeBrowser, open } = useStore();
   if (detail?.type !== 'browser') return null;
   const b = detail.browser;
   return <Sheet title={b.title} subtitle={`${b.status} · ${b.url}`} onClose={close} wide>
     <div className="stack">
-      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'var(--surface-2)',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><Globe2 size={42} color="var(--muted)"/><div style={{fontWeight:600}}>{b.title}</div><div className="muted">{b.url}</div><div className="small">Live browser console connects to the worker in the full runtime. This replica shows session state and controls.</div></div></Card>
-      <div className="row" style={{flexWrap:'wrap'}}><Btn icon={RotateCw} onClick={()=>{}}>Refresh connection</Btn>{b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ closeBrowser(b.id); close(); }}>Close session</Btn>}</div>
+      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:220,background:'var(--surface-2)',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12,padding:20,textAlign:'center'}}><Globe2 size={42} color="var(--muted)"/><div style={{fontWeight:600}}>{b.title}</div><div className="muted" style={{wordBreak:'break-all'}}>{b.url}</div><div className="small">Session metadata is local/stubbed. Use Take control to open the live KDE desktop where BrowserOS Neo runs.</div></div></Card>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={()=>open({ type: 'desktop' })}>Take control</Btn><Btn icon={ExternalLink} onClick={()=>window.open(DESKTOP_URL,'_blank','noopener,noreferrer')}>Open window</Btn><Btn icon={RotateCw} onClick={()=>open({ type: 'desktop' })}>Refresh connection</Btn>{b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ closeBrowser(b.id); close(); }}>Close session</Btn>}</div>
+      <DesktopConsole compact />
     </div>
   </Sheet>;
 }

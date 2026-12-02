@@ -93,7 +93,7 @@ export default function AppShell() {
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review · ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input · ${activeTask.title}` : activeTask.title) : 'Here when you need me';
   const desktopUrl = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
-  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => window.open(desktopUrl, '_blank', 'noopener,noreferrer')}><Monitor size={14} />Desktop · ready<span className="dot" /></button> : null;
+  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'desktop' })}><Monitor size={14} />Desktop · take control<span className="dot" /></button> : null;
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];

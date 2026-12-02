@@ -81,9 +81,12 @@ docker exec debian-kde bash -c 'DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/
 For the compose `desktop` profile, use `docker compose --profile desktop exec desktop ...` with the same command.
 
 
-docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f kde-computer/debian-kde.Dockerfile -t debian-kde ./kde-computer; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f debian-kde 2>$null; docker run -d --name debian-kde -p 3002:3000 -p 3003:3001 -p 8082:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
+docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f kde-computer/debian-kde.Dockerfile -t debian-kde ./kde-computer; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f debian-kde 2>$null; docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
 
 
 docker rm -f debian-kde
 docker volume rm debian-kde-config
 docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
+
+## remove everything 
+docker ps -aq | ForEach-Object { docker rm -f $_ }; docker system prune -a --volumes -f

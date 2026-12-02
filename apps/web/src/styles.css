@@ -540,3 +540,21 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
 .theme-swatch { width:34px; height:34px; border-radius:10px; border:1px solid color-mix(in srgb, var(--line-strong) 70%, transparent); display:inline-flex; align-items:center; justify-content:center; flex:none; }
 .theme-dot { width:10px; height:10px; border-radius:50%; box-shadow:0 0 0 2px rgba(255,255,255,.65); }
 .theme-name { flex:1; }
+
+.desktop-console { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-sm); }
+.desktop-console.fullscreen { position: fixed; inset: 16px; z-index: 80; background: var(--bg); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
+.desktop-console-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; }
+.desktop-console-body { position: relative; background: #111418; min-height: min(62vh, 700px); }
+.desktop-console.compact .desktop-console-body { min-height: 420px; }
+.desktop-console.fullscreen .desktop-console-body { flex: 1; min-height: 0; }
+.desktop-console-frame { width: 100%; height: min(62vh, 700px); border: 0; display: block; background: #111418; }
+.desktop-console.compact .desktop-console-frame { height: 420px; }
+.desktop-console.fullscreen .desktop-console-frame { height: 100%; min-height: 0; }
+.desktop-console-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #e6edf3; background: linear-gradient(180deg, rgba(17,20,24,.92), rgba(17,20,24,.82)); pointer-events: none; }
+.desktop-console-loading .muted { color: #b8c4cf; max-width: 520px; }
+.desktop-console-foot { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 900px) {
+  .desktop-console.fullscreen { inset: 8px; }
+  .desktop-console-body, .desktop-console-frame { min-height: 56vh; height: 56vh; }
+  .desktop-console.compact .desktop-console-body, .desktop-console.compact .desktop-console-frame { min-height: 360px; height: 360px; }
+}
