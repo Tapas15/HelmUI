@@ -462,15 +462,15 @@
 
 > For Steps 3-12, create detailed per-API sections when implementation starts, following the same format: purpose, used in frontend/backend or not used yet, payload script, request JSON, success/fail response sample, status. Planned endpoints are tracked in `working_api.md`.
 
-## Step 3 - Activity / Tasks / Approvals (partial physical verification, 2026-11-29)
+## Step 3 - Activity / Tasks / Approvals (✅ closed by user decision 2026-11-29)
 
-> **Status:** Backend/API smoke 19/19 PASS. Physical: P3-01/02/03 PASS; P3-04/05/06 FAIL (user redesign/design change planned); P3-07 pending. Not signed off.
+> **Status:** Closed for sequencing by explicit user decision. Automated/API smoke 19/19 PASS. P3-01/02/03 physical PASS earlier; P3-04/05/06/07 physical UI redesign/re-verification deferred by user. Mail/calendar external execution remains deferred to Steps 7/8 (`outcome_unknown`).
 
 ### GET `/v1/activity`
 - **Purpose:** Owner-scoped activity feed for action/task/system entries.
 - **Used in:** Backend `apps/api/src/routes/activity.ts`; frontend store bootstrap/surfaces.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; P3-01 physical PASS
+- **Status:** ✅ Automated verified; P3-01 physical PASS
 - **Request/response sample:**
 ```json
 {"request":{"method":"GET","url":"http://localhost:8787/v1/activity"},"response":{"status":200,"body":{"activity":[{"id":"act_...","title":"Approved: Send test email","status":"outcome_unknown","actionId":"action_...","date":"2026-11-29T12:33:08.000Z"}]}}}
@@ -480,7 +480,7 @@
 - **Purpose:** Create owner-scoped action proposal with deterministic hash, expiry, awaiting_review status, and audit/activity records.
 - **Used in:** Backend `apps/api/src/routes/actions.ts`; frontend `store.tsx`.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified (2026-11-29)
+- **Status:** ✅ Automated verified (2026-11-29)
 - **Request/response sample:**
 ```json
 {"request":{"method":"POST","url":"http://localhost:8787/v1/actions","body":{"title":"Send test email","kind":"email.send","data":{"to":["a@example.com"],"subject":"Hi","body":"Hello"}}},"response":{"status":201,"body":{"action":{"id":"action_...","status":"awaiting_review","hash":"..."}}}}
@@ -490,7 +490,7 @@
 - **Purpose:** Idempotent, owner-scoped action approval with hash/expiry checks and audit. Mail/calendar execution deferred to Steps 7/8 and recorded as explicit `outcome_unknown`.
 - **Used in:** Backend `apps/api/src/routes/actions.ts`; frontend `store.tsx`/`Details.tsx`.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; P3-02 physical PASS
+- **Status:** ✅ Automated verified; P3-02 physical PASS
 - **Request/response sample:**
 ```json
 {"request":{"method":"POST","url":"http://localhost:8787/v1/actions/:id/approve","headers":{"Idempotency-Key":"step3-approve-1"}},"response":{"status":200,"body":{"action":{"status":"outcome_unknown","result":"Approved and recorded. External execution is deferred until the owning domain step (Mail/Calendar) is connected; no external side effect was claimed."},"idempotent":true}}}
@@ -500,13 +500,13 @@
 - **Purpose:** Idempotent, owner-scoped action deny with audit/activity.
 - **Used in:** Backend `apps/api/src/routes/actions.ts`; frontend `store.tsx`/`Details.tsx`.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; P3-03 physical PASS
+- **Status:** ✅ Automated verified; P3-03 physical PASS
 
 ### POST `/v1/tasks`
 - **Purpose:** Create/delegate task; persists task, initial plan, task events, and activity entry.
 - **Used in:** Backend `apps/api/src/routes/tasks.ts`; frontend `store.tsx`/task surfaces.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; **P3-04 physical FAIL - redesign pending**
+- **Status:** ✅ Automated verified; P3-04 physical deferred by user decision
 - **Request/response sample:**
 ```json
 {"request":{"method":"POST","url":"http://localhost:8787/v1/tasks","body":{"title":"Step 3 smoke task","prompt":"Check task lifecycle","kind":"agent"}},"response":{"status":201,"body":{"task":{"id":"task_...","status":"running","plan":[{"title":"Understand request","status":"succeeded"}]}}}}
@@ -516,7 +516,7 @@
 - **Purpose:** Owner-scoped task detail and ordered event replay.
 - **Used in:** Backend `apps/api/src/routes/tasks.ts`; frontend `AgentScreens.tsx` TaskDetail.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; **P3-05 physical FAIL - redesign pending**
+- **Status:** ✅ Automated verified; P3-05 physical deferred by user decision
 - **Request/response sample:**
 ```json
 {"request":{"method":"GET","url":"http://localhost:8787/v1/tasks/:id/events"},"response":{"status":200,"body":{"events":[{"kind":"plan","title":"Task created"},{"kind":"status","title":"Task running"}]}}}
@@ -526,7 +526,7 @@
 - **Purpose:** Owner-scoped task input and idempotent cancel with status/event/activity updates.
 - **Used in:** Backend `apps/api/src/routes/tasks.ts`; frontend task controls.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; **P3-06 physical FAIL - redesign pending**
+- **Status:** ✅ Automated verified; P3-06 physical deferred by user decision
 - **Request/response sample:**
 ```json
 {"request":{"method":"POST","url":"http://localhost:8787/v1/tasks/:id/cancel"},"response":{"status":200,"body":{"task":{"status":"cancelled"},"idempotent":true}}}
@@ -536,13 +536,11 @@
 - **Purpose:** Derived agent/worker status from persisted task state (no SSE/worker runtime in Step 3).
 - **Used in:** Backend `apps/api/src/routes/agent.ts`.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified (2026-11-29)
+- **Status:** ✅ Automated verified (2026-11-29)
 
 ### GET `/v1/workspace/summary`
 - **Purpose:** Workspace counts/badges including Step 3 approvals/active task.
 - **Used in:** Backend `apps/api/src/routes/shell.ts`; frontend shell.
 - **Payload test:** `payload_api/step3/test_step3.py`
-- **Status:** 🧪 Smoke verified; **P3-07 pending physical verification**
-
-
+- **Status:** ✅ Automated verified; P3-07 physical deferred by user decision
 

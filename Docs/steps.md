@@ -255,9 +255,11 @@ pnpm --filter @helm/api start
 
 ---
 
-## 3. Activity / Tasks / Approvals (Plan §3)
+## 3. Activity / Tasks / Approvals (Plan §3) — ✅ closed by user decision (2026-11-29)
 
 **Goal:** Replace local activity/action/task behavior with backend-persisted, owner-scoped APIs: activity feed, pending approvals/actions with idempotent approve/deny + hash + expiry + audit, task lifecycle/events replay/input/cancel/create, and agent status/event stream for UI.
+
+> **Closed 2026-11-29 by explicit user decision:** User asked to close Step 3 and move to Step 4; activity/task UI redesign/re-verification deferred. Backend/API smoke and static checks passed; P3-01/02/03 physical passed earlier; P3-04/05/06/07 physical UI re-verification deferred, not silently completed.
 
 > **Path convention:** Use `/v1/*` for new endpoints. Keep `/v1/tasks/:id` and `/v1/actions/:id` hydration stubs from Step 2 until real services are wired, then replace with real handlers.
 > **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false “sent/created” claims.
@@ -301,8 +303,8 @@ pnpm --filter @helm/api start
 ### 3.5 Frontend wiring
 - [x] Add Step 3 API client methods/types in `apps/web/src/api.ts`. (2026-11-29 DTOs added)
 - [x] Update `apps/web/src/store.tsx`: load activity/actions/tasks from backend; replace local `createAction`, `decideAction`, `delegateTask` local-only mutations with backend-backed flows; keep fallback only where backend unavailable and label clearly. (2026-11-29: bootstrap + backend-backed createAction/decideAction/delegateTask wired; fallback exists for unavailable backend with user notification)
-- [~] Update `apps/web/src/AgentScreens.tsx`, `Details.tsx`, `Screens.tsx`/activity surfaces to render backend task/action/activity data and handle loading/error states. (2026-11-29: TaskDetail fetches `/v1/tasks/:id`+events; ReviewSheet fetches `/v1/actions/:id/audit`; Activity screen reads backend-bootstrapped workspace actions/activity; physical UI smoke pending sign-off)
-- [x] Task detail uses `/v1/tasks/:id` + `/v1/tasks/:id/events`; action review uses `/v1/actions/:id` + approve/deny/audit. (2026-11-29: wired in AgentScreens/Details)
+- [~] Update `apps/web/src/AgentScreens.tsx`, `Details.tsx`, `Screens.tsx`/activity surfaces to render backend task/action/activity data and handle loading/error states. (2026-11-29 redesign pass applied; **P3-04/05/06/07 physical UI re-verification deferred by explicit user decision at Step 3 close**)
+- [~] Task detail uses `/v1/tasks/:id` + `/v1/tasks/:id/events`; action review uses `/v1/actions/:id` + approve/deny/audit. (2026-11-29: wired; TaskDetail also POSTs `/v1/tasks/:id/input` and `/cancel`; physical re-verification deferred by user decision)
 
 ### 3.6 Verification / docs / trackers
 - [x] Add `payload_api/step3/test_step3.py` covering auth/owner-scope, action create/list/approve/deny/audit idempotency+hash+expiry, task create/detail/events/input/cancel, activity feed, workspace summary counts. (2026-11-29: **19/19 PASS** including deny idempotent, expiry guard, hash-mismatch guard, agent status, owner-scope)
@@ -314,8 +316,8 @@ pnpm --filter @helm/api start
 - [x] Action approve/deny are idempotent, audited, hash-checked, expiry-aware, owner-scoped. (2026-11-29 payload 19/19: approve idempotent, deny idempotent, expiry guard, hash-mismatch guard PASS)
 - [x] Task lifecycle/events replay/input/cancel/create work and are owner-scoped. (2026-11-29 smoke PASS)
 - [x] Activity feed reflects persisted action/task events. (2026-11-29 smoke PASS)
-- [~] Frontend uses backend for migrated Step 3 surfaces; no false external side-effect claims. (2026-11-29: wired; physical partial sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL - user redesign/design change planned, P3-07 pending; re-verify after redesign)
-- [ ] Static checks pass; payload smoke passes; `test.md`/`appprove.md` evidence recorded; physical sign-off obtained. (static+payload PASS; **physical sign-off pending - P3-04/05/06 failed, user redesign in progress; cannot be completed by assistant**)
+- [~] Frontend uses backend for migrated Step 3 surfaces; no false external side-effect claims. (2026-11-29: wired; P3-04/05/06/07 physical UI re-verification deferred by explicit user decision at close)
+- [~] Static checks pass; payload smoke passes; `test.md`/`appprove.md` evidence recorded; physical sign-off obtained. (2026-11-29: static+payload PASS; **P3-04/05/06/07 physical sign-off explicitly deferred by user decision; Step 3 closed for sequencing**)
 
 
 

@@ -1,8 +1,8 @@
-<div align="center">
+﻿<div align="center">
 
 # Helm
 
-**Cross-device workspace UI — one React codebase, packaged for Web, Desktop, and Mobile, with optional CopilotKit AI.**
+**Cross-device workspace UI â€” one React codebase, packaged for Web, Desktop, and Mobile, with optional CopilotKit AI.**
 
 <p>
   <a href="#-quick-start-runnable"><img alt="Quick Start" src="https://img.shields.io/badge/Quick_Start-runnable-2ea44f?style=for-the-badge"></a>
@@ -18,25 +18,66 @@
 
 ---
 
-## 📚 Table of Contents
+## ðŸ“š Table of Contents
 
-- [🚀 Quick Start (Runnable)](#-quick-start-runnable)
-- [⚙️ Backend Setup (Step 0 from Plan_Backend.md)](#-backend-setup-step-0-from-plan_backendmd)
-- [🧰 Technology Used](#-technology-used)
-- [🏗️ Best-Fit Architecture](#-best-fit-architecture)
-- [✅ Prerequisites](#-prerequisites)
-- [📦 Install](#-install)
-- [💻 Run (Development)](#-run-development)
-- [🖥️ Desktop (Tauri)](#-desktop-tauri)
-- [📱 Mobile (Capacitor)](#-mobile-capacitor)
-- [🤖 CopilotKit Setup](#-copilotkit-setup)
-- [🎨 Cross-Device UI](#-cross-device-ui)
-- [🛠️ Known Dev Issues & Fixes](#-known-dev-issues--fixes)
-- [⚠️ Caveats](#-caveats)
+- [ðŸš€ Quick Start (Runnable)](#-quick-start-runnable)
+- [âš™ï¸ Backend Setup (Step 0 from Docs/Plan_Backend.md)](#-backend-setup-step-0-from-plan_backendmd)
+- [ðŸ§° Technology Used](#-technology-used)
+- [ðŸ—ï¸ Best-Fit Architecture](#-best-fit-architecture)
+- [âœ… Prerequisites](#-prerequisites)
+- [ðŸ“¦ Install](#-install)
+- [ðŸ’» Run (Development)](#-run-development)
+- [ðŸ–¥ï¸ Desktop (Tauri)](#-desktop-tauri)
+- [ðŸ“± Mobile (Capacitor)](#-mobile-capacitor)
+- [ðŸ¤– CopilotKit Setup](#-copilotkit-setup)
+- [ðŸŽ¨ Cross-Device UI](#-cross-device-ui)
+- [ðŸ› ï¸ Known Dev Issues & Fixes](#-known-dev-issues--fixes)
+- [âš ï¸ Caveats](#-caveats)
 
 ---
 
-## 🚀 Quick Start (Runnable)
+## 🚀 Quick Start (Docker, recommended)
+
+> [!TIP]
+> This starts Postgres, runs API migrations, starts the API, and serves the web app through Nginx. It avoids local Vite proxy `ECONNREFUSED` errors when the API is not running.
+
+### 1. Configure env (optional)
+
+```powershell
+Copy-Item .env.docker.example .env
+# Edit .env to add OPENAI_API_KEY / LLM_* if you want real AI chat.
+```
+
+### 2. Build and start
+
+```powershell
+docker compose up -d --build
+```
+
+### 3. Verify
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://localhost:8787/v1/health
+Invoke-RestMethod http://localhost:8787/v1/ready
+```
+
+Open web app: `http://localhost:5173`
+
+### 4. Logs / stop
+
+```powershell
+docker compose logs -f api
+docker compose logs -f web
+docker compose down
+```
+
+> [!NOTE]
+> Docker web runs on `http://localhost:5173` (Nginx) and proxies `/v1/*` and `/api/*` to the `api` container. The API is also exposed at `http://localhost:8787` for debugging.
+
+---
+
+## 🚀 Quick Start (Local dev)
 
 > [!TIP]
 > Run commands from the **repo root** unless noted. The API should be started from `apps/api` so `apps/api/.env` loads reliably.
@@ -119,22 +160,17 @@ pnpm dev
     <td>Confirms API is running</td>
   </tr>
   <tr>
-    <td><strong>API chat config</strong></td>
-    <td><code>http://localhost:8787/api/chat</code></td>
-    <td>Shows configured/model/provider</td>
-  </tr>
-  <tr>
-    <td><strong>Copilot runtime</strong></td>
-    <td><code>http://localhost:8787/api/copilotkit</code></td>
-    <td>Requires configured AI provider key</td>
+    <td><strong>Docker web</strong></td>
+    <td><code>http://localhost:5173</code></td>
+    <td>Nginx serves built web and proxies <code>/v1</code>, <code>/api</code> to API</td>
   </tr>
 </table>
 
 ---
 
-## ⚙️ Backend Setup (Step 0 from Plan_Backend.md)
+## ⚙️ Backend Setup (Step 0 from Docs/Plan_Backend.md)
 
-Use this before implementing backend APIs from `plan_backend.md`.
+Use this before implementing backend APIs from `Docs/Plan_Backend.md`.
 
 ### Prerequisites
 
@@ -195,7 +231,7 @@ OBJECT_STORE_SECRET_KEY=minio123
 
 ```powershell
 pnpm --filter @helm/api add zod pino pino-pretty dotenv
-# DB (choose one when starting §1+ persistence)
+# DB (choose one when starting Â§1+ persistence)
 pnpm --filter @helm/api add drizzle-orm pg
 pnpm --filter @helm/api add -D drizzle-kit @types/pg
 ```
@@ -250,8 +286,8 @@ Expected when configured: `configured:true` with your selected `model`/`provider
 
 ### Verify
 
-- `http://localhost:8787/health` → `{ "ok": true, "service": "helm-api" }`
-- `GET http://localhost:8787/api/chat` → `{ "configured": false|true, "model": "..." }`
+- `http://localhost:8787/health` â†’ `{ "ok": true, "service": "helm-api" }`
+- `GET http://localhost:8787/api/chat` â†’ `{ "configured": false|true, "model": "..." }`
 - `http://localhost:5173` loads the web app.
 
 ### Step 0 exit checklist
@@ -260,11 +296,11 @@ Expected when configured: `configured:true` with your selected `model`/`provider
 - [ ] `apps/api/.env` exists.
 - [ ] `pnpm dev:api` starts.
 - [ ] `/health` responds OK.
-- [ ] Before §1 APIs: DB/migrations, Zod env validation, request ID, error envelope, auth/owner-scope middleware scaffolded.
+- [ ] Before Â§1 APIs: DB/migrations, Zod env validation, request ID, error envelope, auth/owner-scope middleware scaffolded.
 
 ---
 
-## 🧰 Technology Used
+## ðŸ§° Technology Used
 
 <table>
   <thead>
@@ -322,7 +358,7 @@ Expected when configured: `configured:true` with your selected `model`/`provider
 
 ## Architecture Roadmap (Steps 0-12)
 
-> **Status legend:** ✅ Done/Signed off &nbsp;|&nbsp; 🟡 In progress/Partial &nbsp;|&nbsp; ⬜ Planned &nbsp;|&nbsp; 🔒 Approval-gated
+> **Status legend:** âœ… Done/Signed off &nbsp;|&nbsp; ðŸŸ¡ In progress/Partial &nbsp;|&nbsp; â¬œ Planned &nbsp;|&nbsp; ðŸ”’ Approval-gated
 
 ### 1) System Architecture Map
 
@@ -346,52 +382,52 @@ flowchart TB
   classDef gate fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d;
   classDef client fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#4c1d95;
 
-  subgraph CLIENTS["🖥️ Client Surfaces"]
+  subgraph CLIENTS["ðŸ–¥ï¸ Client Surfaces"]
     direction LR
-    WEB["🌐 Web App<br/>React 19 + Vite<br/>apps/web"]:::done
-    DESKTOP["🖥️ Desktop Shell<br/>Tauri v2<br/>apps/desktop"]:::planned
-    MOBILE["📱 Mobile Shell<br/>Capacitor<br/>apps/mobile"]:::planned
+    WEB["ðŸŒ Web App<br/>React 19 + Vite<br/>apps/web"]:::done
+    DESKTOP["ðŸ–¥ï¸ Desktop Shell<br/>Tauri v2<br/>apps/desktop"]:::planned
+    MOBILE["ðŸ“± Mobile Shell<br/>Capacitor<br/>apps/mobile"]:::planned
   end
 
-  subgraph EDGE["⚙️ API Edge / Platform Foundation — Step 0 ✅"]
+  subgraph EDGE["âš™ï¸ API Edge / Platform Foundation â€” Step 0 âœ…"]
     direction LR
-    MW["🧱 Middleware<br/>request-id • CORS • cookies<br/>Zod validation • auth scaffold<br/>error envelope • Pino logs"]:::infra
-    HEALTH["❤️ Health/Ready<br/>/health • /v1/health<br/>/v1/ready DB check"]:::infra
-    ENV["🔐 Env/Config<br/>Zod env • secrets redaction"]:::infra
+    MW["ðŸ§± Middleware<br/>request-id â€¢ CORS â€¢ cookies<br/>Zod validation â€¢ auth scaffold<br/>error envelope â€¢ Pino logs"]:::infra
+    HEALTH["â¤ï¸ Health/Ready<br/>/health â€¢ /v1/health<br/>/v1/ready DB check"]:::infra
+    ENV["ðŸ” Env/Config<br/>Zod env â€¢ secrets redaction"]:::infra
   end
 
-  subgraph DOMAIN["🧩 Domain Modules (Plan Steps 1-11)"]
+  subgraph DOMAIN["ðŸ§© Domain Modules (Plan Steps 1-11)"]
     direction TB
 
     subgraph ROW1[" "]
       direction LR
-      S1["✅ Step 1 — App Shell / Identity<br/>/v1/me • /v1/agent/identity<br/>/v1/me/preferences<br/>/v1/workspace/summary<br/>/v1/threads • /v1/notifications"]:::done
-      S2["✅ Step 2 — Chat / AI<br/>/v1/threads/:id/messages<br/>/v1/chat/runs (SSE) • cancel<br/>choices • upload metadata stub<br/>computer/card contract stubs"]:::done
-      S3["🟡 Step 3 — Activity / Tasks / Approvals<br/>/v1/activity • /v1/agent/status<br/>/v1/actions + approve/deny/audit<br/>/v1/tasks + events/input/cancel<br/><b>P3 1-3 PASS • 4-6 redesign • 7 pending</b>"]:::partial
+      S1["âœ… Step 1 â€” App Shell / Identity<br/>/v1/me â€¢ /v1/agent/identity<br/>/v1/me/preferences<br/>/v1/workspace/summary<br/>/v1/threads â€¢ /v1/notifications"]:::done
+      S2["âœ… Step 2 â€” Chat / AI<br/>/v1/threads/:id/messages<br/>/v1/chat/runs (SSE) â€¢ cancel<br/>choices â€¢ upload metadata stub<br/>computer/card contract stubs"]:::done
+      S3["ðŸŸ¡ Step 3 â€” Activity / Tasks / Approvals<br/>/v1/activity â€¢ /v1/agent/status<br/>/v1/actions + approve/deny/audit<br/>/v1/tasks + events/input/cancel<br/><b>P3 1-3 PASS â€¢ 4-6 redesign â€¢ 7 pending</b>"]:::partial
     end
 
     subgraph ROW2[" "]
       direction LR
-      S4["⬜ Step 4 — Ideas<br/>list • refresh<br/>accept • dismiss"]:::planned
-      S5["⬜ Step 5 — Goals<br/>CRUD • milestones<br/>status transitions"]:::planned
-      S6["⬜ Step 6 — Apps / Connections / Memory<br/>connections • OAuth • capabilities<br/>memory CRUD + policy + audit<br/>identity reuse"]:::planned
+      S4["â¬œ Step 4 â€” Ideas<br/>list â€¢ refresh<br/>accept â€¢ dismiss"]:::planned
+      S5["â¬œ Step 5 â€” Goals<br/>CRUD â€¢ milestones<br/>status transitions"]:::planned
+      S6["â¬œ Step 6 â€” Apps / Connections / Memory<br/>connections â€¢ OAuth â€¢ capabilities<br/>memory CRUD + policy + audit<br/>identity reuse"]:::planned
     end
 
     subgraph ROW3[" "]
       direction LR
-      S7["⬜ Step 7 — Mail<br/>read • thread • drafts • import<br/>🔒 send only via approval action"]:::planned
-      S8["⬜ Step 8 — Calendar<br/>read range/detail<br/>🔒 create/update/delete via approval"]:::planned
-      S9["⬜ Step 9 — Browser / Agent Computer<br/>sessions • actions<br/>runtime/UI • hydration"]:::planned
+      S7["â¬œ Step 7 â€” Mail<br/>read â€¢ thread â€¢ drafts â€¢ import<br/>ðŸ”’ send only via approval action"]:::planned
+      S8["â¬œ Step 8 â€” Calendar<br/>read range/detail<br/>ðŸ”’ create/update/delete via approval"]:::planned
+      S9["â¬œ Step 9 â€” Browser / Agent Computer<br/>sessions â€¢ actions<br/>runtime/UI â€¢ hydration"]:::planned
     end
 
     subgraph ROW4[" "]
       direction LR
-      S10["⬜ Step 10 — Files / Documents<br/>real storage • thread attach<br/>artifact/file hydration<br/>PDF/form handling"]:::planned
-      S11["⬜ Step 11 — Agent Tools → Capabilities<br/>tool registry • capability map<br/>permission checks • audit hooks<br/>safe execution boundaries"]:::planned
+      S10["â¬œ Step 10 â€” Files / Documents<br/>real storage â€¢ thread attach<br/>artifact/file hydration<br/>PDF/form handling"]:::planned
+      S11["â¬œ Step 11 â€” Agent Tools â†’ Capabilities<br/>tool registry â€¢ capability map<br/>permission checks â€¢ audit hooks<br/>safe execution boundaries"]:::planned
     end
   end
 
-  subgraph CROSS["🛡️ Step 12 — Cross-Cutting Hardening ⬜"]
+  subgraph CROSS["ðŸ›¡ï¸ Step 12 â€” Cross-Cutting Hardening â¬œ"]
     direction LR
     X1["Auth/OIDC<br/>prod sessions"]:::planned
     X2["Idempotency<br/>audit/replay"]:::planned
@@ -400,21 +436,21 @@ flowchart TB
     X5["Rate limits<br/>backup/deploy"]:::planned
   end
 
-  subgraph DATA["🗄️ Data & Runtime Plane"]
+  subgraph DATA["ðŸ—„ï¸ Data & Runtime Plane"]
     direction LR
-    PG[("🐘 Postgres<br/>Drizzle ORM<br/>migrations")]:::infra
-    REDIS[("⚡ Redis / Queue<br/>jobs • cache")]:::planned
-    OBJ[("🪣 Object Storage<br/>files/artifacts")]:::planned
-    SSE["📡 SSE / Event Streams<br/>chat runs now<br/>agent/events later"]:::infra
+    PG[("ðŸ˜ Postgres<br/>Drizzle ORM<br/>migrations")]:::infra
+    REDIS[("âš¡ Redis / Queue<br/>jobs â€¢ cache")]:::planned
+    OBJ[("ðŸª£ Object Storage<br/>files/artifacts")]:::planned
+    SSE["ðŸ“¡ SSE / Event Streams<br/>chat runs now<br/>agent/events later"]:::infra
   end
 
-  subgraph EXT["🔌 External Services"]
+  subgraph EXT["ðŸ”Œ External Services"]
     direction LR
-    LLM["🤖 LLM Provider<br/>OpenAI-compatible / Kilo"]:::external
-    OAUTH["🔑 OAuth Providers<br/>Google etc."]:::external
-    GMAIL["✉️ Gmail / Mail API"]:::external
-    GCAL["📅 Google Calendar API"]:::external
-    BR["🌍 Browser Runtime<br/>managed computer"]:::external
+    LLM["ðŸ¤– LLM Provider<br/>OpenAI-compatible / Kilo"]:::external
+    OAUTH["ðŸ”‘ OAuth Providers<br/>Google etc."]:::external
+    GMAIL["âœ‰ï¸ Gmail / Mail API"]:::external
+    GCAL["ðŸ“… Google Calendar API"]:::external
+    BR["ðŸŒ Browser Runtime<br/>managed computer"]:::external
   end
 
   WEB -->|HTTPS /v1 + /api| MW
@@ -444,8 +480,8 @@ flowchart TB
   S11 --> S3
   S11 -.-> S6 & S7 & S8 & S9 & S10
 
-  S7 ==>|"🔒 approve before send"| S3
-  S8 ==>|"🔒 approve before mutation"| S3
+  S7 ==>|"ðŸ”’ approve before send"| S3
+  S8 ==>|"ðŸ”’ approve before mutation"| S3
 
   X1 --- MW
   X2 --- S3
@@ -477,16 +513,16 @@ flowchart LR
   classDef ext fill:#fae8ff,stroke:#a855f7,stroke-width:1.5px,color:#581c87;
   classDef audit fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f;
 
-  U["👤 User Request"]:::user
-  A["🤖 Agent / Tool Plan"]:::agent
-  P["📋 Create Action Proposal<br/>hash • expiry • awaiting_review"]:::audit
-  R{"🧑‍⚖️ Human Review<br/>Step 3"}:::gate
-  D["❌ Deny<br/>audited • idempotent"]:::gate
-  AP["✅ Approve<br/>idempotent • hash/expiry check"]:::safe
-  DEFER["🟡 Deferred Domain Execution<br/>Step 3 records outcome_unknown<br/>no false external side effect"]:::audit
-  MAIL["✉️ Step 7 Mail Send"]:::ext
-  CAL["📅 Step 8 Calendar Mutation"]:::ext
-  AUD["🧾 Audit / Activity / Task Events"]:::safe
+  U["ðŸ‘¤ User Request"]:::user
+  A["ðŸ¤– Agent / Tool Plan"]:::agent
+  P["ðŸ“‹ Create Action Proposal<br/>hash â€¢ expiry â€¢ awaiting_review"]:::audit
+  R{"ðŸ§‘â€âš–ï¸ Human Review<br/>Step 3"}:::gate
+  D["âŒ Deny<br/>audited â€¢ idempotent"]:::gate
+  AP["âœ… Approve<br/>idempotent â€¢ hash/expiry check"]:::safe
+  DEFER["ðŸŸ¡ Deferred Domain Execution<br/>Step 3 records outcome_unknown<br/>no false external side effect"]:::audit
+  MAIL["âœ‰ï¸ Step 7 Mail Send"]:::ext
+  CAL["ðŸ“… Step 8 Calendar Mutation"]:::ext
+  AUD["ðŸ§¾ Audit / Activity / Task Events"]:::safe
 
   U --> A --> P --> R
   R -->|deny| D --> AUD
@@ -499,19 +535,19 @@ flowchart LR
 
 | Step | Module | Key APIs / Capabilities | Depends On | Status |
 |:---:|---|---|---|:---:|
-| **0** | Backend Foundation | Env/Zod, request-id, error envelope, logging, auth scaffold, `/health`, `/v1/ready` | — | ✅ |
-| **1** | App Shell / Identity | `/v1/me`, preferences, agent identity, threads, notifications, workspace summary | 0 | ✅ |
-| **2** | Chat / AI | Thread messages, chat runs SSE/cancel, choices, upload metadata stub, computer/card stubs | 0,1 | ✅ |
-| **3** | Activity / Tasks / Approvals | Activity feed, action approve/deny/audit/hash/expiry, task lifecycle/events/input/cancel, agent status | 1,2 | 🟡 |
-| **4** | Ideas | Ideas list/refresh/accept/dismiss | 1,3 | ⬜ |
-| **5** | Goals | Goals CRUD, milestones, status transitions | 1,3 | ⬜ |
-| **6** | Apps / Connections / Memory | OAuth/connections/capabilities, memory CRUD+policy+audit, identity reuse | 1,3 | ⬜ |
-| **7** | Mail | Read/thread/drafts/import; **send via approval action** | 3,6 | ⬜ |
-| **8** | Calendar | Read range/detail; **create/update/delete via approval action** | 3,6 | ⬜ |
-| **9** | Browser / Agent Computer | Sessions/actions/runtime/UI, browser hydration | 2,3 | ⬜ |
-| **10** | Files / Documents | Real object storage, thread attach, file/artifact hydration, PDF/forms | 2,3 | ⬜ |
-| **11** | Agent Tools → Capabilities | Tool registry, capability mapping, permission checks, safe execution/audit | 3-10 | ⬜ |
-| **12** | Cross-Cutting Hardening | Prod auth/OIDC, idempotency/audit hardening, queues, rate limits, observability, backup/deploy | 0-11 | ⬜ |
+| **0** | Backend Foundation | Env/Zod, request-id, error envelope, logging, auth scaffold, `/health`, `/v1/ready` | â€” | âœ… |
+| **1** | App Shell / Identity | `/v1/me`, preferences, agent identity, threads, notifications, workspace summary | 0 | âœ… |
+| **2** | Chat / AI | Thread messages, chat runs SSE/cancel, choices, upload metadata stub, computer/card stubs | 0,1 | âœ… |
+| **3** | Activity / Tasks / Approvals | Activity feed, action approve/deny/audit/hash/expiry, task lifecycle/events/input/cancel, agent status | 1,2 | ðŸŸ¡ |
+| **4** | Ideas | Ideas list/refresh/accept/dismiss | 1,3 | â¬œ |
+| **5** | Goals | Goals CRUD, milestones, status transitions | 1,3 | â¬œ |
+| **6** | Apps / Connections / Memory | OAuth/connections/capabilities, memory CRUD+policy+audit, identity reuse | 1,3 | â¬œ |
+| **7** | Mail | Read/thread/drafts/import; **send via approval action** | 3,6 | â¬œ |
+| **8** | Calendar | Read range/detail; **create/update/delete via approval action** | 3,6 | â¬œ |
+| **9** | Browser / Agent Computer | Sessions/actions/runtime/UI, browser hydration | 2,3 | â¬œ |
+| **10** | Files / Documents | Real object storage, thread attach, file/artifact hydration, PDF/forms | 2,3 | â¬œ |
+| **11** | Agent Tools â†’ Capabilities | Tool registry, capability mapping, permission checks, safe execution/audit | 3-10 | â¬œ |
+| **12** | Cross-Cutting Hardening | Prod auth/OIDC, idempotency/audit hardening, queues, rate limits, observability, backup/deploy | 0-11 | â¬œ |
 
 ### 4) Current Implementation Snapshot
 
@@ -523,11 +559,11 @@ pie showData title HelmUI Backend Progress (Plan Steps 0-12)
     "Planned (4-12)" : 9
 ```
 
-> **Step 3 partial detail (2026-11-29):** Backend/API payload smoke 19/19 PASS. Physical sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL (redesign pending), P3-07 pending. External mail/calendar side effects remain deferred to Steps 7/8 and are recorded as `outcome_unknown` — no false external side-effect claims.
+> **Step 3 partial detail (2026-11-29):** Backend/API payload smoke 19/19 PASS. Physical sign-off: P3-01/02/03 PASS, P3-04/05/06 FAIL (redesign pending), P3-07 pending. External mail/calendar side effects remain deferred to Steps 7/8 and are recorded as `outcome_unknown` â€” no false external side-effect claims.
 
 ---
 
-## ✅ Prerequisites
+## âœ… Prerequisites
 
 | Requirement | Recommended | Used for |
 |---|---:|---|
@@ -540,7 +576,7 @@ pie showData title HelmUI Backend Progress (Plan Steps 0-12)
 
 ---
 
-## 📦 Install
+## ðŸ“¦ Install
 
 ```powershell
 cd C:\Users\Tapas\Documents\projects\Dubai_competetion_projects\experiment\helm
@@ -562,7 +598,7 @@ pnpm --filter @helm/api install
 
 ---
 
-## 💻 Run (Development)
+## ðŸ’» Run (Development)
 
 ```powershell
 pnpm dev          # web + api
@@ -582,7 +618,7 @@ pnpm dev:api
 
 ---
 
-## 🖥️ Desktop (Tauri)
+## ðŸ–¥ï¸ Desktop (Tauri)
 
 ```powershell
 pnpm desktop:dev
@@ -595,7 +631,7 @@ pnpm desktop:build
 
 ---
 
-## 📱 Mobile (Capacitor)
+## ðŸ“± Mobile (Capacitor)
 
 ```powershell
 pnpm --filter @helm/mobile cap:add:android   # first time
@@ -610,7 +646,7 @@ pnpm mobile:ios
 
 ---
 
-## 🤖 CopilotKit Setup
+## ðŸ¤– CopilotKit Setup
 
 1. Create env file:
    ```powershell
@@ -629,20 +665,20 @@ pnpm mobile:ios
 
 ---
 
-## 🎨 Cross-Device UI
+## ðŸŽ¨ Cross-Device UI
 
 The UI is modified from one place:
 
-- `apps/web/src/device.tsx` — detects `mobile/tablet/desktop`.
-- `apps/web/src/styles.css` — responsive layout and safe-area behavior.
-- `apps/web/src/*` components — shared screens and interactions.
+- `apps/web/src/device.tsx` â€” detects `mobile/tablet/desktop`.
+- `apps/web/src/styles.css` â€” responsive layout and safe-area behavior.
+- `apps/web/src/*` components â€” shared screens and interactions.
 
 > [!TIP]
 > Prefer changing shared components/CSS before adding device-specific forks.
 
 ---
 
-## 🛠️ Known Dev Issues & Fixes
+## ðŸ› ï¸ Known Dev Issues & Fixes
 
 <details open>
 <summary><strong>Common errors and solutions</strong></summary>
@@ -674,12 +710,12 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 | **Real AI chat** | The main chat uses a real model with tools (`ai.ts`, `agent.ts`) built on the app's existing functions: read/search mail, draft email, propose event, create goal, track a website, remember, open a screen. Emails and calendar changes always become an approval card first. |
 | **AI providers** | Picks automatically: Claude (when hosted as a Claude artifact), OpenAI via `POST /api/chat` (set `OPENAI_API_KEY` in `apps/api/.env`), or the original scripted replies. |
 | **Approvals do things** | Approving an event adds it to the calendar; approving an email marks it sent (sample workspace until Gmail is connected). |
-| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB → ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
+| **Performance** | CopilotKit loads only when its runtime is usable: main bundle 4.06 MB â†’ ~430 KB. `pnpm --filter @helm/web build:static` builds a host-anywhere version. |
 | **Fixes** | No blocking 503 banner without an API key; Copilot bubble no longer covers the mobile nav; "$1,000" text; duplicate status card. |
 
 ---
 
-## ⚠️ Caveats
+## âš ï¸ Caveats
 
 > [!WARNING]
 > **Platform build requirements**
@@ -698,11 +734,13 @@ Same product, same screens and the same flow as the original (Chat first; Chat, 
 ---
 
 <div align="center">
-  <sub>Helm monorepo — built for cross-device iteration from a single UI codebase.</sub>
+  <sub>Helm monorepo â€” built for cross-device iteration from a single UI codebase.</sub>
 </div>
 
 
 
 
 
-Read implement.md.
+Read Docs/implement.md.
+
+

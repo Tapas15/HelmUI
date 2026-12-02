@@ -16,3 +16,10 @@ apps/desktop/src-tauri/gen
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Docker/runtime logs
+logs/*.log
+logs/*.txt
+apps/api/tmp_start*.log
+apps/api/step*.log
+

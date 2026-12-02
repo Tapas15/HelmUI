@@ -45,25 +45,25 @@
 | 2 | GET | `/v1/artifacts/:id` | Artifact hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; deferred. |
 | 2 | GET | `/v1/actions/:id` | Action hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration implemented in Step 3. |
 
-## Step 3 - Activity / Tasks / Approvals (in progress, partial physical verification 2026-11-29)
+## Step 3 - Activity / Tasks / Approvals (✅ closed by user decision 2026-11-29)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET | `/v1/activity` | 🧪 Smoke/API verified; P3-01 PASS | `payload_api/step3/test_step3.py` 19/19 PASS | Owner-scoped persisted activity feed. |
-| GET/POST | `/v1/actions`, `/v1/actions?status=awaiting_review` | 🧪 Smoke verified | Step 3 payload smoke PASS | Create/list/awaiting filter; hash+expiry+audit. |
-| GET | `/v1/actions/:id` | 🧪 Smoke verified | Step 3 payload smoke PASS | Owner-scoped detail; replaces Step 2 hydration 501. |
-| POST | `/v1/actions/:id/approve` | 🧪 Smoke/API verified; P3-02 PASS | Step 3 payload smoke PASS | Idempotent; deferred external execution recorded as `outcome_unknown`. |
-| POST | `/v1/actions/:id/deny` | 🧪 Smoke/API verified; P3-03 PASS | Step 3 payload smoke PASS | Idempotent/audited. |
-| GET | `/v1/actions/:id/audit` | 🧪 Smoke verified | Step 3 payload smoke PASS | Ordered audit trail. |
-| GET/POST | `/v1/tasks` | 🧪 Smoke verified; P3-04 FAIL | Step 3 payload smoke PASS | Create/list; **physical UI delegate/create task failed - redesign pending**. |
-| GET | `/v1/tasks/:id` | 🧪 Smoke verified; P3-05 FAIL | Step 3 payload smoke PASS | Owner-scoped detail; **physical task detail/events failed - redesign pending**. |
-| GET | `/v1/tasks/:id/events` | 🧪 Smoke verified; P3-05 FAIL | Step 3 payload smoke PASS | Ordered replay; **physical task detail/events failed - redesign pending**. |
-| POST | `/v1/tasks/:id/input` | 🧪 Smoke verified; P3-06 FAIL | Step 3 payload smoke PASS | **Physical task input failed - redesign pending**. |
-| POST | `/v1/tasks/:id/cancel` | 🧪 Smoke verified; P3-06 FAIL | Step 3 payload smoke PASS | Idempotent; **physical task cancel failed - redesign pending**. |
-| GET | `/v1/workspace/summary` | 🧪 Smoke verified; P3-07 pending | Step 3 payload smoke PASS | `awaitingApprovals`/`activeTask` derived from Step 3 tables. |
-| GET | `/v1/agent/status` | 🧪 Smoke verified | Step 3 payload smoke 19/19 PASS | Derived from persisted task state; no SSE/worker runtime in Step 3. |
+| GET | `/v1/activity` | ✅ Automated verified | `payload_api/step3/test_step3.py` 19/19 PASS | P3-01 physical PASS. |
+| GET/POST | `/v1/actions`, `/v1/actions?status=awaiting_review` | ✅ Automated verified | Step 3 payload smoke PASS | Create/list/awaiting filter; hash+expiry+audit. |
+| GET | `/v1/actions/:id` | ✅ Automated verified | Step 3 payload smoke PASS | Owner-scoped detail. |
+| POST | `/v1/actions/:id/approve` | ✅ Automated verified | Step 3 payload smoke PASS | P3-02 physical PASS; deferred `outcome_unknown` for Steps 7/8. |
+| POST | `/v1/actions/:id/deny` | ✅ Automated verified | Step 3 payload smoke PASS | P3-03 physical PASS; idempotent/audited. |
+| GET | `/v1/actions/:id/audit` | ✅ Automated verified | Step 3 payload smoke PASS | Ordered audit trail. |
+| GET/POST | `/v1/tasks` | ✅ Automated verified | Step 3 payload smoke 19/19 PASS | P3-04 physical UI re-verification deferred by explicit user decision. |
+| GET | `/v1/tasks/:id` | ✅ Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
+| GET | `/v1/tasks/:id/events` | ✅ Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
+| POST | `/v1/tasks/:id/input` | ✅ Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
+| POST | `/v1/tasks/:id/cancel` | ✅ Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
+| GET | `/v1/workspace/summary` | ✅ Automated verified | Step 3 payload smoke PASS | P3-07 physical deferred by user decision. |
+| GET | `/v1/agent/status` | ✅ Automated verified | Step 3 payload smoke 19/19 PASS | Derived from persisted task state; no SSE/worker runtime in Step 3. |
 
-**Pending before Step 3 sign-off:** P3-04/05/06 redesign + re-verification; P3-07 physical verification; full sign-off in `appprove.md`.
+**Step 3 close note:** Closed for sequencing by explicit user decision on 2026-11-29; P3-04/05/06/07 UI redesign/re-verification deferred.
 
 ## Step Evidence
 

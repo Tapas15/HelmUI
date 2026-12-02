@@ -43,6 +43,7 @@ function ReviewSheet() {
   const [busy, setBusy] = useState<'approve'|'deny'|null>(null);
   const [audit, setAudit] = useState<ActionAuditDto[]>([]);
   const [auditError, setAuditError] = useState('');
+  const [decisionError, setDecisionError] = useState('');
   if (detail?.type !== 'review') return null;
   const action = workspace.actions.find(a => a.id === detail.action.id) || detail.action;
   const pending = action.status === 'awaiting_review';
@@ -54,12 +55,18 @@ function ReviewSheet() {
       .catch((e: any) => { if (alive) setAuditError(e?.message || 'Failed to load audit'); });
     return () => { alive = false; };
   }, [action.id, action.status]);
-  const run = async (decision: 'approve'|'deny') => { setBusy(decision); try { await decideAction(action.id, decision); } finally { setBusy(null); } };
+  const run = async (decision: 'approve'|'deny') => {
+    setBusy(decision); setDecisionError('');
+    try { await decideAction(action.id, decision); }
+    catch (e: any) { setDecisionError(e?.message || `Failed to ${decision} action`); }
+    finally { setBusy(null); }
+  };
   return <Sheet title={pending ? 'One last look' : action.title} subtitle="Review this exact action before it changes your connected account." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' · ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
       <Card>{Object.entries(action.data).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k}</div><div style={{whiteSpace:'pre-wrap'}}>{Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '') || 'None'}</div></div>)}</Card>
       {action.result && <Card style={{background:'var(--success-soft)'}}>{action.result}</Card>}
+      <ErrorNotice error={decisionError} />
       {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approving…':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Declining…':'Don’t proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
       <Card><SectionHeading title="Audit trail" /><ErrorNotice error={auditError} />{audit.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{statusLabel(ev.event)}</div><div className="small">{fmtDate(ev.createdAt)} · {fmtTime(ev.createdAt)}</div></div>{ev.idempotencyKey && <div className="small">Idempotency: {ev.idempotencyKey}</div>}</div>)}{!audit.length && !auditError && <div className="muted">No audit events yet.</div>}</Card>
     </div>
@@ -137,13 +144,34 @@ function BrowserSheet() {
 
 function DelegateSheet() {
   const { detail, close, delegateTask, open } = useStore();
-  const [prompt, setPrompt] = useState(''); const [kind, setKind] = useState<'plan'|'document'|'finance'|'agent'>('plan'); const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [kind, setKind] = useState<'plan'|'document'|'finance'|'agent'>('plan');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   if (detail?.type !== 'delegate') return null;
-  return <Sheet title="Hand over an outcome" subtitle="Helm saves a plan and keeps working on the server." onClose={close}>
+  const submit = async () => {
+    const p = prompt.trim(); if (!p || busy) return;
+    setBusy(true); setError('');
+    try {
+      const task = await delegateTask({ title: title.trim() || undefined, prompt: p, kind, goalId: detail.goalId, milestoneId: detail.milestoneId });
+      open({ type: 'task', taskId: task.id });
+    } catch (e: any) { setError(e?.message || 'Failed to delegate task'); }
+    finally { setBusy(false); }
+  };
+  return <Sheet title="Delegate a task" subtitle="Create a backend task, track its status/events, and send input or cancel from task detail." onClose={close}>
     <div className="stack">
-      <div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General task':statusLabel(k)}</Btn>)}</div>
-      <Field label="What would you like done?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Make a practical plan for my week" />
-      <Btn primary disabled={!prompt.trim() || busy} onClick={async ()=>{ setBusy(true); try { const task = await delegateTask({ prompt, kind, goalId: detail.goalId, milestoneId: detail.milestoneId }); open({type:'task', taskId: task.id}); } finally { setBusy(false); } }}>{busy ? 'Delegating…' : 'Delegate task'}</Btn>
+      <Card style={{display:'flex',flexDirection:'column',gap:10}}>
+        <Field label="Task title (optional)" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="e.g. Prepare weekly plan" />
+        <Field label="What should Helm do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want…" style={{minHeight:140}} />
+        <div><div className="label" style={{marginBottom:8}}>Task type</div><div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General':statusLabel(k)}</Btn>)}</div></div>
+        <ErrorNotice error={error} />
+        <div className="row" style={{flexWrap:'wrap',gap:8}}>
+          <Btn primary disabled={!prompt.trim() || busy} onClick={()=>void submit()}>{busy ? 'Creating…' : 'Create task'}</Btn>
+          <Btn disabled={busy} onClick={close}>Cancel</Btn>
+        </div>
+      </Card>
+      <div className="small muted">After creation, the task detail view shows plan, events, result/error, and lets you send input or cancel when allowed.</div>
     </div>
   </Sheet>;
 }

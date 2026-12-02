@@ -397,7 +397,10 @@ export function Provider({ children }: { children: ReactNode }) {
         setWorkspace(w => ({ ...w, actions: w.actions.map(a => a.id === id ? action : a) }));
         void bootstrapShell();
       } catch (err) {
-        console.error(err); notify(`Failed to ${decision} action.`);
+        console.error(err);
+        const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : `Failed to ${decision} action`;
+        notify(`Failed to ${decision} action: ${msg}`);
+        throw err;
       }
     },
     saveDraft: (draft) => { setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: 'Draft saved', detail: draft.subject || 'Untitled draft', date: nowIso(), status:'completed' }, ...w.activity] })); notify('Draft saved.'); },
@@ -413,8 +416,10 @@ export function Provider({ children }: { children: ReactNode }) {
         void bootstrapShell();
         return task;
       } catch (err) {
-        console.error(err); notify('Failed to delegate task.');
-        return createTaskRecord(input);
+        console.error(err);
+        const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to delegate task';
+        notify(`Failed to create task: ${msg}`);
+        throw err;
       }
     },
     shellReady, shellError,

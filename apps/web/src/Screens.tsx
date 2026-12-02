@@ -103,12 +103,31 @@ export function FilesScreen() {
 }
 
 export function ActivityScreen() {
-  const { workspace: w, open } = useStore();
-  const [filter, setFilter] = useState<'all'|'review'>('all');
+  const { workspace: w, agent, open } = useStore();
+  const [filter, setFilter] = useState<'all'|'review'|'tasks'>('all');
   const pending = w.actions.filter(a => a.status==='awaiting_review');
   const actions = w.actions.filter(a => filter==='all' || a.status==='awaiting_review');
-  return <div className="stack"><div className="row"><Btn small primary={filter==='all'} onClick={()=>setFilter('all')}>All activity</Btn><Btn small primary={filter==='review'} onClick={()=>setFilter('review')}>Needs review · {pending.length}</Btn></div>
-    {actions.length>0 && <Card><SectionHeading title="Your actions" />{actions.map(a => <button key={a.id} onClick={()=>open({type:'review',action:a})} style={{width:'100%',display:'flex',gap:15,padding:'17px 0',border:0,borderTop:'1px solid var(--line)',background:'none',alignItems:'center',textAlign:'left'}}><div className="link-icon" style={{background:a.status==='awaiting_review'?'var(--violet-soft)':'var(--success-soft)'}}>{a.status==='awaiting_review'?<ShieldCheck size={18}/>:<CheckCheck size={18}/>}</div><div style={{flex:1}}><div>{a.title}</div><div className="small">{relativeDate(a.createdAt)}</div></div><Chip tint={a.status==='failed'?'var(--danger-soft)':a.status==='awaiting_review'?'var(--violet-soft)':'var(--bg)'}>{statusLabel(a.status)}</Chip><ChevronRight size={16} color="var(--muted)"/></button>)}</Card>}
+  const tasks = [...(agent.tasks || [])].sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
+  const activeTaskCount = tasks.filter(t => ['queued','running','waiting_approval','waiting_input','scheduled','paused'].includes(t.status)).length;
+  return <div className="stack">
+    <div className="between" style={{flexWrap:'wrap',gap:10}}>
+      <div className="row" style={{flexWrap:'wrap',gap:8}}>
+        <Btn small primary={filter==='all'} onClick={()=>setFilter('all')}>All activity</Btn>
+        <Btn small primary={filter==='review'} onClick={()=>setFilter('review')}>Needs review · {pending.length}</Btn>
+        <Btn small primary={filter==='tasks'} onClick={()=>setFilter('tasks')}>Tasks · {activeTaskCount}</Btn>
+      </div>
+      <Btn small primary icon={Plus} onClick={()=>open({type:'delegate'})}>Delegate task</Btn>
+    </div>
+    {(filter==='all' || filter==='tasks') && <Card>
+      <SectionHeading title="Tasks" action="Delegate task" onClick={()=>open({type:'delegate'})} />
+      {tasks.length ? tasks.slice(0, filter==='tasks' ? 50 : 5).map(t => <button key={t.id} onClick={()=>open({type:'task',taskId:t.id})} style={{width:'100%',display:'flex',gap:15,padding:'17px 0',border:0,borderTop:'1px solid var(--line)',background:'none',alignItems:'center',textAlign:'left'}}>
+        <div className="link-icon" style={{background:['succeeded'].includes(t.status)?'var(--success-soft)':['failed','cancelled'].includes(t.status)?'var(--danger-soft)':'var(--accent-soft)'}}><Clock3 size={18}/></div>
+        <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500}}>{t.title}</div><div className="muted" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{t.result || t.prompt}</div><div className="small">{fmtDate(t.updatedAt || t.createdAt)} · {fmtTime(t.updatedAt || t.createdAt)}</div></div>
+        <Chip tint={['succeeded'].includes(t.status)?'var(--success-soft)':['failed','cancelled'].includes(t.status)?'var(--danger-soft)':['waiting_approval','waiting_input'].includes(t.status)?'var(--violet-soft)':'var(--accent-soft)'}>{statusLabel(t.status)}</Chip>
+        <ChevronRight size={16} color="var(--muted)"/>
+      </button>) : <Empty icon={Clock3} title="No tasks yet" detail="Delegate a task and it will appear here with its status and details." >{<Btn icon={Plus} onClick={()=>open({type:'delegate'})}>Delegate task</Btn>}</Empty>}
+    </Card>}
+    {(filter==='all' || filter==='review') && actions.length>0 && <Card><SectionHeading title="Your actions" />{actions.map(a => <button key={a.id} onClick={()=>open({type:'review',action:a})} style={{width:'100%',display:'flex',gap:15,padding:'17px 0',border:0,borderTop:'1px solid var(--line)',background:'none',alignItems:'center',textAlign:'left'}}><div className="link-icon" style={{background:a.status==='awaiting_review'?'var(--violet-soft)':'var(--success-soft)'}}>{a.status==='awaiting_review'?<ShieldCheck size={18}/>:<CheckCheck size={18}/>}</div><div style={{flex:1}}><div>{a.title}</div><div className="small">{relativeDate(a.createdAt)}</div></div><Chip tint={a.status==='failed'?'var(--danger-soft)':a.status==='awaiting_review'?'var(--violet-soft)':'var(--bg)'}>{statusLabel(a.status)}</Chip><ChevronRight size={16} color="var(--muted)"/></button>)}</Card>}
     {filter==='all' && <Card><SectionHeading title="Workspace timeline" />{w.activity.length ? w.activity.map((a,i)=><div key={a.id} className="row" style={{alignItems:'flex-start',gap:17,padding:'18px 0',borderTop:i?'1px solid var(--line)':'none'}}><div className="link-icon" style={{width:34,height:34,background:'var(--bg)'}}><Clock3 size={16} color="var(--muted)"/></div><div style={{flex:1}}><div>{a.title}</div><div className="muted">{resultSummary(a.detail)}</div><div className="small">{fmtDate(a.date)} · {fmtTime(a.date)}</div></div><Chip>{a.status}</Chip></div>) : <Empty icon={Clock3} title="The beginning of something lighter" detail="Your actions and their results will be recorded here." />}</Card>}
     {filter==='review' && !actions.length && <Card><Empty icon={ShieldCheck} title="You’re all caught up" detail="When an email or calendar change needs your approval, it will appear here." /></Card>}
   </div>;

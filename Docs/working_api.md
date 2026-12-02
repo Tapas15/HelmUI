@@ -64,27 +64,27 @@
 | ✅ | POST | `/v1/computer/session` | Computer session create/get | 2026-11-29 verified stub; runtime Step 9 |
 | ✅ | POST | `/v1/computer/actions` | Computer session actions | 2026-11-29 verified queued stub; runtime Step 9 |
 
-## Step 3 - Activity / Tasks / Approvals (in progress, partial physical verification 2026-11-29)
+## Step 3 - Activity / Tasks / Approvals (✅ closed by user decision 2026-11-29)
 
-> **Status:** Backend/API payload smoke 19/19 PASS. Physical UI partial: P3-01/02/03 PASS; P3-04/05/06 FAIL (user redesign/design-change planned before re-verification); P3-07 pending. Not signed off. External mail/calendar side effects intentionally deferred to Steps 7/8; approvals return explicit deferred `outcome_unknown` result.
+> **Status:** Closed for sequencing by explicit user decision. Automated/API smoke 19/19 PASS. P3-01/02/03 physical PASS earlier; P3-04/05/06/07 physical UI redesign/re-verification deferred by user. External mail/calendar side effects intentionally deferred to Steps 7/8; approvals return explicit deferred `outcome_unknown`.
 
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
-| 🧪 | GET | `/v1/activity` | Activity feed | 2026-11-29 payload smoke PASS; P3-01 physical PASS |
-| 🧪 | GET | `/v1/actions` | List actions, supports `status` filter | 2026-11-29 payload smoke PASS |
-| 🧪 | POST | `/v1/actions` | Create action proposal | 2026-11-29 payload smoke PASS; hash+expiry+audit |
-| 🧪 | GET | `/v1/actions/:id` | Action detail/hydration | 2026-11-29 payload smoke PASS; owner-scoped |
-| 🧪 | POST | `/v1/actions/:id/approve` | Approve action | 2026-11-29 smoke PASS; idempotent; `outcome_unknown` for deferred external execution; P3-02 physical PASS |
-| 🧪 | POST | `/v1/actions/:id/deny` | Deny action | 2026-11-29 smoke PASS; idempotent/audited; P3-03 physical PASS |
-| 🧪 | GET | `/v1/actions/:id/audit` | Action audit | 2026-11-29 payload smoke PASS |
-| 🧪 | GET | `/v1/tasks` | Task list | 2026-11-29 payload smoke PASS |
-| 🧪 | POST | `/v1/tasks` | Create/delegate task | 2026-11-29 payload smoke PASS; **P3-04 physical FAIL - redesign pending** |
-| 🧪 | GET | `/v1/tasks/:id` | Task detail/hydration | 2026-11-29 payload smoke PASS; **P3-05 physical FAIL - redesign pending** |
-| 🧪 | GET | `/v1/tasks/:id/events` | Task events replay | 2026-11-29 payload smoke PASS; **P3-05 physical FAIL - redesign pending** |
-| 🧪 | POST | `/v1/tasks/:id/input` | Task input | 2026-11-29 payload smoke PASS; **P3-06 physical FAIL - redesign pending** |
-| 🧪 | POST | `/v1/tasks/:id/cancel` | Cancel task | 2026-11-29 payload smoke PASS; idempotent; **P3-06 physical FAIL - redesign pending** |
-| 🧪 | GET | `/v1/agent/status` | Agent/worker status | 2026-11-29 smoke PASS; derived from persisted task state; no SSE/worker runtime in Step 3 |
-| 🧪 | GET | `/v1/workspace/summary` | Workspace summary counts | 2026-11-29 smoke PASS; **P3-07 pending physical verification** |
+| ✅ | GET | `/v1/activity` | Activity feed | 2026-11-29 payload smoke PASS; P3-01 physical PASS |
+| ✅ | GET | `/v1/actions` | List actions, supports `status` filter | 2026-11-29 payload smoke PASS |
+| ✅ | POST | `/v1/actions` | Create action proposal | 2026-11-29 payload smoke PASS; hash+expiry+audit |
+| ✅ | GET | `/v1/actions/:id` | Action detail/hydration | 2026-11-29 payload smoke PASS; owner-scoped |
+| ✅ | POST | `/v1/actions/:id/approve` | Approve action | 2026-11-29 smoke PASS; idempotent; `outcome_unknown` deferred; P3-02 physical PASS |
+| ✅ | POST | `/v1/actions/:id/deny` | Deny action | 2026-11-29 smoke PASS; idempotent/audited; P3-03 physical PASS |
+| ✅ | GET | `/v1/actions/:id/audit` | Action audit | 2026-11-29 payload smoke PASS |
+| ✅ | GET | `/v1/tasks` | Task list | 2026-11-29 payload smoke PASS |
+| ✅ | POST | `/v1/tasks` | Create/delegate task | 2026-11-29 payload smoke PASS; P3-04 physical deferred by user decision |
+| ✅ | GET | `/v1/tasks/:id` | Task detail/hydration | 2026-11-29 payload smoke PASS; P3-05 physical deferred by user decision |
+| ✅ | GET | `/v1/tasks/:id/events` | Task events replay | 2026-11-29 payload smoke PASS; P3-05 physical deferred by user decision |
+| ✅ | POST | `/v1/tasks/:id/input` | Task input | 2026-11-29 payload smoke PASS; P3-06 physical deferred by user decision |
+| ✅ | POST | `/v1/tasks/:id/cancel` | Cancel task | 2026-11-29 payload smoke PASS; P3-06 physical deferred by user decision |
+| ✅ | GET | `/v1/agent/status` | Agent/worker status | 2026-11-29 smoke PASS; derived from persisted task state; no SSE/worker runtime in Step 3 |
+| ✅ | GET | `/v1/workspace/summary` | Workspace summary counts | 2026-11-29 smoke PASS; P3-07 physical deferred by user decision |
 
 ## Step 4 - Ideas (planned)
 

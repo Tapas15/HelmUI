@@ -16,13 +16,14 @@
 - **Step execution rule (strict):** Follow `Plan_Backend.md` order one step at a time. For the current step: write/refresh detailed implementation checklist in `steps.md`; fill advance verification targets in `test.md` before/during implementation; implement; run checks; update `test.md` evidence/status; update `appprove.md` with assistant-executed checks (A*) and user physical verification items (P*); update `book-apr.md`, `working_api.md`, `doces-apis-.md`, `payload_api/stepX`. Do not mark step ✅ until evidence exists and you give explicit physical sign-off.
 - **Step close rule:** When everything for a step is implemented, verified with evidence, and you give explicit physical sign-off, immediately update/close that step as ✅ in `implement.md`, `steps.md`, `test.md`, `book-apr.md`, `working_api.md`, `appprove.md`, and `doces-apis-.md` as part of the same completion flow. Format closed steps in `implement.md` like Step 1: heading `## ✅ Step N - ... (Plan_Backend.md §N)`, then `**Completed:**` (scope + sign-off date), `**Verified YYYY-MM-DD:**` (evidence), `**Deferred by plan (not Step N blockers):**` when applicable, and a flat `- ✅ ...` checklist of delivered APIs/capabilities. Do not leave signed-off steps with `[~]`, pending-before-✅, or stale blocker text.
 - **Test/appprove boundary:** `test.md` = test cases/verification evidence (S* IDs). `appprove.md` = assistant-executed checks and physical sign-off checklist; assistant checks are recorded as checks/evidence, physical UI confirmation remains yours.
-- **Current execution status:**
+  - **Current execution status:**
   - **Step 0:** ✅ completed/verified.
   - **Step 1:** ✅ completed and physically signed off (2026-11-29).
   - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10), computer runtime/UI (Step 9).
-  - **Current next step:** **Step 3 — Activity / Tasks / Approvals** (`Plan_Backend.md` §3). [~] In progress (2026-11-29).
-  - **Steps remaining:** 10 (Steps 3–12, Step 3 in progress).
-  - **Repo state:** local uncommitted Step 3 work in progress. Backend/API baseline + DB migration 0002 + payload smoke **19/19 PASS**. Physical UI partial sign-off (2026-11-29): P3-01/02/03 PASS; P3-04/05/06 FAIL (user redesigning/planned design change implementation before re-verification); P3-07 pending. Step 3 not closed.
+  - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Do not treat deferred UI re-verification as complete.
+  - **Current next step:** **Step 4 — Ideas** (`Plan_Backend.md` §4). ❌ Not started.
+  - **Steps remaining:** 9 (Steps 4–12).
+  - **Repo state:** local uncommitted Step 3 closeout + review fix. Backend/API baseline + DB migration 0002 + payload smoke **19/19 PASS**. Step 3 tracker closed by explicit user decision with deferred P3-04/05/06/07 UI re-verification.
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
 - **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Mark ✅ only when completed and verified.
@@ -94,12 +95,15 @@
 - ✅ Computer session stubs: `GET/POST /v1/computer/session`, `POST /v1/computer/actions` (runtime/UI deferred to Step 9)
 - ✅ Card hydration contract stubs: `GET /v1/tasks/:id`, `/v1/browsers/:id`, `/v1/files/:id`, `/v1/artifacts/:id`, `/v1/actions/:id` (501 `not_implemented`; real hydration deferred to owning steps)
 
-## ❌ Step 3 - Activity / Tasks / Approvals (plan_backend.md §3)
-- [~] Activity feed - API/store wired; P3-01 physical PASS.
-- [~] Action proposals/approve/deny/audit with idempotency+hash+expiry - API smoke PASS; P3-02/P3-03 physical PASS.
-- [~] Task lifecycle + events replay/input/cancel - API smoke PASS; P3-04/P3-05/P3-06 physical FAIL (user redesign/design change planned).
-- [ ] Workspace summary/badges physical verification - P3-07 pending.
-- [ ] **Step 3 sign-off blocked:** redesign/fix/re-verify P3-04/05/06, verify P3-07, then explicit full sign-off in `appprove.md`.
+## ✅ Step 3 - Activity / Tasks / Approvals (Plan_Backend.md §3)
+
+- **Completed:** Step 3 closed by explicit user decision on 2026-11-29 to move to Step 4; user stated activity step UI will be redesigned later.
+- **Verified 2026-11-29:** DB migration `0002_step3_activity_tasks_actions.sql` applied. Owner-scoped activity/actions/tasks/agent-status/workspace-summary APIs implemented. `payload_api/step3/test_step3.py` 19/19 PASS. `pnpm --filter @helm/api typecheck/build` PASS. `pnpm --filter @helm/web typecheck` PASS. P3-01/02/03 physically passed earlier. Review-sheet decision error surfaced (store rethrow + Details inline error).
+- **Deferred by explicit user decision (not silent completion):** P3-04/05/06/07 physical UI redesign/re-verification deferred; user will redesign activity/task UI flows later. Mail/calendar external execution remains deferred to Steps 7/8; approvals record explicit `outcome_unknown`.
+- ✅ Activity feed - `GET /v1/activity` backend/store/UI wired.
+- ✅ Action proposals/approve/deny/audit - idempotency + hash + expiry + audit; P3-01/02/03 physical PASS.
+- ✅ Task lifecycle - create/list/detail/events/input/cancel; backend smoke PASS; UI redesign pass applied, physical re-verification deferred by user decision.
+- ✅ Workspace summary/agent status - Step 3 counts/state wired; P3-07 physical verification deferred by user decision.
 
 ## ❌ Step 4 - Ideas (plan_backend.md §4)
 - ❌ Ideas list/refresh/accept/dismiss

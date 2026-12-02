@@ -29,15 +29,18 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const [events, setEvents] = useState<TaskEventDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [inputText, setInputText] = useState('');
+  const [busy, setBusy] = useState<'input'|'cancel'|null>(null);
+  const [actionError, setActionError] = useState('');
 
-  useEffect(() => {
-    let alive = true;
-    setLoading(true); setError('');
-    Promise.all([
-      api.get<{ task: TaskDto }>(`/v1/tasks/${taskId}`).catch((e) => { throw e; }),
-      api.get<{ events: TaskEventDto[] }>(`/v1/tasks/${taskId}/events`).catch(() => ({ events: [] as TaskEventDto[] })),
-    ]).then(([tRes, eRes]) => {
-      if (!alive) return;
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
+    try {
+      const [tRes, eRes] = await Promise.all([
+        api.get<{ task: TaskDto }>(`/v1/tasks/${taskId}`),
+        api.get<{ events: TaskEventDto[] }>(`/v1/tasks/${taskId}/events`).catch(() => ({ events: [] as TaskEventDto[] })),
+      ]);
       const dto = tRes.task;
       setTask({
         id: dto.id, title: dto.title, prompt: dto.prompt, kind: dto.kind as any, status: dto.status as any,
@@ -46,19 +49,59 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         actionId: dto.actionId, result: dto.result, error: dto.error, question: dto.question, suggestions: dto.suggestions || [], artifactIds: dto.artifactIds || [],
       } as any);
       setEvents(eRes.events || []);
-    }).catch((e: any) => { if (alive) setError(e?.message || 'Failed to load task'); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [taskId]);
+    } catch (e: any) { setError(e?.message || 'Failed to load task'); }
+    finally { if (!silent) setLoading(false); }
+  };
+
+  useEffect(() => { void load(); }, [taskId]);
 
   const current = task || local;
   if (!current && loading) return <Sheet title="Loading task…" onClose={close}><div className="muted">Loading task details…</div></Sheet>;
   if (!current) return <Sheet title="Task unavailable" onClose={close}><div className="muted">This task is no longer available.</div><ErrorNotice error={error} /></Sheet>;
   const artifacts = agent.artifacts.filter(a => a.taskId === current.id);
+  const terminal = ['succeeded','failed','cancelled'].includes(String(current.status));
+  const canInput = !terminal;
+  const canCancel = !['succeeded','failed','cancelled'].includes(String(current.status));
+
+  const submitInput = async () => {
+    const value = inputText.trim(); if (!value) return;
+    setBusy('input'); setActionError('');
+    try {
+      await api.post(`/v1/tasks/${taskId}/input`, { input: { message: value } });
+      setInputText('');
+      await load(true);
+    } catch (e: any) { setActionError(e?.message || 'Failed to send input'); }
+    finally { setBusy(null); }
+  };
+  const cancelTask = async () => {
+    setBusy('cancel'); setActionError('');
+    try { await api.post(`/v1/tasks/${taskId}/cancel`, {}); await load(true); }
+    catch (e: any) { setActionError(e?.message || 'Failed to cancel task'); }
+    finally { setBusy(null); }
+  };
+
   return <Sheet title={current.title} subtitle={statusLabel(current.status)} onClose={close} wide>
     <div className="stack">
       <ErrorNotice error={error} />
-      <Card><div className="small">Prompt</div><div style={{marginTop:6}}>{current.prompt}</div>{current.result && <><div className="small" style={{marginTop:12}}>Result</div><div style={{marginTop:6}}>{current.result}</div></>}{current.error && <><div className="small" style={{marginTop:12}}>Error</div><div style={{marginTop:6,color:'var(--danger)'}}>{String(current.error)}</div></>}</Card>
+      <ErrorNotice error={actionError} />
+      <Card style={{display:'flex',flexDirection:'column',gap:10}}>
+        <div className="between" style={{gap:10,flexWrap:'wrap'}}>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Chip tint={terminal ? (current.status==='succeeded'?'var(--success-soft)':'var(--danger-soft)') : 'var(--accent-soft)'}>{statusLabel(current.status)}</Chip><div className="small">Updated {fmtDate(current.updatedAt || current.createdAt)} · {fmtTime(current.updatedAt || current.createdAt)}</div></div>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn small onClick={()=>void load(true)} disabled={loading || !!busy}>Refresh</Btn>{canCancel && <Btn small danger onClick={()=>void cancelTask()} disabled={busy==='cancel'}>{busy==='cancel'?'Cancelling…':'Cancel task'}</Btn>}</div>
+        </div>
+        <div><div className="small">Prompt</div><div style={{marginTop:6}}>{current.prompt}</div></div>
+        {current.result && <div><div className="small">Result</div><div style={{marginTop:6}}>{current.result}</div></div>}
+        {current.error && <div><div className="small">Error</div><div style={{marginTop:6,color:'var(--danger)'}}>{String(current.error)}</div></div>}
+        {current.question && <div><div className="small">Question</div><div style={{marginTop:6}}>{current.question}</div></div>}
+      </Card>
+
+      {(canInput || !!current.question) && <Card style={{display:'flex',flexDirection:'column',gap:10}}>
+        <SectionHeading title="Send input" />
+        <div className="muted">Send guidance or an answer. Input is saved to the task and recorded in events.</div>
+        <Field label="Input" textarea value={inputText} onChange={(e:any)=>setInputText(e.target.value)} placeholder={current.question || 'Provide input for this task…'} />
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn primary small disabled={!inputText.trim() || busy==='input' || !canInput} onClick={()=>void submitInput()}>{busy==='input'?'Sending…':'Send input'}</Btn>{terminal && <div className="small">Task is {statusLabel(current.status)} and cannot accept input.</div>}</div>
+      </Card>}
+
       <Card><SectionHeading title="Plan" />{(current.plan || []).map((s: any) => <div key={s.id} className="between" style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div><div>{s.title}</div>{s.detail && <div className="small">{s.detail}</div>}</div><Chip>{statusLabel(s.status)}</Chip></div>)}{!(current.plan || []).length && <div className="muted">No plan steps recorded.</div>}</Card>
       <Card><SectionHeading title="Events" />{events.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{ev.title}</div><Chip>{statusLabel(ev.kind)}</Chip></div>{ev.detail && <div className="muted">{ev.detail}</div>}<div className="small">{fmtDate(ev.date)} · {fmtTime(ev.date)}</div></div>)}{!events.length && <div className="muted">{loading ? 'Loading events…' : 'No events recorded.'}</div>}</Card>
       {!!artifacts.length && <Card><SectionHeading title="Artifacts" />{artifacts.map(a => <div key={a.id} style={{padding:'12px 0',borderTop:'1px solid var(--line)'}}><div style={{fontWeight:600}}>{a.title}</div><div className="muted">{a.summary}</div></div>)}</Card>}

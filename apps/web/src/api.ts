@@ -21,9 +21,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  if (text) {
+    try { data = JSON.parse(text); }
+    catch {
+      const snippet = text.slice(0, 140).replace(/\s+/g, " ").trim();
+      throw new ApiClientError(res.status, {
+        code: "invalid_json_response",
+        message: `Server returned non-JSON response${snippet ? `: ${snippet}` : ""}`,
+        retryable: res.status >= 500,
+        details: { status: res.status, contentType: res.headers.get("content-type") },
+      });
+    }
+  }
   if (!res.ok) {
-    const err = data?.error || { code: "http_error", message: res.statusText, retryable: res.status >= 500 };
+    const err = data?.error || { code: "http_error", message: res.statusText || `Request failed (${res.status})`, retryable: res.status >= 500 };
     throw new ApiClientError(res.status, err);
   }
   return data as T;
