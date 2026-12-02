@@ -52,6 +52,8 @@ Copy-Item .env.docker.example .env
 
 ```powershell
 docker compose up -d --build
+# Optional Live Desktop runtime (separate KDE container):
+docker compose --profile desktop up -d --build desktop
 ```
 
 ### 3. Verify
@@ -62,13 +64,15 @@ Invoke-RestMethod http://localhost:8787/v1/health
 Invoke-RestMethod http://localhost:8787/v1/ready
 ```
 
-Open web app: `http://localhost:5173`
+Open web app: `http://localhost:5173`  
+Live Desktop (optional): `http://localhost:3000`
 
 ### 4. Logs / stop
 
 ```powershell
 docker compose logs -f api
 docker compose logs -f web
+docker compose --profile desktop logs -f desktop
 docker compose down
 ```
 

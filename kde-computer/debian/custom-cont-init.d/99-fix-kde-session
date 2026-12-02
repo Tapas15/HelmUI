@@ -1,0 +1,15 @@
+﻿#!/usr/bin/with-contenv bash
+# Fix KDE session/autostart issues that can trigger "not authorised to execute" / VLC missing errors
+
+# Disable stale KDE autostart script that points to openbox autostart
+if [ -f /config/.config/autostart/autostart.desktop ]; then
+  mv /config/.config/autostart/autostart.desktop /config/.config/autostart/autostart.desktop.disabled || true
+fi
+
+# Prevent KDE session restore from reopening old apps (e.g. flow.mp4 -> VLC)
+mkdir -p /config/.config
+printf '[General]\nloginMode=emptySession\n' > /config/.config/ksmserverrc
+rm -f /config/.config/session/* 2>/dev/null || true
+
+# Ensure abc owns config to avoid permission-related startup issues
+chown -R abc:abc /config/.config 2>/dev/null || true

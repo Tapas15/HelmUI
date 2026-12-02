@@ -1,0 +1,30 @@
+﻿#!/command/with-contenv bash
+set -e
+
+# Auto-start BrowserOS Neo so its MCP server is available.
+# Opt-out: set BROWSEROS_NEO_AUTOSTART=0
+if [ "${BROWSEROS_NEO_AUTOSTART:-1}" = "0" ]; then
+  echo "[browseros-neo] autostart disabled"
+  exec sleep infinity
+fi
+
+until DISPLAY=:1 xdotool getdisplaygeometry >/dev/null 2>&1; do sleep 1; done
+export DISPLAY=:1
+export HOME=/config
+export XDG_CONFIG_HOME=/config/.config
+export XDG_CACHE_HOME=/config/.cache
+export XDG_DATA_HOME=/config/.local/share
+
+# Wait for desktop session user dirs to exist
+mkdir -p /config/.browserclaw
+
+# Launch Neo if not already running. --no-sandbox is required in this container.
+if pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then
+  echo "[browseros-neo] already running"
+else
+  echo "[browseros-neo] starting BrowserOS Neo"
+  s6-setuidgid abc /usr/bin/browserclaw --no-sandbox >/tmp/browserclaw-autostart.log 2>&1 &
+fi
+
+# Keep service alive; Neo manages its own MCP server processes.
+exec sleep infinity

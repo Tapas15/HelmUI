@@ -50,11 +50,32 @@
       dockerfile: apps/web/Dockerfile
       args:
         VITE_DISABLE_COPILOT: ${VITE_DISABLE_COPILOT:-0}
+        VITE_DESKTOP_URL: ${VITE_DESKTOP_URL:-http://localhost:3000}
     depends_on:
       api:
         condition: service_healthy
     ports:
       - "5173:80"
 
+  desktop:
+    build:
+      context: ./kde-computer
+      dockerfile: debian-kde.Dockerfile
+    profiles: ["desktop"]
+    environment:
+      PUID: ${KDE_PUID:-1000}
+      PGID: ${KDE_PGID:-1000}
+      TZ: ${TZ:-UTC}
+      KDE_CONTROL_TOKEN: ${KDE_CONTROL_TOKEN:-change-me}
+      BROWSEROS_NEO_AUTOSTART: ${BROWSEROS_NEO_AUTOSTART:-1}
+    ports:
+      - "${KDE_DESKTOP_PORT:-3000}:3000"
+      - "${KDE_DESKTOP_HTTPS_PORT:-3001}:3001"
+      - "${KDE_CONTROL_PORT:-8080}:8080"
+    volumes:
+      - helm_kde_config:/config
+    shm_size: "2gb"
+
 volumes:
   helm_pg:
+  helm_kde_config:

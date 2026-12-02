@@ -45,12 +45,16 @@ docker compose up --build
 # Start/restart a single service
 docker compose up -d --build api
 docker compose up -d --build web
+
+# Optional: start Live Desktop runtime (separate KDE container/profile)
+docker compose --profile desktop up -d --build desktop
 ```
 
 Services started by `docker-compose.yml`:
 - `postgres` — Postgres 16 with persistent `helm_pg` volume, port `5432`
 - `api` — Helm API, runs DB migrations on startup, port `8787`
 - `web` — production web build served by Nginx, port `5173`, proxies `/v1/*` and `/api/*` to API
+- `desktop` (optional profile) — Live Desktop (KDE/Selkies) runtime, ports `3000/3001/8080`, persistent `helm_kde_config` volume
 
 ## 4. Verify
 

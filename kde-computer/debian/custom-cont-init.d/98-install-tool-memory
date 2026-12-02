@@ -1,0 +1,31 @@
+﻿#!/usr/bin/with-contenv bash
+# Install Tool.md as persistent agent memory in /config (survives container recreation when /config volume is kept).
+set -e
+
+SRC="/usr/share/kde-control/Tool.md"
+DST_DIR="/config/agent-memory"
+DST="$DST_DIR/Tool.md"
+NOTE="$DST_DIR/README.txt"
+
+mkdir -p "$DST_DIR"
+
+if [ -f "$SRC" ]; then
+  cp -f "$SRC" "$DST"
+fi
+
+cat > "$NOTE" <<'TXT'
+This folder is persistent agent memory.
+- Tool.md: capabilities/tools available in this Debian KDE control image.
+- Any chat/agent model should read /config/agent-memory/Tool.md before acting.
+- Because /config is a volume, this memory survives container removal/recreation when the same volume is reused.
+TXT
+
+# Also place a discoverable copy in common workspace locations if present.
+for d in /config/workspace /config/project; do
+  if [ -d "$d" ]; then
+    mkdir -p "$d/.kilo/memory"
+    [ -f "$DST" ] && cp -f "$DST" "$d/.kilo/memory/Tool.md"
+  fi
+done
+
+chown -R abc:abc "$DST_DIR" 2>/dev/null || true

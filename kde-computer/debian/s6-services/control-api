@@ -1,0 +1,8 @@
+﻿#!/command/with-contenv bash
+set -e
+until DISPLAY=:1 xdotool getdisplaygeometry >/dev/null 2>&1; do sleep 1; done
+export DISPLAY=:1
+export HOME=/config
+export KDE_WORKFLOWS_DIR="${KDE_WORKFLOWS_DIR:-/config/workflows}"
+mkdir -p "$KDE_WORKFLOWS_DIR"
+exec s6-setuidgid abc python3 /usr/local/bin/control-api.py
