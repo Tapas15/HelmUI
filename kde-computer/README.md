@@ -17,7 +17,7 @@ docker build -f debian-kde.Dockerfile -t debian-kde .
 ## Run
 
 ```powershell
-docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=Asia/Dubai -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=2gb debian-kde
+docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=Asia/Dubai -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
 ```
 
 BrowserOS Neo is installed in the image and auto-started by an s6 service (`BROWSEROS_NEO_AUTOSTART=1` default). Set `-e BROWSEROS_NEO_AUTOSTART=0` to disable. Its MCP server starts with Neo (observed ports 9010/9011/9110/9210 inside container).

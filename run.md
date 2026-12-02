@@ -1,0 +1,75 @@
+# Run HelmUI + KDE Computer (one command)
+
+Runs **HelmUI stack** (Postgres + API + Web) and the **standalone KDE Computer** container from `kde-computer/README.md` simultaneously.
+
+> The two KDE runtimes are different containers:
+> - `helmui-desktop-1` (optional compose profile) — HelmUI-integrated desktop config
+> - `debian-kde` (standalone, per `kde-computer/README.md`) — independent KDE computer container
+
+This one-command flow runs HelmUI + the standalone `debian-kde` container with **non-conflicting ports**.
+
+## Prerequisites
+- Docker Desktop / Docker Engine + Compose
+- Ports free: `5173`, `8787`, `5432` (HelmUI), `3002`, `3003`, `8082` (standalone KDE)
+
+
+
+## One command (PowerShell, from repo root)
+
+```powershell
+docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f kde-computer/debian-kde.Dockerfile -t debian-kde ./kde-computer; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f debian-kde 2>$null; docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
+```
+
+
+
+## What it does
+1. `docker compose up -d --build` — builds/starts HelmUI: `postgres`, `api`, `web`
+2. `docker build ... debian-kde` — builds standalone KDE image from `kde-computer/debian-kde.Dockerfile`
+3. `docker rm -f debian-kde` — replaces any existing standalone container
+4. `docker run ... debian-kde` — starts standalone KDE computer with its own name/ports/volume
+
+## URLs
+| Service | URL |
+|---|---|
+| HelmUI Web | http://localhost:5173 |
+| HelmUI API health | http://localhost:8787/v1/health |
+| HelmUI API ready | http://localhost:8787/v1/ready |
+| KDE Computer (standalone) | http://localhost:3002 |
+| KDE Computer HTTPS | https://localhost:3003 |
+| KDE Control API | http://localhost:8082/health |
+
+## Verify
+```powershell
+docker compose ps
+docker ps --filter name=debian-kde
+Invoke-RestMethod http://localhost:8787/v1/health
+Invoke-RestMethod http://localhost:8787/v1/ready
+Invoke-RestMethod http://localhost:8082/health
+```
+
+## Logs
+```powershell
+docker compose logs -f api web postgres
+docker logs -f debian-kde
+```
+
+## Stop
+```powershell
+docker compose down
+docker stop debian-kde; docker rm debian-kde
+```
+
+## Full reset (destructive: removes volumes)
+```powershell
+docker compose down -v
+docker rm -f debian-kde; docker volume rm debian-kde-config
+docker builder prune -a 
+```
+
+## Notes
+- Standalone KDE uses ports `3002/3003/8082` to avoid conflicts with HelmUI compose desktop profile defaults (`3000/3001/8080`).
+- To also run HelmUI's compose desktop profile, change its ports or stop `debian-kde` first; don't bind same host ports twice.
+- Change `KDE_CONTROL_TOKEN` before exposing beyond localhost.
+
+
+docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f kde-computer/debian-kde.Dockerfile -t debian-kde ./kde-computer; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f debian-kde 2>$null; docker run -d --name debian-kde -p 3002:3000 -p 3003:3001 -p 8082:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
