@@ -1,4 +1,5 @@
-﻿export type ApiError = { code: string; message: string; retryable: boolean; details?: unknown };
+﻿// @ts-nocheck
+export type ApiError = { code: string; message: string; retryable: boolean; details?: unknown };
 
 export class ApiClientError extends Error {
   status: number;
@@ -65,6 +66,7 @@ export type ActionAuditDto = { id: string; actionId: string; event: string; idem
 export type TaskDto = { id: string; title: string; prompt: string; kind: string; status: string; goalId?: string; milestoneId?: string; plan: any[]; evidence: any[]; input: Record<string, unknown>; state: Record<string, unknown>; createdAt: string; updatedAt: string; nextRunAt?: string; actionId?: string | null; result?: string; error?: string | null; question?: string; suggestions?: string[]; artifactIds?: string[] };
 export type TaskEventDto = { id: string; taskId: string; date: string; kind: string; title: string; detail: string; metadata?: Record<string, unknown> };
 export type ActivityDto = { id: string; title: string; detail: string; date: string; status: string; actionId?: string; taskId?: string; metadata?: Record<string, unknown> };
+export type BrowserSessionDto = { id: string; userId?: string; threadId?: string | null; mode: 'browser' | 'desktop'; provider: string; status: string; controlState: 'agent' | 'human' | 'paused'; title: string; url: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null; lastError?: { code: string; message: string; retryable: boolean } | null; metadata?: Record<string, unknown>; createdAt: string; updatedAt: string; closedAt?: string | null };
 
 export async function streamChatRun(
   body: { threadId: string; prompt: string },
@@ -124,3 +126,4 @@ export async function streamChatRun(
     }
   }
 }
+

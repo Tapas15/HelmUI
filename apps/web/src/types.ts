@@ -10,8 +10,11 @@ export interface ArtifactField { name: string; value: string; type: 'text' | 'ch
 export interface Artifact {
   id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; fields?: ArtifactField[];
 }
+export type ComputeMode = 'browser' | 'desktop';
 export interface BrowserSession {
-  id: string; title: string; url: string; status: 'idle' | 'active' | 'closed' | 'error'; updatedAt: string; previewUrl?: string; consoleUrl?: string;
+  id: string; threadId?: string | null; mode: ComputeMode; provider?: string;
+  title: string; url: string; status: 'starting' | 'active' | 'waiting_human' | 'human_control' | 'agent_resumed' | 'closed' | 'error' | 'idle';
+  controlState?: 'agent' | 'human' | 'paused'; updatedAt: string; previewUrl?: string; consoleUrl?: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null;
 }
 export interface ActionProposal {
   id: string; title: string; kind: 'email.send' | 'calendar.create' | 'calendar.update' | 'calendar.delete';

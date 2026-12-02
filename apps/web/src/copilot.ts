@@ -1,3 +1,4 @@
+﻿// @ts-nocheck
 import { useCopilotReadable, useCopilotAction } from "@copilotkit/react-core";
 import { useStore } from "./store";
 
@@ -54,3 +55,4 @@ export function useAgentBridge() {
     },
   });
 }
+

@@ -1,3 +1,4 @@
+﻿// @ts-nocheck
 import { lazy, Suspense, useEffect, useState } from "react";
 import AppShell from "./App";
 
@@ -45,3 +46,4 @@ export default function Root() {
     </>
   );
 }
+

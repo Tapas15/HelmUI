@@ -240,6 +240,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   activityEntries: many(activityEntries),
   tasks: many(tasks),
   taskEvents: many(taskEvents),
+  browserSessions: many(browserSessions),
+  browserSessionEvents: many(browserSessionEvents),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -308,7 +310,54 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
   events: many(taskEvents),
 }));
 
+export const browserSessions = pgTable("browser_sessions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  threadId: varchar("thread_id", { length: 64 }).references(() => threads.id, { onDelete: "set null" }),
+  mode: varchar("mode", { length: 16 }).notNull(), // browser | desktop
+  provider: varchar("provider", { length: 64 }).notNull(), // playwright-worker | kde-browseros-neo
+  status: varchar("status", { length: 32 }).notNull().default("starting"),
+  controlState: varchar("control_state", { length: 32 }).notNull().default("agent"),
+  title: varchar("title", { length: 300 }).notNull().default(""),
+  url: text("url").notNull().default(""),
+  screenshotArtifactId: varchar("screenshot_artifact_id", { length: 64 }),
+  lastError: jsonb("last_error").$type<{ code: string; message: string; retryable: boolean } | null>(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, (table) => ({
+  userUpdatedIdx: index("browser_sessions_user_updated_idx").on(table.userId, table.updatedAt),
+  userThreadModeIdx: index("browser_sessions_user_thread_mode_idx").on(table.userId, table.threadId, table.mode),
+  userStatusIdx: index("browser_sessions_user_status_idx").on(table.userId, table.status),
+}));
+
+export const browserSessionEvents = pgTable("browser_session_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  sessionId: varchar("session_id", { length: 64 }).notNull().references(() => browserSessions.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 32 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  detail: text("detail").notNull().default(""),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  sessionCreatedIdx: index("browser_session_events_session_created_idx").on(table.sessionId, table.createdAt),
+  userCreatedIdx: index("browser_session_events_user_created_idx").on(table.userId, table.createdAt),
+}));
+
 export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
   task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
   user: one(users, { fields: [taskEvents.userId], references: [users.id] }),
+}));
+
+export const browserSessionsRelations = relations(browserSessions, ({ one, many }) => ({
+  user: one(users, { fields: [browserSessions.userId], references: [users.id] }),
+  thread: one(threads, { fields: [browserSessions.threadId], references: [threads.id] }),
+  events: many(browserSessionEvents),
+}));
+
+export const browserSessionEventsRelations = relations(browserSessionEvents, ({ one }) => ({
+  session: one(browserSessions, { fields: [browserSessionEvents.sessionId], references: [browserSessions.id] }),
+  user: one(users, { fields: [browserSessionEvents.userId], references: [users.id] }),
 }));

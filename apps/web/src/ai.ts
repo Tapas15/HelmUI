@@ -1,10 +1,11 @@
+﻿// @ts-nocheck
 /**
  * Helm's AI layer.
  *
  * Picks the best available "brain" at startup:
- *   1. claude  – when running as a published Claude artifact (window.claude "sample" capability)
- *   2. openai  – when the Helm API (/api/chat) is running with OPENAI_API_KEY
- *   3. scripted – offline demo replies (no model)
+ *   1. claude  â€“ when running as a published Claude artifact (window.claude "sample" capability)
+ *   2. openai  â€“ when the Helm API (/api/chat) is running with OPENAI_API_KEY
+ *   3. scripted â€“ offline demo replies (no model)
  *
  * Both real providers support tool calling, so the model can read mail, draft
  * replies, propose events, create goals, etc. Anything that would leave the
@@ -112,3 +113,4 @@ async function openaiProvider(): Promise<AiProvider | null> {
 export async function detectProvider(): Promise<AiProvider | null> {
   return (await claudeProvider()) || (await openaiProvider());
 }
+

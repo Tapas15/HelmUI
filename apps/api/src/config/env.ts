@@ -14,6 +14,11 @@ const EnvSchema = z.object({
   SESSION_SECRET: z.string().default("dev-session-secret-change-me"),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
+  BROWSER_WORKER_URL: z.string().optional(),
+  WORKER_TOKEN: z.string().optional(),
+  KDE_CONTROL_URL: z.string().optional(),
+  KDE_CONTROL_TOKEN: z.string().optional(),
+  DESKTOP_URL: z.string().optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

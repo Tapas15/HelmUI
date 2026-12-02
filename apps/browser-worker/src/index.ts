@@ -1,0 +1,147 @@
+﻿import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { chromium, type BrowserContext, type Page } from "playwright";
+
+type Session = { id: string; title: string; url: string; status: "active"|"closed"|"error"; updatedAt: string };
+type Running = { context: BrowserContext; page: Page; touched: number };
+
+const PORT = Number(process.env.PORT || 8790);
+const TOKEN = process.env.WORKER_TOKEN || "";
+const DATA_DIR = process.env.DATA_DIR || "/data/browser-profiles";
+const MAX_SESSIONS = Number(process.env.MAX_SESSIONS || 10);
+const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+const sessions = new Map<string, Session>();
+const running = new Map<string, Running>();
+const queues = new Map<string, Promise<unknown>>();
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  const data = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(data);
+}
+async function readJson(req: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(Buffer.from(c));
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch { throw Object.assign(new Error("Invalid JSON"), { status: 400 }); }
+}
+function auth(req: IncomingMessage) {
+  if (!TOKEN || TOKEN.length < 32) throw Object.assign(new Error("WORKER_TOKEN missing/weak"), { status: 503 });
+  const h = req.headers.authorization || "";
+  if (h !== `Bearer ${TOKEN}`) throw Object.assign(new Error("Unauthorized"), { status: 401 });
+}
+function sid(v: unknown) {
+  if (typeof v !== "string" || !ID_RE.test(v)) throw Object.assign(new Error("Invalid session id"), { status: 400 });
+  return v;
+}
+async function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const prev = queues.get(id) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  queues.set(id, next);
+  try { return await next; } finally { if (queues.get(id) === next) queues.delete(id); }
+}
+async function ensureContext(id: string) {
+  let r = running.get(id);
+  if (r && !r.page.isClosed()) { r.touched = Date.now(); return r; }
+  if (running.size >= MAX_SESSIONS) throw Object.assign(new Error("Session limit reached"), { status: 409 });
+  const profileDir = path.join(DATA_DIR, id);
+  await mkdir(profileDir, { recursive: true });
+  const context = await chromium.launchPersistentContext(profileDir, {
+    headless: true,
+    viewport: { width: 1280, height: 800 },
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+  const page = context.pages()[0] || await context.newPage();
+  r = { context, page, touched: Date.now() };
+  running.set(id, r);
+  return r;
+}
+async function snapshot(id: string): Promise<Session> {
+  const r = await ensureContext(id);
+  const title = (await r.page.title().catch(() => "")) || "Browser session";
+  const url = r.page.url() || "about:blank";
+  const s: Session = { id, title, url, status: "active", updatedAt: new Date().toISOString() };
+  sessions.set(id, s);
+  return s;
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const u = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+    if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, service: "helm-browser-worker" });
+    auth(req);
+    if (req.method === "GET" && u.pathname === "/sessions") return json(res, 200, { sessions: [...sessions.values()] });
+    if (req.method === "POST" && u.pathname === "/sessions") {
+      const body = await readJson(req) as any;
+      const id = sid(body.id);
+      const url = typeof body.url === "string" && body.url ? body.url : "about:blank";
+      const s = await serial(id, async () => {
+        const r = await ensureContext(id);
+        if (url !== "about:blank") await r.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+        return snapshot(id);
+      });
+      return json(res, 201, { session: s });
+    }
+    const m = u.pathname.match(/^\/sessions\/([^/]+)(?:\/(navigate|read|screenshot|input|close))?$/);
+    if (!m) return json(res, 404, { error: { code: "not_found", message: "Not found" } });
+    const id = sid(decodeURIComponent(m[1]));
+    const action = m[2];
+    if (!action && req.method === "GET") return json(res, 200, { session: await snapshot(id) });
+    if (action === "navigate" && req.method === "POST") {
+      const body = await readJson(req) as any;
+      const url = typeof body.url === "string" ? body.url : "";
+      if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error("Invalid url"), { status: 400 });
+      const s = await serial(id, async () => { const r = await ensureContext(id); await r.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }); return snapshot(id); });
+      return json(res, 200, { session: s });
+    }
+    if (action === "read" && req.method === "GET") {
+      const out = await serial(id, async () => {
+        const r = await ensureContext(id);
+        const title = await r.page.title().catch(() => "");
+        const url = r.page.url();
+        const text = await r.page.evaluate(() => (document.body?.innerText || "").slice(0, 20000)).catch(() => "");
+        return { url, title, text, truncated: text.length >= 20000 };
+      });
+      return json(res, 200, out);
+    }
+    if (action === "screenshot" && req.method === "GET") {
+      const buf = await serial(id, async () => { const r = await ensureContext(id); return r.page.screenshot({ type: "png", fullPage: false }); });
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
+      return res.end(buf);
+    }
+    if (action === "input" && req.method === "POST") {
+      const body = await readJson(req) as any;
+      const s = await serial(id, async () => {
+        const r = await ensureContext(id);
+        if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
+        else if (body.type === "text" && typeof body.text === "string") await r.page.keyboard.insertText(body.text.slice(0, 10000));
+        else if (body.type === "key" && typeof body.key === "string") await r.page.keyboard.press(body.key);
+        else if (body.type === "scroll" && Number.isFinite(body.deltaY)) await r.page.mouse.wheel(0, Number(body.deltaY));
+        else if (body.type === "wait") await r.page.waitForTimeout(Math.min(30000, Math.max(0, Number(body.ms || 500))));
+        else throw Object.assign(new Error("Unsupported input"), { status: 400 });
+        return snapshot(id);
+      });
+      return json(res, 200, { session: s });
+    }
+    if (action === "close" && req.method === "POST") {
+      const s = await serial(id, async () => {
+        const r = running.get(id);
+        if (r) { await r.context.close().catch(() => {}); running.delete(id); }
+        const prev = sessions.get(id);
+        const closed: Session = { id, title: prev?.title || "Browser session", url: prev?.url || "about:blank", status: "closed", updatedAt: new Date().toISOString() };
+        sessions.set(id, closed);
+        return closed;
+      });
+      return json(res, 200, { session: s });
+    }
+    return json(res, 404, { error: { code: "not_found", message: "Not found" } });
+  } catch (e: any) {
+    const status = Number(e?.status) || 500;
+    return json(res, status, { error: { code: status === 401 ? "unauthorized" : status === 400 ? "invalid_request" : "worker_error", message: String(e?.message || e) } });
+  }
+});
+
+await mkdir(DATA_DIR, { recursive: true });
+server.listen(PORT, "0.0.0.0", () => console.log(`[browser-worker] listening on ${PORT}`));

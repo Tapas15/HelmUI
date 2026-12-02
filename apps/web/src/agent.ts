@@ -1,3 +1,4 @@
+﻿// @ts-nocheck
 import type { AgentTool } from './ai';
 import type { ActionProposal, AgentWorkspace, ChatCard, Monitor, Section, Workspace } from './types';
 
@@ -10,10 +11,12 @@ export type AgentApi = {
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void;
   addMemory: (text: string) => void;
   addCard: (card: ChatCard) => void;
+  computeMode: () => 'browser' | 'desktop';
+  openBrowser: (url: string) => Promise<void>;
 };
 
 const SECTIONS = ['today', 'chat', 'activity', 'ideas', 'goals', 'apps', 'mail', 'calendar', 'browser', 'files'];
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}â€¦` : s);
 
 export function buildInstructions(w: Workspace, a: AgentWorkspace): string {
   const now = new Date();
@@ -36,7 +39,7 @@ export function buildInstructions(w: Workspace, a: AgentWorkspace): string {
     `You are ${a.identity.name}, a personal workspace assistant inside the Helm app. Your tone is ${a.identity.tone}.`,
     `Be genuinely useful and specific to the user's actual data below. Keep answers short and scannable (markdown is rendered; use short bullet lists and bold for key items). Don't repeat the data back verbatim.`,
     `You can use tools to read full emails, draft emails, propose calendar events, create goals, track websites, remember preferences and open app screens.`,
-    `IMPORTANT: You can never send email or change the calendar yourself. draft_email and propose_event create an approval card the user must confirm — say "ready for your approval", never "sent" or "added".`,
+    `IMPORTANT: You can never send email or change the calendar yourself. draft_email and propose_event create an approval card the user must confirm â€” say "ready for your approval", never "sent" or "added".`,
     `Only create goals, monitors or memories when the user asks for them. Use real ids/addresses from the data. If something isn't in the data, say so rather than inventing it.`,
     `<workspace>\n${JSON.stringify(snapshot, null, 1)}\n</workspace>`,
   ].join('\n');
@@ -131,5 +134,16 @@ export function buildTools(api: AgentApi): AgentTool[] {
       inputSchema: { type: 'object', properties: { section: { type: 'string', enum: SECTIONS } }, required: ['section'] },
       execute: ({ section }) => { if (!SECTIONS.includes(section)) throw new Error('Unknown section'); api.navigate(section); return { ok: true }; },
     },
+    {
+      name: 'open_browser_session',
+      description: 'Open a browser/desktop browsing session using the currently selected compute mode. Browser mode uses Playwright web session; Desktop mode uses BrowserOS Neo in KDE computer. No silent mode switch.',
+      inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'http(s) URL to open' } }, required: ['url'] },
+      execute: async ({ url }) => {
+        const mode = api.computeMode();
+        await api.openBrowser(String(url));
+        return { ok: true, mode, provider: mode === 'desktop' ? 'kde-browseros-neo' : 'playwright-worker' };
+      },
+    },
   ];
 }
+

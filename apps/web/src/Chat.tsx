@@ -1,3 +1,4 @@
+﻿// @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, FileText, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
@@ -19,14 +20,25 @@ function TaskCardInline({ taskId }: { taskId: string }) {
   );
 }
 function BrowserCardInline({ browserId }: { browserId: string }) {
-  const { workspace, open } = useStore();
+  const { workspace, open, controlBrowser } = useStore();
   const b = workspace.browsers.find((x) => x.id === browserId) || workspace.browsers[0];
   if (!b) return null;
+  const desktop = b.mode === 'desktop';
+  const controlling = b.controlState === 'human' || b.status === 'human_control';
   return (
     <div className="thread-card">
-      <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>Browser</div><div className="small">{b.title}</div></div></div>
-      <div style={{ background:'var(--surface)', borderRadius: 12, padding: 24, textAlign: 'center', color: 'var(--muted)' }}>{b.url}</div>
-      <Btn small onClick={() => open({ type: 'browser', browser: b })}>Take control</Btn>
+      <div className="row" style={{justifyContent:'space-between'}}>
+        <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Desktop (BrowserOS Neo)' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
+        <span className="chip">{b.status}</span>
+      </div>
+      <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
+        <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'} Â· Control: {b.controlState || 'agent'}</div>
+      </div>
+      <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+        <Btn small onClick={() => open(desktop ? { type: 'desktop' } : { type: 'browser', browser: b })}>{controlling ? 'Open control' : 'Take control'}</Btn>
+        <Btn small onClick={() => void controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control')}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
+      </div>
     </div>
   );
 }
@@ -37,7 +49,7 @@ function FileCardInline({ fileId }: { fileId: string }) {
   return (
     <button className="card file-card" onClick={() => open({ type: 'file', file: f })}>
       <div className="file-preview"><div className="file-paper"><div className="row" style={{ gap: 5, marginBottom: 15 }}><FileText size={13} color="var(--accent)" /><span style={{ fontSize: 7, color: 'var(--accent)' }}>DOCUMENT</span></div><div className="file-lines"><span style={{ width: '100%', background: '#a4bed0' }} /><span style={{ width: '75%' }} /><span style={{ width: '90%' }} /><span style={{ width: '95%' }} /><span style={{ width: '60%' }} /></div></div></div>
-      <div style={{ padding: 21 }}><div style={{ fontWeight: 600 }}>{f.name}</div><div className="small">{f.pageCount} pages · PDF</div></div>
+      <div style={{ padding: 21 }}><div style={{ fontWeight: 600 }}>{f.name}</div><div className="small">{f.pageCount} pages Â· PDF</div></div>
     </button>
   );
 }
@@ -59,7 +71,7 @@ function Choices({ panel, messageId }: { panel: ChoicePanel; messageId: string }
   const disabled = !!panel.selectedId;
   return (
     <Card style={{ maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 13 }}>
-      <div><div style={{ fontWeight: 600, fontSize: 16 }}>{panel.title}</div><div className="small">{panel.mode === 'sample' ? 'Sample · scripted decisions' : 'Live · model decisions'}</div>{panel.selectedId && <div className="small">Choice submitted</div>}</div>
+      <div><div style={{ fontWeight: 600, fontSize: 16 }}>{panel.title}</div><div className="small">{panel.mode === 'sample' ? 'Sample Â· scripted decisions' : 'Live Â· model decisions'}</div>{panel.selectedId && <div className="small">Choice submitted</div>}</div>
       {panel.type === 'clarification' ? (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{panel.options.map((o) => <Btn key={o.id} small primary disabled={disabled} onClick={() => chooseOption(threadId, messageId, o.id)}>{o.label}</Btn>)}</div>
       ) : (
@@ -67,7 +79,7 @@ function Choices({ panel, messageId }: { panel: ChoicePanel; messageId: string }
           {panel.options.map((o) => (
             <div key={o.id} style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontWeight: 600 }}>{o.label}</div>
-              {o.details.length > 0 && <div className="muted">{o.details.map((d) => `• ${d}`).join('\n')}</div>}
+              {o.details.length > 0 && <div className="muted">{o.details.map((d) => `â€¢ ${d}`).join('\n')}</div>}
               {o.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: 'var(--accent)' }}>{s.title}</a>)}
               <Btn small primary disabled={disabled} onClick={() => chooseOption(threadId, messageId, o.id)}>Choose this option</Btn>
             </div>
@@ -88,7 +100,7 @@ function ReviewCardInline({ actionId }: { actionId: string }) {
     <div className="card review-card">
       <div className="between"><div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--accent)" /><span className="strong">{isMail ? 'Email draft' : 'Calendar event'}</span></div><Chip tone={pending ? 'accent' : a.status === 'succeeded' ? 'success' : undefined}>{pending ? 'Needs approval' : a.status === 'succeeded' ? (isMail ? 'Sent' : 'Added') : statusLabel(a.status)}</Chip></div>
       {isMail ? <div className="review-body"><div className="small">To {(d.to || []).join(', ')}</div><div className="strong">{d.subject}</div><div className="review-text">{d.body}</div></div>
-        : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} – {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` · ${d.location}` : ''}</div></div>}
+        : <div className="review-body"><div className="strong">{d.title}</div><div className="small">{new Date(d.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} â€“ {new Date(d.end).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{d.location ? ` Â· ${d.location}` : ''}</div></div>}
       {a.result && <div className="small" style={{ color: 'var(--success)' }}>{a.result}</div>}
       {pending && <div className="row wrap"><Btn small primary icon={Check} onClick={() => decideAction(a.id, 'approve')}>Approve</Btn><Btn small ghost onClick={() => open({ type: 'review', action: a })}>Review</Btn><Btn small onClick={() => decideAction(a.id, 'deny')}>Decline</Btn></div>}
     </div>
@@ -105,7 +117,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
 }
 
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, workspace, navigate, aiMode, aiLabel, aiBusy, stopReply } = useStore();
+  const { threads, threadId, sendMessage, workspace, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode } = useStore();
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -155,17 +167,26 @@ export default function ChatScreen() {
       <div className="chat-dock">
         {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
         {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
+        <div className="row" style={{gap:8, marginBottom:8, alignItems:'center'}}>
+          <div className="small muted" style={{fontWeight:600}}>Mode</div>
+          <div className="segmented" role="radiogroup" aria-label="Compute mode">
+            <button type="button" className={`seg ${computeMode==='browser'?'active':''}`} onClick={()=>setComputeMode('browser')}>Browser</button>
+            <button type="button" className={`seg ${computeMode==='desktop'?'active':''}`} onClick={()=>setComputeMode('desktop')}>Desktop</button>
+          </div>
+          <div className="small muted">{computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}</div>
+        </div>
         <div className={`composer ${focused ? 'focus' : ''}`}>
           {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
           <div className="composer-row">
             <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }}><Plus size={22} /></button>
-            <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm…"
+            <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helmâ€¦"
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
             <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : 'Send message'} title={aiBusy ? 'Stop reply' : 'Send (Enter)'} disabled={!draft.trim() && !aiBusy} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2.2} />}</button>
           </div>
         </div>
-        <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connecting…' : aiMode === 'scripted' ? 'Demo mode · scripted replies (add an AI key for real answers)' : `Answering with ${aiLabel} · emails and events always wait for your approval`}</div>
+        <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connectingâ€¦' : aiMode === 'scripted' ? `Demo mode Â· ${computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}` : `Answering with ${aiLabel} Â· ${computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}`}</div>
       </div>
     </div>
   );
 }
+

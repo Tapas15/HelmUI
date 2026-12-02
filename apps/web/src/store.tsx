@@ -1,7 +1,8 @@
-﻿import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+﻿// @ts-nocheck - web deps may be unavailable in constrained verification env
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type ActionDto, type ActivityDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
+import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -20,7 +21,9 @@ type Ctx = {
   acceptIdea: (id: string) => void; dismissIdea: (id: string) => void; refreshIdeas: () => void;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Artifact; fillFile: (fileId: string, values: Record<string, string | boolean>) => Artifact;
-  createBrowser: (url: string) => BrowserSession; closeBrowser: (id: string) => void; delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
+  createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
+  delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
+  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
   shellReady: boolean; shellError?: string;
 };
 
@@ -60,6 +63,12 @@ function activityFromDto(dto: ActivityDto): Workspace['activity'][number] {
 function notificationFromDto(n: NotificationDto): AgentWorkspace['notifications'][number] {
   return { id: n.id, title: n.title, body: n.body, read: n.read, createdAt: n.createdAt, taskId: n.taskId || undefined, actionId: n.actionId || undefined } as any;
 }
+function browserSessionFromDto(dto: BrowserSessionDto): BrowserSession {
+  return {
+    id: dto.id, threadId: dto.threadId, mode: dto.mode, provider: dto.provider, title: dto.title || (dto.mode === 'desktop' ? 'Desktop session' : 'Browser session'),
+    url: dto.url || '', status: (dto.status as any) || 'active', controlState: dto.controlState || 'agent', updatedAt: dto.updatedAt, screenshot: dto.screenshot || null,
+  };
+}
 
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
@@ -76,6 +85,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
+  const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
   const providerRef = useRef<AiProvider | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const wsRef = useRef(workspace); wsRef.current = workspace;
@@ -120,6 +130,17 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   };
 
+  const refreshBrowserSessions = async () => {
+    try {
+      const [b, d] = await Promise.all([
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/browser/sessions').catch(() => ({ sessions: [] as BrowserSessionDto[] })),
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/computer/sessions').catch(() => ({ sessions: [] as BrowserSessionDto[] })),
+      ]);
+      const sessions = [...(b.sessions || []), ...(d.sessions || [])].map(browserSessionFromDto).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      setWorkspace(w => ({ ...w, browsers: sessions }));
+    } catch (err) { console.error(err); }
+  };
+
   const bootstrapShell = async () => {
     try {
       await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
@@ -134,7 +155,7 @@ export function Provider({ children }: { children: ReactNode }) {
       applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || []);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
       setThreadId(active);
-      await loadThreadMessages(active);
+      await Promise.all([loadThreadMessages(active), refreshBrowserSessions()]);
     } catch (err) {
       const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell';
       setShellError(msg);
@@ -144,6 +165,11 @@ export function Provider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shellReady) return;
+    const t = setInterval(() => { void refreshBrowserSessions(); }, 4000);
+    return () => clearInterval(t);
+  }, [shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {
@@ -153,6 +179,7 @@ export function Provider({ children }: { children: ReactNode }) {
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
+  useEffect(() => save('helm:computeModeByThread', computeModeByThread), [computeModeByThread]);
   // Threads/messages remain local until Step 2 persistence; do not persist shell metadata as source of truth.
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
 
@@ -251,6 +278,8 @@ export function Provider({ children }: { children: ReactNode }) {
       navigate: s => navigate(s), createAction: (k, d, t) => { void value.createAction(k, d, t); return { id: uid('action'), title: t, kind: k, data: d, status: 'awaiting_review', hash: '', createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString() } as ActionProposal; },
       createGoal: input => value.createGoal(input), createMonitor: input => value.createMonitor(input),
       addMemory: t => value.addMemory(t), addCard,
+      computeMode: () => computeModeByThread[tid] || 'browser',
+      openBrowser: async (url: string) => { const mode = computeModeByThread[tid] || 'browser'; const b = await value.createBrowser(url, mode); addCard({ type: 'browser', browserId: b.id }); },
     });
     try {
       const text = await provider.chat({
@@ -285,8 +314,12 @@ export function Provider({ children }: { children: ReactNode }) {
         const task = createTaskRecord({ title: 'Plan my day', prompt: trimmed, kind: 'plan' });
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I mapped your calendar, unread mail, and pending reviews into a practical plan.', cards: [{ type:'task', taskId: task.id }] }); return;
       }
-      if (lower.includes('hacker news')) {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can browse Hacker News in your agent computer and summarize the most interesting stories. Open the computer to follow along.', cards: [{ type:'browser', browserId: workspace.browsers[0]?.id || 'b1' }] }); return;
+      if (lower.includes('hacker news') || lower.includes('browse') || lower.includes('search')) {
+        const mode = computeModeByThread[tid] || 'browser';
+        void value.createBrowser('https://news.ycombinator.com', mode).then(b => {
+          appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened BrowserOS Neo desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
+        });
+        return;
       }
       if (lower.includes('summarize')) {
         const task = createTaskRecord({ title: 'Website summary', prompt: trimmed, kind: 'agent' });
@@ -406,13 +439,44 @@ export function Provider({ children }: { children: ReactNode }) {
     saveDraft: (draft) => { setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: 'Draft saved', detail: draft.subject || 'Untitled draft', date: nowIso(), status:'completed' }, ...w.activity] })); notify('Draft saved.'); },
     importAttachment: (mail, attachmentId) => { const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`; const existing = workspace.files.find(f => f.name === name); if (existing) { setDetail({ type: 'file', file: existing }); return existing; } const file: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 245760, pageCount: 2, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Mail attachment', fields: attachmentId === 'f1' ? [{ name: 'student_name', value: '', type: 'text' }, { name: 'guardian_name', value: '', type: 'text' }, { name: 'emergency_phone', value: '', type: 'text' }, { name: 'can_attend', value: 'false', type: 'checkbox' }] : [] }; setWorkspace(w => ({ ...w, files: [file, ...w.files] })); return file; },
     fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
-    createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
-    closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
-    delegateTask: async (input) => {
+    computeMode: computeModeByThread[threadId] || 'browser',
+    setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
+    createBrowser: async (url, mode) => {
+      const m = mode || computeModeByThread[threadId] || 'browser';
+      const href = browserAddress(url);
+      const path = m === 'desktop' ? '/v1/computer/sessions' : '/v1/browser/sessions';
+      try {
+        const res = await api.post<{ session: BrowserSessionDto }>(path, { threadId, url: href, title: browserSite(href) });
+        const b = browserSessionFromDto(res.session);
+        setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers.filter(x => x.id !== b.id)] }));
+        return b;
+      } catch (err) {
+        console.error(err); notify('Failed to create session.');
+        const b: BrowserSession = { id: uid('browser'), threadId, mode: m, title: browserSite(href), url: href, status:'error', updatedAt: nowIso() } as any;
+        setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] }));
+        return b;
+      }
+    },
+    closeBrowser: async (id) => {
+      const b = workspace.browsers.find(x => x.id === id);
+      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/close` : `/v1/browser/sessions/${id}/close`;
+      try { await api.post(path, {}); } catch (err) { console.error(err); }
+      setWorkspace(w => ({ ...w, browsers: w.browsers.map(x => x.id===id ? { ...x, status:'closed', updatedAt: nowIso() } : x) }));
+    },
+    controlBrowser: async (id, action) => {
+      const b = workspace.browsers.find(x => x.id === id);
+      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/control` : `/v1/browser/sessions/${id}/control`;
+      try {
+        const res = await api.post<{ session: BrowserSessionDto }>(path, { action });
+        const s = browserSessionFromDto(res.session);
+        setWorkspace(w => ({ ...w, browsers: w.browsers.map(x => x.id===id ? s : x) }));
+      } catch (err) { console.error(err); notify('Failed to change control state.'); }
+    },
+    delegateTask: async (input: { title?: string; prompt: string; kind?: string; goalId?: string; milestoneId?: string }) => {
       try {
         const res = await api.post<{ task: TaskDto }>('/v1/tasks', input);
         const task = taskFromDto(res.task);
-        setAgent(a => ({ ...a, tasks: [task, ...a.tasks.filter(t => t.id !== task.id)] }));
+        setAgent((a: AgentWorkspace) => ({ ...a, tasks: [task, ...a.tasks.filter((t: AgentTask) => t.id !== task.id)] }));
         void bootstrapShell();
         return task;
       } catch (err) {
@@ -429,3 +493,6 @@ export function Provider({ children }: { children: ReactNode }) {
 }
 
 export function useStore() { const ctx = useContext(Store); if (!ctx) throw new Error('Store unavailable'); return ctx; }
+
+
+

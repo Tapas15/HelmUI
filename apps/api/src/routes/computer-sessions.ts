@@ -1,0 +1,190 @@
+﻿import { and, desc, eq } from "drizzle-orm";
+import { Router } from "express";
+import { z } from "zod";
+import { getDb } from "../db/client.js";
+import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
+import { kdeControl } from "../lib/kde-control.js";
+import { newId } from "../lib/ids.js";
+import { requireAuth } from "../middleware/auth.js";
+import { AppError, validateBody } from "../middleware/errors.js";
+
+export const computerSessionsRouter = Router();
+
+const createSchema = z.object({
+  threadId: z.string().max(64).optional(),
+  url: z.string().url().optional(),
+  title: z.string().max(300).optional(),
+}).strict();
+
+const actionSchema = z.object({
+  type: z.enum(["open_url", "launch_browseros_neo", "focus_browseros_neo", "click", "type", "key", "scroll", "wait", "screenshot"]),
+  url: z.string().url().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  text: z.string().max(10000).optional(),
+  key: z.string().max(64).optional(),
+  deltaY: z.number().optional(),
+  ms: z.number().int().min(0).max(30000).optional(),
+}).strict();
+const controlSchema = z.object({ action: z.enum(["take_control", "return_to_agent"]) }).strict();
+
+function toDto(row: typeof browserSessions.$inferSelect) {
+  return {
+    id: row.id, userId: row.userId, threadId: row.threadId, mode: row.mode, provider: row.provider,
+    status: row.status, controlState: row.controlState, title: row.title, url: row.url,
+    screenshot: row.screenshotArtifactId ? { artifactId: row.screenshotArtifactId } : null,
+    lastError: row.lastError ?? null, metadata: row.metadata ?? {},
+    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), closedAt: row.closedAt?.toISOString() ?? null,
+  };
+}
+
+async function getOwnedSession(userId: string, id: string) {
+  const [row] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, id), eq(browserSessions.userId, userId), eq(browserSessions.mode, "desktop"))).limit(1);
+  if (!row) throw new AppError({ code: "not_found", message: "Desktop session not found", status: 404, retryable: false });
+  return row;
+}
+async function appendEvent(userId: string, sessionId: string, kind: string, title: string, detail = "", metadata: Record<string, unknown> = {}) {
+  await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId, kind, title, detail, metadata, createdAt: new Date() });
+}
+
+computerSessionsRouter.get("/sessions", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const threadId = typeof req.query.threadId === "string" ? req.query.threadId : undefined;
+    const where = threadId
+      ? and(eq(browserSessions.userId, userId), eq(browserSessions.mode, "desktop"), eq(browserSessions.threadId, threadId))
+      : and(eq(browserSessions.userId, userId), eq(browserSessions.mode, "desktop"));
+    const rows = await getDb().select().from(browserSessions).where(where).orderBy(desc(browserSessions.updatedAt)).limit(50);
+    res.json({ sessions: rows.map(toDto) });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const body = req.body as z.infer<typeof createSchema>;
+    if (body.threadId) {
+      const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, body.threadId), eq(threads.userId, userId))).limit(1);
+      if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
+    }
+    const now = new Date();
+    const row = {
+      id: newId("dks"), userId, threadId: body.threadId ?? null, mode: "desktop", provider: "kde-browseros-neo",
+      status: "starting", controlState: "agent", title: body.title?.trim() || "Desktop session (BrowserOS Neo)", url: body.url || "",
+      screenshotArtifactId: null, lastError: null,
+      metadata: { desktop: "browseros-neo" },
+      createdAt: now, updatedAt: now, closedAt: null,
+    };
+    await getDb().insert(browserSessions).values(row);
+    await appendEvent(userId, row.id, "created", "Desktop session created", row.url, { mode: "desktop", provider: row.provider });
+    // Best-effort wake: launch/focus BrowserOS Neo via control-api (Desktop mode = Neo only)
+    const wake = await kdeControl("/info");
+    if (wake.ok) {
+      await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
+      if (body.url) {
+        await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: `pkill -f browserclaw || true; nohup browserclaw --no-sandbox '${body.url.replace(/'/g, "'\''")}' >/tmp/browserclaw.log 2>&1 &` }) });
+        await getDb().update(browserSessions).set({ url: body.url, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
+        await appendEvent(userId, row.id, "navigated", "BrowserOS Neo open requested", body.url);
+      }
+    } else if (wake.status !== 503) {
+      await getDb().update(browserSessions).set({ status: "error", lastError: (wake.body as any)?.error || { code: "kde_error", message: "KDE control unavailable", retryable: true }, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
+    }
+    res.status(201).json({ session: toDto(await getOwnedSession(userId, row.id)) });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id", requireAuth, async (req, res, next) => {
+  try { res.json({ session: toDto(await getOwnedSession(req.user!.id, String(req.params.id))) }); }
+  catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id/observe", requireAuth, async (req, res, next) => {
+  try {
+    const session = await getOwnedSession(req.user!.id, String(req.params.id));
+    const r = await kdeControl("/observe");
+    if (!r.ok) return res.status(r.status).json(r.body);
+    await appendEvent(session.userId, session.id, "read", "Desktop observed");
+    res.json({ sessionId: session.id, mode: "desktop", provider: "kde-browseros-neo", observe: r.body });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id/screenshot", requireAuth, async (req, res, next) => {
+  try {
+    const session = await getOwnedSession(req.user!.id, String(req.params.id));
+    const r = await kdeControl("/screenshot?pointer=1");
+    if (!r.ok) return res.status(r.status).json(r.body);
+    await appendEvent(session.userId, session.id, "screenshot", "Desktop screenshot captured");
+    const b: any = r.body;
+    if (b && typeof b.image === "string") {
+      const buf = Buffer.from(b.image, "base64");
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(buf);
+    }
+    res.setHeader("Content-Type", (r as any).contentType || "application/octet-stream");
+    return res.status(200).send(r.body as Buffer);
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(actionSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    const session = await getOwnedSession(userId, id);
+    const body = req.body as any;
+    let r: any;
+    if (body.type === "open_url") {
+      const url = String(body.url || "");
+      if (!/^https?:\/\//i.test(url)) throw new AppError({ code: "invalid_request", message: "open_url requires http(s) url", status: 400, retryable: false });
+      const cmd = `pkill -f browserclaw || true; nohup browserclaw --no-sandbox '${url.replace(/'/g, "'\''")}' >/tmp/browserclaw.log 2>&1 &`;
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd }) });
+      if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
+    } else if (body.type === "launch_browseros_neo" || body.type === "focus_browseros_neo") {
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: "pgrep -af browserclaw >/dev/null || (nohup browserclaw --no-sandbox >/tmp/browserclaw.log 2>&1 &)" }) });
+    } else if (body.type === "click") {
+      r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: body.x, y: body.y, button: body.button || "left" }) });
+    } else if (body.type === "type") {
+      r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: body.text || "" }) });
+    } else if (body.type === "key") {
+      r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: body.key || "" }) });
+    } else if (body.type === "scroll") {
+      r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: body.deltaY || 0, x: body.x, y: body.y }) });
+    } else if (body.type === "wait") {
+      r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ ms: body.ms || 500 }) });
+    } else if (body.type === "screenshot") {
+      r = await kdeControl("/screenshot?pointer=1");
+    } else {
+      throw new AppError({ code: "invalid_request", message: "Unsupported desktop action", status: 400, retryable: false });
+    }
+    if (!r.ok) return res.status(r.status).json(r.body);
+    await appendEvent(userId, id, "input", "Desktop action applied", body.type, { action: body });
+    await getDb().update(browserSessions).set({ status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
+    res.json({ ok: true, session: toDto(await getOwnedSession(userId, id)), result: r.body });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.post("/sessions/:id/control", requireAuth, validateBody(controlSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    await getOwnedSession(userId, id);
+    const action = req.body.action as "take_control" | "return_to_agent";
+    await getDb().update(browserSessions).set({
+      controlState: action === "take_control" ? "human" : "agent",
+      status: action === "take_control" ? "human_control" : "agent_resumed",
+      updatedAt: new Date(),
+    }).where(eq(browserSessions.id, id));
+    await appendEvent(userId, id, action === "take_control" ? "take_control" : "returned", action === "take_control" ? "Human took control (Desktop/Neo)" : "Returned to agent (Desktop/Neo)");
+    res.json({ session: toDto(await getOwnedSession(userId, id)) });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.post("/sessions/:id/close", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    await getOwnedSession(userId, id);
+    await getDb().update(browserSessions).set({ status: "closed", controlState: "agent", closedAt: new Date(), updatedAt: new Date() }).where(eq(browserSessions.id, id));
+    await appendEvent(userId, id, "closed", "Desktop session closed");
+    res.json({ session: toDto(await getOwnedSession(userId, id)) });
+  } catch (err) { next(err); }
+});
+
+
