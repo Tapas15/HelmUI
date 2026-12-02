@@ -17,6 +17,9 @@ RUN curl -fL -o /tmp/browseros-neo.deb "${BROWSEROS_NEO_DEB_URL}" \
     && rm -f /tmp/browseros-neo.deb \
     && rm -rf /var/lib/apt/lists/*
 
+# Auto-start BrowserOS Neo on first desktop session (set to 0 to disable).
+ENV BROWSEROS_NEO_AUTOSTART=1
+
 # Custom control API (installed at build time; started by s6 at container boot)
 COPY debian/control-api.py /usr/local/bin/control-api.py
 COPY debian/s6-services/control-api /custom-services.d/control-api

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Print persistent tool memory for agents. Reads /config/agent-memory/Tool.md."""
 from pathlib import Path
 import sys

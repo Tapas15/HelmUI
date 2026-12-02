@@ -1,4 +1,4 @@
-﻿#!/command/with-contenv bash
+#!/command/with-contenv bash
 set -e
 
 # Auto-start BrowserOS Neo so its MCP server is available.
@@ -9,21 +9,41 @@ if [ "${BROWSEROS_NEO_AUTOSTART:-1}" = "0" ]; then
 fi
 
 until DISPLAY=:1 xdotool getdisplaygeometry >/dev/null 2>&1; do sleep 1; done
+
 export DISPLAY=:1
 export HOME=/config
 export XDG_CONFIG_HOME=/config/.config
 export XDG_CACHE_HOME=/config/.cache
 export XDG_DATA_HOME=/config/.local/share
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/config/.XDG}"
 
-# Wait for desktop session user dirs to exist
-mkdir -p /config/.browserclaw
+# Pull session DBus address from the desktop session when available.
+for _pid in $(pgrep -u abc plasmashell 2>/dev/null || true) $(pgrep -u abc plasma_session 2>/dev/null || true); do
+  _dbus="$(tr '\0' '\n' < "/proc/${_pid}/environ" 2>/dev/null | awk -F= '/^DBUS_SESSION_BUS_ADDRESS=/{print substr($0, index($0,$2))}' | head -n1)"
+  [ -n "$_dbus" ] && export DBUS_SESSION_BUS_ADDRESS="$_dbus" && break
+done
 
-# Launch Neo if not already running. --no-sandbox is required in this container.
+mkdir -p /config/.browserclaw "$XDG_RUNTIME_DIR"
+
+# Clear stale Chromium singleton locks from previous container instances.
+for f in /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie; do
+  [ -L "$f" ] || [ -e "$f" ] && rm -f "$f"
+done
+
+# Launch Neo if not already running. Containerized Chromium needs no-sandbox flags.
 if pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then
   echo "[browseros-neo] already running"
 else
   echo "[browseros-neo] starting BrowserOS Neo"
-  s6-setuidgid abc /usr/bin/browserclaw --no-sandbox >/tmp/browserclaw-autostart.log 2>&1 &
+  s6-setuidgid abc env \
+    DISPLAY="$DISPLAY" \
+    HOME="$HOME" \
+    XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
+    XDG_CACHE_HOME="$XDG_CACHE_HOME" \
+    XDG_DATA_HOME="$XDG_DATA_HOME" \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}" \
+    /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox >/tmp/browserclaw-autostart.log 2>&1 &
 fi
 
 # Keep service alive; Neo manages its own MCP server processes.

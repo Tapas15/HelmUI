@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Sandbar-style desktop control API for debian-kde (X11/:1).
 
 Bearer SANDBAR_TOKEN/KDE_CONTROL_TOKEN required for control endpoints (except /health).

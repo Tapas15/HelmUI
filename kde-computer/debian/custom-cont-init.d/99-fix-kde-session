@@ -1,4 +1,4 @@
-﻿#!/usr/bin/with-contenv bash
+#!/usr/bin/with-contenv bash
 # Fix KDE session/autostart issues that can trigger "not authorised to execute" / VLC missing errors
 
 # Disable stale KDE autostart script that points to openbox autostart

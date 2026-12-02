@@ -75,6 +75,9 @@
     volumes:
       - helm_kde_config:/config
     shm_size: "2gb"
+    # After first rebuild/start, open http://localhost:${KDE_DESKTOP_PORT:-3000}
+    # BrowserOS Neo auto-starts with --no-sandbox. If you need to relaunch it manually:
+    # docker compose --profile desktop exec desktop bash -c 'DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG DBUS_SESSION_BUS_ADDRESS=$(tr "\0" "\n" < /proc/$(pgrep -u abc plasmashell | head -1)/environ | awk -F= "/^DBUS_SESSION_BUS_ADDRESS=/{print substr(\$0,index(\$0,\$2))}") s6-setuidgid abc /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox'
 
 volumes:
   helm_pg:

@@ -66,10 +66,24 @@ docker rm -f debian-kde; docker volume rm debian-kde-config
 docker builder prune -a 
 ```
 
-## Notes
-- Standalone KDE uses ports `3002/3003/8082` to avoid conflicts with HelmUI compose desktop profile defaults (`3000/3001/8080`).
-- To also run HelmUI's compose desktop profile, change its ports or stop `debian-kde` first; don't bind same host ports twice.
-- Change `KDE_CONTROL_TOKEN` before exposing beyond localhost.
+## First-run BrowserOS Neo check
+
+After rebuild/start, open the KDE desktop and accept the BrowserOS Neo first-run popup.
+
+```powershell
+# Standalone debian-kde (ports 3000/3001/8080 in the simple run)
+docker exec debian-kde bash -c "pgrep -af browserclaw | head -1; echo '---'; DISPLAY=:1 xwininfo -root -tree | grep -i browser"
+
+# Manual relaunch inside container (if you closed it)
+docker exec debian-kde bash -c 'DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG DBUS_SESSION_BUS_ADDRESS=$(tr "\0" "\n" < /proc/$(pgrep -u abc plasmashell | head -1)/environ | awk -F= "/^DBUS_SESSION_BUS_ADDRESS=/{print substr(\$0,index(\$0,\$2))}") s6-setuidgid abc /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox >/tmp/browserclaw-autostart.log 2>&1 & disown'
+```
+
+For the compose `desktop` profile, use `docker compose --profile desktop exec desktop ...` with the same command.
 
 
 docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f kde-computer/debian-kde.Dockerfile -t debian-kde ./kde-computer; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f debian-kde 2>$null; docker run -d --name debian-kde -p 3002:3000 -p 3003:3001 -p 8082:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
+
+
+docker rm -f debian-kde
+docker volume rm debian-kde-config
+docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde

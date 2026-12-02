@@ -8,6 +8,12 @@ Run a Debian KDE desktop in Docker, accessible in the browser via Selkies/webtop
 - Ports `3000`, `3001`, and `8080` available
 - Optional: ports `9010/9011/9110/9210` if you want to expose BrowserOS Neo MCP from host
 
+## Remove config befoe build 
+docker rm -f debian-kde
+docker volume rm debian-kde-config
+docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=UTC -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
+
+
 ## Build
 
 ```powershell
@@ -20,7 +26,13 @@ docker build -f debian-kde.Dockerfile -t debian-kde .
 docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1000 -e PGID=1000 -e TZ=Asia/Dubai -e KDE_CONTROL_TOKEN=change-me -v debian-kde-config:/config --shm-size=4gb debian-kde
 ```
 
-BrowserOS Neo is installed in the image and auto-started by an s6 service (`BROWSEROS_NEO_AUTOSTART=1` default). Set `-e BROWSEROS_NEO_AUTOSTART=0` to disable. Its MCP server starts with Neo (observed ports 9010/9011/9110/9210 inside container).
+BrowserOS Neo is installed in the image and auto-started by an s6 service (`BROWSEROS_NEO_AUTOSTART=1` default). It launches with container-safe flags (`--no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox`) and clears stale singleton locks on reused volumes. Set `-e BROWSEROS_NEO_AUTOSTART=0` to disable. Its MCP server starts with Neo (observed ports 9010/9011/9110/9210 inside container).
+
+To relaunch manually inside the container (e.g., after closing it to test first-run popup):
+
+```powershell
+docker exec debian-kde bash -c 'DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG DBUS_SESSION_BUS_ADDRESS=$(tr "\0" "\n" < /proc/$(pgrep -u abc plasmashell | head -1)/environ | awk -F= "/^DBUS_SESSION_BUS_ADDRESS=/{print substr(\$0,index(\$0,\$2))}") s6-setuidgid abc /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox >/tmp/browserclaw-autostart.log 2>&1 & disown'
+```
 
 ## Activate Control + Workflow Recording
 

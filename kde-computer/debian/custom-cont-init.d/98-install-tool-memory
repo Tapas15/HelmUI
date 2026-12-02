@@ -1,4 +1,4 @@
-﻿#!/usr/bin/with-contenv bash
+#!/usr/bin/with-contenv bash
 # Install Tool.md as persistent agent memory in /config (survives container recreation when /config volume is kept).
 set -e
 
