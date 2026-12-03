@@ -1,4 +1,4 @@
-﻿
+
 ## 0. Backend installation and setup (do this first)
 
 **Goal:** get a clean backend skeleton running before implementing §1+ APIs. This is the required install/setup baseline.
@@ -319,5 +319,34 @@ pnpm --filter @helm/api start
 - [~] Frontend uses backend for migrated Step 3 surfaces; no false external side-effect claims. (2026-11-29: wired; P3-04/05/06/07 physical UI re-verification deferred by explicit user decision at close)
 - [~] Static checks pass; payload smoke passes; `test.md`/`appprove.md` evidence recorded; physical sign-off obtained. (2026-11-29: static+payload PASS; **P3-04/05/06/07 physical sign-off explicitly deferred by user decision; Step 3 closed for sequencing**)
 
+---
 
+## 9. Browser / Agent Computer (Plan §9) — ✅ completed and physically signed off (2026-12-03)
 
+**Goal:** Complete Step 9 contract for browser/desktop computer sessions: list/create/detail/stream/control/close, plus DELETE contract alignment and verification/sign-off. Desktop/computer runtime is present and must remain added as-is.
+
+> **Order deviation (recorded):** User explicitly approved Step 9 completion pass before Step 4 on 2026-12-03. Record all decisions/evidence; do not mark Step 9 complete without verification and explicit physical sign-off.
+> **Contract decisions (user-approved):** Keep existing v1 paths; add DELETE on /v1/browser/sessions/:id and /v1/computer/sessions/:id; add SSE .../:id/stream; keep legacy Step 2 computer stubs (GET/POST /v1/computer/session, POST /v1/computer/actions, old computer_sessions table) **deprecated, not removed**.
+> **Boundary:** Do not regress Step 2 chat/signed-off flows. Do not implement Step 4+ domains.
+
+### 9.1 Preconditions / audit
+- [x] Audit pre-existing implementation (2026-12-03): browser/desktop routes, hydration, schema/migration 0003, store/Details/Chat wiring, kde-computer runtime, worker/kde-control helpers present.
+- [x] Confirm env/runtime deps for full live verification: BROWSER_WORKER_URL/WORKER_TOKEN for browser, KDE_CONTROL_URL/KDE_CONTROL_TOKEN for desktop. (2026-12-03: local docker browser-worker and desktop containers running; smoke 23/23 PASS, 0 WARN.)
+
+### 9.2 API contract completion
+- [x] Add DELETE /v1/browser/sessions/:id (owner-scoped, idempotent/clear for closed sessions) and align close semantics/events. (2026-12-03)
+- [x] Add GET /v1/browser/sessions/:id/stream SSE (owner-scoped) emitting session snapshots/events; includes heartbeat + 2s snapshot poll. (2026-12-03, smoke PASS)
+- [x] Add DELETE /v1/computer/sessions/:id and GET /v1/computer/sessions/:id/stream SSE with same ownership/safety rules. (2026-12-03, smoke PASS)
+- [x] Keep existing /close endpoints for compatibility; documented in trackers. (2026-12-03)
+- [x] Keep GET /v1/browsers/:id hydration working (real, owner-scoped). (2026-12-03, smoke PASS)
+- [x] Mark legacy Step 2 /v1/computer/session and /v1/computer/actions as deprecated in docs/code comments; no removal. (2026-12-03)
+
+### 9.3 Frontend wiring
+- [x] Use DELETE where appropriate or keep close with clear semantics; support stream updates if feasible without regressing existing polling. (2026-12-03: web store.closeBrowser uses DELETE with /close fallback; existing polling retained; SSE stream endpoints available.)
+- [x] Browser/computer detail/chat card reflects live status/control/screenshot/stream updates; no false runtime claims. (2026-12-03: user physical sign-off PASS.)
+
+### 9.4 Verification / docs / sign-off
+- [x] Add payload_api/step9/test_step9.py with real checks (auth, owner-scope, list/create/detail/control/close/delete/stream contract as runnable). (2026-12-03: 23/23 PASS, 0 WARN, 0 FAIL on http://localhost:8788)
+- [x] Add test.md S9-* cases and approve.md A9*/P9* items with evidence. (2026-12-03; P9 physical sign-off pending)
+- [x] Update book-apr.md, working_api.md, doces-apis-.md Step 9 rows; preserve prior signed-off step entries. (2026-12-03)
+- [x] Update implement.md status/evidence; mark Step 9 complete only after evidence + explicit physical sign-off. (2026-12-03: user sign-off recorded.)

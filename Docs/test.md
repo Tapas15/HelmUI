@@ -1,4 +1,4 @@
-﻿# Helm Backend Test Plan
+# Helm Backend Test Plan
 
 > **Purpose:** Manual and automated verification checklist for backend implementation steps.  
 > **Rule:** Mark items ✅ only when executed and verified with evidence (command, response, log, or screenshot reference). Record failures with issue notes.
@@ -115,6 +115,22 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 | S3-15 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
 | S3-16 | Step 3 payload smoke | `python payload_api/step3/test_step3.py --base-url http://localhost:8787` | All implemented checks pass | ✅ | 2026-11-29: **19/19 PASS** (includes agent status, deny idempotent, expiry guard, hash-mismatch guard, owner-scope). |
 
+## Step 9 - Browser / Agent Computer (advance targets, 2026-12-03)
+
+> **Completed:** 2026-12-03. User approved Step 9 completion pass before Step 4 and provided physical sign-off. Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S9-01 | Browser sessions list/create/detail | `GET/POST /v1/browser/sessions`, `GET /v1/browser/sessions/:id` | Owner-scoped session CRUD baseline works; 404 on other user | ✅ | 2026-12-03: `payload_api/step9/test_step9.py --base-url http://localhost:8788` PASS (create/list/detail/owner-scope). |
+| S9-02 | Browser control/navigate/read/screenshot/input | POST navigate/input/control, GET read/screenshot | Actions execute or return explicit worker-unavailable error; no 500 on expected missing worker | ✅ | 2026-12-03: targeted smoke against temp API `:8788` PASS — control take/return, navigate `https://example.org` (200, url reflected), read (200, title "Example Domain", text length 917), screenshot (200, `image/png`, 75786 bytes), input click (200), input wait (200). `payload_api/step9/test_step9.py` extended with these assertions. |
+| S9-03 | Browser close/delete contract | `POST /v1/browser/sessions/:id/close`, `DELETE /v1/browser/sessions/:id` | Owner-scoped; close/delete idempotent or clear; session marked closed | ✅ | 2026-12-03: DELETE PASS and second DELETE idempotent/closed PASS. `/close` retained for compatibility (code path present, not individually smoke-asserted). |
+| S9-04 | Browser SSE stream | `GET /v1/browser/sessions/:id/stream` Accept:text/event-stream | SSE snapshot/event/heartbeat frames; owner-scope enforced | ✅ | 2026-12-03: smoke received 200 `text/event-stream` with `event:` snapshot frame. |
+| S9-05 | Desktop/computer sessions contract | `/v1/computer/sessions*` create/list/get/action/observe/screenshot/control/close/delete/stream | Same contract/owner-scope; KDE-unavailable returns explicit error, not crash | ✅ | 2026-12-03: smoke PASS create/list/detail/owner-scope/take_control/return/stream/observe/action(wait, actor=human)/delete. KDE desktop container running locally. |
+| S9-06 | Hydration contract | `GET /v1/browsers/:id` | Real owner-scoped hydration for browser_sessions row | ✅ | 2026-12-03: smoke PASS. |
+| S9-07 | Legacy stubs deprecated but intact | `GET/POST /v1/computer/session`, `POST /v1/computer/actions` | Still respond as Step 2-compatible stubs; docs/code marked deprecated | ✅ | 2026-12-03: smoke PASS; `routes/computer.ts` marked deprecated comment. |
+| S9-08 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-12-03: API typecheck/build PASS; web typecheck PASS. |
+| S9-09 | Step 9 payload smoke | `python payload_api/step9/test_step9.py --base-url http://localhost:8787` | All runnable checks pass; env-dependent checks explicitly reported | ✅ | 2026-12-03: 28/28 PASS, 0 WARN, 0 FAIL against temp API `http://localhost:8788` (8787 already occupied). Extended smoke covers S9-02 navigate/read/screenshot/input. |
+| S9-10 | Physical UI sign-off | pprove.md P9-* | User verifies browser/desktop session UI, control, stream/preview, close/delete behavior | [ ] | Pending user sign-off |
 ## Regression smoke (run after major slices)
 
 - [x] `/health`, `/v1/health`, `/v1/ready` respond with expected shape

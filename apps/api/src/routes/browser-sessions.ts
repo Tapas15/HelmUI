@@ -175,14 +175,63 @@ browserRouter.post("/sessions/:id/control", requireAuth, validateBody(controlSch
   } catch (err) { next(err); }
 });
 
+async function closeOwnedSession(userId: string, id: string) {
+  await getOwnedSession(userId, id);
+  await workerFetch(`/sessions/${encodeURIComponent(id)}/close`, { method: "POST" });
+  const now = new Date();
+  await getDb().update(browserSessions).set({ status: "closed", controlState: "agent", closedAt: now, updatedAt: now }).where(eq(browserSessions.id, id));
+  await appendEvent(userId, id, "closed", "Browser session closed");
+  return getOwnedSession(userId, id);
+}
+
 browserRouter.post("/sessions/:id/close", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id; const id = String(req.params.id);
+    const session = await closeOwnedSession(userId, id);
+    res.json({ session: toDto(session) });
+  } catch (err) { next(err); }
+});
+
+browserRouter.delete("/sessions/:id", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    const existing = await getOwnedSession(userId, id);
+    const session = existing.status == "closed" ? existing : await closeOwnedSession(userId, id);
+    res.json({ session: toDto(session), deleted: true, idempotent: existing.status == "closed" });
+  } catch (err) { next(err); }
+});
+
+browserRouter.get("/sessions/:id/stream", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
     await getOwnedSession(userId, id);
-    await workerFetch(`/sessions/${encodeURIComponent(id)}/close`, { method: "POST" });
-    await getDb().update(browserSessions).set({ status: "closed", controlState: "agent", closedAt: new Date(), updatedAt: new Date() }).where(eq(browserSessions.id, id));
-    await appendEvent(userId, id, "closed", "Browser session closed");
-    res.json({ session: toDto(await getOwnedSession(userId, id)) });
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+    let closed = false;
+    const send = async (event: string) => {
+      if (closed) return;
+      const [row] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, id), eq(browserSessions.userId, userId))).limit(1);
+      if (!row) {
+        res.write(`event: error\n`);
+        res.write(`data: ${JSON.stringify({ error: { code: "not_found", message: "Browser session not found", retryable: false } })}\n\n`);
+        return;
+      }
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify({ session: toDto(row) })}\n\n`);
+    };
+    await send("snapshot");
+    const heartbeat = setInterval(() => {
+      if (closed) return;
+      res.write(`: heartbeat ${Date.now()}\n\n`);
+    }, 15000);
+    const poll = setInterval(() => { void send("session.updated"); }, 2000);
+    req.on("close", () => {
+      closed = true;
+      clearInterval(heartbeat);
+      clearInterval(poll);
+    });
   } catch (err) { next(err); }
 });
 

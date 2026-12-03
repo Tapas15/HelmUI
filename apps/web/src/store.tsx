@@ -475,8 +475,13 @@ export function Provider({ children }: { children: ReactNode }) {
     },
     closeBrowser: async (id) => {
       const b = workspace.browsers.find(x => x.id === id);
-      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/close` : `/v1/browser/sessions/${id}/close`;
-      try { await api.post(path, {}); } catch (err) { console.error(err); }
+      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}` : `/v1/browser/sessions/${id}`;
+      try { await api.delete(path); }
+      catch (err) {
+        console.error(err);
+        const fallback = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/close` : `/v1/browser/sessions/${id}/close`;
+        try { await api.post(fallback, {}); } catch (e) { console.error(e); }
+      }
       setWorkspace(w => ({ ...w, browsers: w.browsers.map(x => x.id===id ? { ...x, status:'closed', updatedAt: nowIso() } : x) }));
     },
     controlBrowser: async (id, action) => {

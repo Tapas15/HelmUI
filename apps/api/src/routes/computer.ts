@@ -7,6 +7,8 @@ import { getDb } from "../db/client.js";
 import { computerSessions, threads } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 
+// DEPRECATED (Step 2 legacy stub): kept for backward compatibility after Step 9 desktop sessions
+// moved to /v1/computer/sessions*. Do not remove without explicit user-approved migration.
 export const computerRouter = Router();
 
 const createSessionSchema = z.object({

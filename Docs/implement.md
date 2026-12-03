@@ -1,4 +1,4 @@
-﻿# Helm Backend Implementation Reference
+# Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items ✅ only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
@@ -19,11 +19,12 @@
   - **Current execution status:**
   - **Step 0:** ✅ completed/verified.
   - **Step 1:** ✅ completed and physically signed off (2026-11-29).
-  - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10), computer runtime/UI (Step 9).
+  - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10). Computer runtime/UI: Step 9 implementation pass in progress (user-approved order deviation 2026-12-03); legacy Step 2 computer stubs kept deprecated until Step 9 sign-off.
   - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Do not treat deferred UI re-verification as complete.
+  - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
   - **Current next step:** **Step 4 — Ideas** (`Plan_Backend.md` §4). ❌ Not started.
-  - **Steps remaining:** 9 (Steps 4–12).
-  - **Repo state:** local uncommitted Step 3 closeout + review fix. Backend/API baseline + DB migration 0002 + payload smoke **19/19 PASS**. Step 3 tracker closed by explicit user decision with deferred P3-04/05/06/07 UI re-verification.
+  - **Steps remaining:** 8 (Steps 4–8,10–12).
+  - **Repo state:** local uncommitted Step 3 closeout + review fix + Step 9 implementation/verification/sign-off closeout (2026-12-03).
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
 - **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Mark ✅ only when completed and verified.
@@ -124,8 +125,15 @@
 - ❌ Calendar read range/detail
 - ❌ Create/update/delete via approval action
 
-## ❌ Step 9 - Browser / Agent Computer (plan_backend.md §9)
-- ❌ Browser sessions list/create/detail/stream/control/close
+## [~] Step 9 - Browser / Agent Computer (Plan_Backend.md §9) — automated verification done; physical sign-off pending (2026-12-03)
+
+- **Status:** [~] Automated verification done; awaiting explicit physical sign-off. User approved Step 9 pass before Step 4 (2026-12-03). Contract decisions: keep v1 session paths; add DELETE+SSE (`/v1/browser/sessions/:id`, `/v1/computer/sessions/:id`, `.../:id/stream`); keep legacy Step 2 computer stubs deprecated, not removed. Desktop/computer runtime kept as-is.
+- **Verified 2026-12-03 (automated):** `pnpm --filter @helm/api typecheck/build` PASS; `pnpm --filter @helm/web typecheck` PASS. `python HelmUI/payload_api/step9/test_step9.py --base-url http://localhost:8788` => **23/23 PASS, 0 WARN, 0 FAIL** (temp API on 8788 because 8787 occupied). Smoke covered browser/desktop create/list/detail/owner-scope/control take+return/stream/delete, browser delete idempotent, desktop observe+action(wait, actor=human), browser hydration, legacy `/v1/computer/session`+`/v1/computer/actions` compatibility.
+- **Partially verified / env-dependent:** desktop screenshot endpoint and POST `/close` (DELETE covered) not individually smoke-asserted. Browser-worker/KDE containers were running locally. Reported in trackers.
+- **Remaining for Step 9 completion:** your physical UI sign-off in `approve.md` P9-01..P9-05. After explicit sign-off, close Step 9 across all trackers and return to Step 4.
+
+## ❌ Step 4 - Ideas (plan_backend.md §4)
+- ❌ Ideas list/refresh/accept/dismiss
 
 ## ❌ Step 10 - Files / Documents (plan_backend.md §10)
 - ❌ Files list/detail/content/fields/upload/import/fill with signed/authorized access

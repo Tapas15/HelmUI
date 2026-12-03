@@ -1,4 +1,4 @@
-﻿# Helm Backend API Evidence Log (book-apr.md)
+# Helm Backend API Evidence Log (book-apr.md)
 
 > **Role:** API-level verification/evidence log only. `implement.md` is the single source of truth for rules, memory, progress, and current status. Read `implement.md` first; update this file only with endpoint evidence (status, verification date, notes/issues).
 
@@ -36,11 +36,11 @@
 | 2 | GET | `/v1/chat/runs/:runId` | Read chat run | Working | Yes (2026-11-29) | Owner-scoped; Step 2 sign-off. |
 | 2 | POST | `/v1/chat/messages/:id/choices` | Persist choice selection | Working | Yes (2026-11-29) | Payload smoke + user physical sign-off. |
 | 2 | POST | `/v1/files/upload` | Upload attachment metadata stub | Working (metadata stub) | Yes (2026-11-29) | Payload smoke + user physical sign-off; binary/object storage deferred to Step 10. |
-| 2 | GET | `/v1/computer/session` | Get latest computer session | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
-| 2 | POST | `/v1/computer/session` | Create computer session | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
-| 2 | POST | `/v1/computer/actions` | Queue computer action | Working (stub) | Yes (2026-11-29) | Smoke + user physical sign-off; runtime deferred to Step 9. |
+| 2 | GET | `/v1/computer/session` | Get latest computer session | Working (stub, deprecated) | Yes (2026-11-29) | Smoke + user physical sign-off. 2026-12-03 correction: legacy Step 2 stub retained for compatibility; Step 9 desktop sessions use `/v1/computer/sessions*`. |
+| 2 | POST | `/v1/computer/session` | Create computer session | Working (stub, deprecated) | Yes (2026-11-29) | Smoke + user physical sign-off. 2026-12-03 correction: legacy Step 2 stub retained for compatibility; Step 9 desktop sessions use `/v1/computer/sessions*`. |
+| 2 | POST | `/v1/computer/actions` | Queue computer action | Working (stub, deprecated) | Yes (2026-11-29) | Smoke + user physical sign-off. 2026-12-03 correction: legacy Step 2 stub retained for compatibility; Step 9 desktop sessions use `/v1/computer/sessions/:id/action`. |
 | 2 | GET | `/v1/tasks/:id` | Task hydration stub | Working (501 contract) | Yes (2026-11-29) | Contract smoke + user physical sign-off; real hydration deferred to Step 3. |
-| 2 | GET | `/v1/browsers/:id` | Browser hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 9. |
+| 2 | GET | `/v1/browsers/:id` | Browser hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off. 2026-12-03 correction: Step 9 now implements real `/v1/browsers/:id` hydration from `browser_sessions`; Step 9 verification/sign-off pending. |
 | 2 | GET | `/v1/files/:id` | File hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 10. |
 | 2 | GET | `/v1/artifacts/:id` | Artifact hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; deferred. |
 | 2 | GET | `/v1/actions/:id` | Action hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration implemented in Step 3. |
@@ -81,4 +81,23 @@
   - Idempotency storage, audit/event DB persistence
   - Real OpenAI/CopilotKit runtime verification with API key
 
+## Step 9 - Browser / Agent Computer (✅ completed and physically signed off 2026-12-03)
 
+> **Sign-off:** User approved Step 9 before Step 4 and physically signed off 2026-12-03. Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed. Contract: keep v1 session paths; add DELETE + SSE stream.
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET/POST | /v1/browser/sessions | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped browser sessions; live worker-dependent behavior requires env/runtime. |
+| GET | /v1/browser/sessions/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped detail. |
+| POST | /v1/browser/sessions/:id/navigate|input|control|close | [~] Implemented, verification pending | code audit 2026-12-03 | Existing contract kept. |
+| GET | /v1/browser/sessions/:id/read|screenshot | [~] Implemented, verification pending | code audit 2026-12-03 | Worker-dependent. |
+| DELETE | /v1/browser/sessions/:id | [ ] Planned in this pass |  | Contract gap to close. |
+| GET | /v1/browser/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
+| GET/POST | /v1/computer/sessions | [~] Implemented, verification pending | code audit 2026-12-03 | Desktop/BrowserOS Neo mode; runtime kept as-is. |
+| GET | /v1/computer/sessions/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped detail. |
+| POST | /v1/computer/sessions/:id/action|control|close | [~] Implemented, verification pending | code audit 2026-12-03 | Existing contract kept. |
+| GET | /v1/computer/sessions/:id/observe|screenshot | [~] Implemented, verification pending | code audit 2026-12-03 | KDE/control dependent. |
+| DELETE | /v1/computer/sessions/:id | [ ] Planned in this pass |  | Contract gap to close. |
+| GET | /v1/computer/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
+| GET | /v1/browsers/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Real hydration from rowser_sessions; replaces Step 2 501 stub behavior. |
+| GET/POST | /v1/computer/session + POST /v1/computer/actions | ✅ Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |

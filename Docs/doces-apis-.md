@@ -310,7 +310,7 @@
 
 ## Step 2 - Chat / AI (✅ signed off 2026-11-29)
 
-> **Sign-off:** User physically verified and explicitly signed off on 2026-11-29. Automated checks: API/web typecheck/build, payload smoke 10/10, SSE/cancel smoke. Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10), computer runtime (Step 9).
+> **Sign-off:** User physically verified and explicitly signed off on 2026-11-29. Automated checks: API/web typecheck/build, payload smoke 10/10, SSE/cancel smoke. Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10). Computer runtime/UI moved to Step 9 completion pass (in progress 2026-12-03, user-approved order deviation); legacy Step 2 computer stubs kept deprecated.
 
 | Status | Method | Path | Purpose | Used in | Payload test |
 |---|---|---|---|---|---|
@@ -324,7 +324,7 @@
 | ✅ | GET/POST | `/v1/computer/session` | Computer session get/create stub | `apps/api/src/routes/computer.ts`; frontend pending | `payload_api/step2/test_step2.py` pass |
 | ✅ | POST | `/v1/computer/actions` | Computer action stub | `apps/api/src/routes/computer.ts` | `payload_api/step2/test_step2.py` pass |
 | 🧪 | GET | `/v1/tasks/:id` | Task card hydration stub | `apps/api/src/routes/hydration.ts` | `payload_api/step2/test_step2.py` 501 contract pass |
-| ✅ | GET | `/v1/browsers/:id` | Browser card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 9 |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 9 (2026-12-03 correction: Step 9 implementation pass in progress) |
 | ✅ | GET | `/v1/files/:id` | File card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 10 |
 | ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; deferred |
 | ✅ | GET | `/v1/actions/:id` | Action card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 3 |
@@ -400,7 +400,7 @@
 ```
 
 ### GET/POST `/v1/computer/session`, POST `/v1/computer/actions`
-- **Purpose:** Computer session stub endpoints; runtime integration deferred to Step 9.
+- **Purpose:** Computer session stub endpoints; runtime integration deferred to Step 9 (2026-12-03 correction: Step 9 desktop sessions implemented/in progress; legacy stub retained/deprecated).
 - **Used in:** Backend `apps/api/src/routes/computer.ts`.
 - **Payload test:** `payload_api/step2/test_step2.py`
 - **Status:** ✅ Pass (API smoke stub, 2026-11-29)
@@ -544,3 +544,17 @@
 - **Payload test:** `payload_api/step3/test_step3.py`
 - **Status:** ✅ Automated verified; P3-07 physical deferred by user decision
 
+## Step 9 - Browser / Agent Computer (✅ completed and physically signed off 2026-12-03)
+
+> **Sign-off:** User approved Step 9 before Step 4 and physically signed off 2026-12-03. Contract: keep v1 session paths; add DELETE + SSE stream. Legacy Step 2 computer stubs kept deprecated. Desktop/computer runtime kept as-is.
+
+| Status | Method | Path | Purpose | Used in | Payload test |
+|---|---|---|---|---|---|
+| ✅ | GET/POST | `/v1/browser/sessions`, `/v1/computer/sessions` | List/create browser+desktop sessions | `routes/browser-sessions.ts`, `routes/computer-sessions.ts`, web store/Details/Chat | `payload_api/step9/test_step9.py` 23/23 PASS (2026-12-03, base http://localhost:8788) |
+| ✅ | GET | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Session detail | same | PASS 2026-12-03 |
+| ✅ | POST | browser navigate/input/control/close; desktop action/control/close | Control/actions | same | PASS 2026-12-03: browser navigate/input click/wait/control take+return PASS; desktop control/action(wait) PASS; `/close` retained/DELETE covered |
+| [~] | GET | browser read/screenshot; desktop observe/screenshot | Observation/preview | same | Partial PASS 2026-12-03: browser read+screenshot PASS; desktop observe PASS; desktop screenshot not smoke-asserted |
+| ✅ | DELETE | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Delete/close contract | same | PASS 2026-12-03; browser idempotent PASS |
+| ✅ | GET | `/v1/browser/sessions/:id/stream`, `/v1/computer/sessions/:id/stream` | SSE session stream | same | PASS 2026-12-03 (200 text/event-stream snapshot) |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | `routes/hydration.ts` | PASS 2026-12-03 |
+| ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated, retained) | `routes/computer.ts` | Step 2 smoke 2026-11-29; Step 9 compatibility check pending |

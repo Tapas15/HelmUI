@@ -56,13 +56,13 @@
 | ✅ | POST | `/v1/chat/messages/:id/choices` | Choice selection persistence | 2026-11-29 verified; frontend `chooseOption` wired; persists selection + updates card selectedId |
 | ✅ | POST | `/v1/files/upload` | Upload attachment metadata stub | 2026-11-29 verified; frontend uploads metadata before chat prompt; binary/object storage deferred to Step 10 |
 | ✅ | GET | `/v1/tasks/:id` | Task card hydration | 2026-11-29 501 `not_implemented` contract verified; signed off as stub contract (real hydration Step 3) |
-| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | 501 stub contract signed off (real hydration Step 9) |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | 501 stub contract signed off. 2026-12-03 correction: Step 9 implements real hydration from `browser_sessions`; Step 9 sign-off pending. |
 | ✅ | GET | `/v1/files/:id` | File card hydration | 501 stub contract signed off (real hydration Step 10) |
 | ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration | 501 stub contract signed off (deferred) |
 | ✅ | GET | `/v1/actions/:id` | Action/review card hydration | 501 stub contract signed off (real hydration Step 3) |
-| ✅ | GET | `/v1/computer/session` | Computer session get/create | 2026-11-29 verified stub; runtime Step 9 |
-| ✅ | POST | `/v1/computer/session` | Computer session create/get | 2026-11-29 verified stub; runtime Step 9 |
-| ✅ | POST | `/v1/computer/actions` | Computer session actions | 2026-11-29 verified queued stub; runtime Step 9 |
+| ✅ | GET | `/v1/computer/session` | Computer session get/create (legacy, deprecated) | 2026-11-29 verified stub. 2026-12-03 correction: retained for compatibility; Step 9 uses `/v1/computer/sessions*`. |
+| ✅ | POST | `/v1/computer/session` | Computer session create/get (legacy, deprecated) | 2026-11-29 verified stub. 2026-12-03 correction: retained for compatibility; Step 9 uses `/v1/computer/sessions*`. |
+| ✅ | POST | `/v1/computer/actions` | Computer session actions (legacy, deprecated) | 2026-11-29 verified queued stub. 2026-12-03 correction: retained for compatibility; Step 9 uses `/v1/computer/sessions/:id/action`. |
 
 ## Step 3 - Activity / Tasks / Approvals (✅ closed by user decision 2026-11-29)
 
@@ -134,13 +134,20 @@
 | [ ] | GET | `/v1/calendar/events/:id` | Event detail | Plan §8 |
 | [ ] | POST/PATCH/DELETE | calendar action flow | Create/update/delete via approval | Plan §8 |
 
-## Step 9 - Browser / Agent Computer (planned)
+## Step 9 - Browser / Agent Computer (✅ completed and physically signed off 2026-12-03)
+
+> User approved Step 9 before Step 4 and physically signed off 2026-12-03. Contract: keep v1 session paths, add DELETE + SSE stream. Legacy Step 2 `/v1/computer/session` and `/v1/computer/actions` kept deprecated.
 
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
-| [ ] | GET/POST/DELETE | `/v1/browsers*` | Browser sessions | Plan §9 |
-| [ ] | GET | `/v1/browsers/:id/stream` | Browser stream | Plan §9 |
-| [ ] | POST | `/v1/browsers/:id/control` | User takeover/control | Plan §9 |
+| ✅ | GET/POST | `/v1/browser/sessions`, `/v1/computer/sessions` | List/create sessions | Step 9 smoke 2026-12-03 PASS (23/23). |
+| ✅ | GET | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Session detail | Step 9 smoke 2026-12-03 PASS; owner-scope 404 PASS. |
+| ✅ | POST | `.../navigate|input|action|control|close` | Session control/actions | 2026-12-03 smoke: browser control take/return, navigate, input click/wait PASS; desktop action(wait, actor=human) PASS. `/close` retained; DELETE covered. |
+| [~] | GET | `.../read|observe|screenshot` | Read/screenshot/observe | 2026-12-03 smoke: browser read+screenshot PASS; desktop observe PASS; desktop screenshot not smoke-asserted. |
+| ✅ | DELETE | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Delete/close contract | Step 9 smoke 2026-12-03 PASS; browser second delete idempotent/closed PASS. |
+| ✅ | GET | `/v1/browser/sessions/:id/stream`, `/v1/computer/sessions/:id/stream` | SSE session stream | Step 9 smoke 2026-12-03 PASS (200 text/event-stream, snapshot event). |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | Step 9 smoke 2026-12-03 PASS. |
+| ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated) | Kept for compatibility; Step 2 sign-off preserved |
 
 ## Step 10 - Files / Documents (planned)
 
