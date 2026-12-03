@@ -112,4 +112,59 @@ docker compose up -d --build browser-worker
 
 # Verify
 docker ps --filter name=helmui-browser-worker-1 --format "{{.Names}} {{.Status}} {{.Ports}}"
+
 docker logs --tail 20 helmui-browser-worker-1
+
+
+docker compose down -v --remove-orphans
+
+docker compose --profile desktop up -d --build desktop
+
+docker compose up -d postgres browser-worker
+
+
+
+# 1) Infra (clean start)
+docker compose down -v --remove-orphans
+docker compose up -d postgres browser-worker
+docker compose --profile desktop up -d --build desktop   # optional, for Desktop mode
+
+# 2) DB migrations (required after fresh DB)
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+pnpm --filter @helm/api exec drizzle-kit migrate --config drizzle.config.ts
+
+# 3) Run HelmUI locally (no Docker rebuild for code changes)
+pnpm dev
+
+
+# from HelmUI/
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object { $_.CommandLine -match 'HelmUI\\apps\\(api|web)' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+pnpm dev
+
+
+
+
+# REmember to fresh rerun - setup postgress and computer and rest run in dev mode 
+
+
+# 1) Kill local HelmUI node processes (API/web dev)
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object { $_.CommandLine -match 'HelmUI\\apps\\(api|web)' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+# 2) Clean Docker for this project (containers + volumes)
+docker compose --profile desktop down -v --remove-orphans
+
+# 3) Start fresh infra
+docker compose up -d postgres browser-worker
+docker compose --profile desktop up -d --build desktop   # optional
+
+# 4) Wait for healthy, then migrate fresh DB
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+pnpm --filter @helm/api exec drizzle-kit migrate --config drizzle.config.ts
+
+# 5) Run HelmUI
+pnpm dev
