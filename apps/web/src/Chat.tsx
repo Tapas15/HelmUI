@@ -49,8 +49,9 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
         <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
-        <Btn small primary onClick={() => open({ type: 'browser', browser: b })}>{controlling ? 'Open control' : 'Take control'}</Btn>
+        <Btn small primary onClick={async () => { if (!controlling) await controlBrowser(b.id, 'take_control'); open({ type: 'browser', browser: { ...b, controlState: controlling ? b.controlState : 'human', status: controlling ? b.status : 'human_control' } as any }); }}>{controlling ? 'Open control' : 'Take control'}</Btn>
         <Btn small onClick={() => void controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control')}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
+        {desktop && <Btn small onClick={() => open({ type: 'desktop' })}>Open live desktop</Btn>}
       </div>
     </div>
   );

@@ -184,11 +184,14 @@ function BrowserSheet() {
       <div className="row" style={{flexWrap:'wrap'}}>
         <Chip>{b.mode === 'desktop' ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'}</Chip>
         <Chip tint={controlling ? 'var(--violet-soft)' : 'var(--bg)'}>{controlling ? 'Human control' : 'Agent control'}</Chip>
-        <Btn primary icon={Monitor} onClick={()=>void controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control')}>{controlling ? 'Return to agent' : 'Take control'}</Btn>
-        {b.mode === 'desktop' ? <Btn icon={Monitor} onClick={()=>open({ type: 'desktop' })}>Open desktop</Btn> : <Btn icon={ExternalLink} onClick={()=>window.open(b.url,'_blank','noopener,noreferrer')}>Open URL</Btn>}
+        <Btn primary icon={Monitor} onClick={async ()=>{ const next = controlling ? 'return_to_agent' : 'take_control'; await controlBrowser(b.id, next as any); }}>{controlling ? 'Return to agent' : 'Take control'}</Btn>
+        {b.mode === 'desktop'
+          ? <Btn icon={Monitor} onClick={()=>open({ type: 'desktop' })}>Open desktop</Btn>
+          : <Btn icon={ExternalLink} onClick={()=>window.open(b.url,'_blank','noopener,noreferrer')}>Open URL (separate browser)</Btn>}
         {b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ void closeBrowser(b.id); close(); }}>Close session</Btn>}
       </div>
       <Card style={{padding:12,display:'flex',flexDirection:'column',gap:8}}>
+        <div className="small muted">{b.mode === 'desktop' ? 'Live desktop preview below. Take control for direct interaction; Open desktop for full Selkies takeover.' : 'Live preview is the real Playwright session the agent uses. Click Take control, then solve CAPTCHA/interact directly in this panel (click image, type, scroll) so the same session is authenticated. Opening the URL in a separate tab is a different browser and will not clear this session CAPTCHA.'}</div>
         <div className="row" style={{gap:8}}>
           <input className="field" value={nav} onChange={(e:any)=>setNav(e.target.value)} placeholder="https://example.com" style={{flex:1}} />
           <Btn small primary disabled={busy || !nav.trim()} onClick={()=>void send(navPath, b.mode === 'desktop' ? { type:'open_url', url: nav.trim(), actor: controlling ? 'human':'agent' } : { url: nav.trim(), actor: controlling ? 'human':'agent' })}>Navigate</Btn>
@@ -202,9 +205,20 @@ function BrowserSheet() {
         <ErrorNotice error={err} />
       </Card>
       <Card style={{padding:0,overflow:'hidden', position:'relative'}}>
-        {b.mode === 'desktop'
-          ? <div><div style={{padding:8,borderBottom:'1px solid var(--line)'}} className="small muted">Desktop mode: live KDE/Neo below; screenshot click sends human click when in human control.</div><img src={screenshotUrl} alt="Desktop session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} /><div style={{padding:8}}><DesktopConsole compact /></div></div>
-          : <img src={screenshotUrl} alt="Browser session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />}
+        {b.mode === 'desktop' ? (
+          <div>
+            <div style={{padding:'10px 12px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+              <div className="small muted">Live desktop (BrowserOS Neo) - refreshes automatically. Click image for human control; use “Open live desktop” for full Selkies takeover.</div>
+              <div className="row" style={{gap:6}}>
+                <Btn small onClick={()=>void send(`/v1/computer/sessions/${b.id}/action`, { type:'focus_browseros_neo', actor: controlling ? 'human':'agent' })}>Focus Neo</Btn>
+                <Btn small onClick={()=>open({ type: 'desktop' })}>Open live desktop</Btn>
+              </div>
+            </div>
+            <img src={screenshotUrl} alt="Desktop session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:320, maxHeight:560, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />
+          </div>
+        ) : (
+          <img src={screenshotUrl} alt="Browser session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />
+        )}
       </Card>
       <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: clicks/type/scroll are sent as human actions. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly; Return to agent resumes same session.'}</div></Card>
     </div>

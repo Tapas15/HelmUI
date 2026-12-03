@@ -63,9 +63,18 @@ async function ensureContext(id: string) {
   const profileDir = path.join(DATA_DIR, id);
   await mkdir(profileDir, { recursive: true });
   const context = await chromium.launchPersistentContext(profileDir, {
-    headless: true,
+    headless: process.env.HEADLESS !== "false",
     viewport: { width: 1280, height: 800 },
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    locale: "en-US",
+    timezoneId: "Asia/Dubai",
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-blink-features=AutomationControlled",
+    ],
+  });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => undefined });
   });
   const page = context.pages()[0] || await context.newPage();
   r = { context, page, touched: Date.now() };
