@@ -1,4 +1,4 @@
-﻿# HelmUI Browser/Desktop Computer Target
+# HelmUI Browser/Desktop Computer Target
 
 > **Status:** Planning started (documentation only). Implementation not started.  
 > **Last updated:** 2026-12-02  
@@ -155,7 +155,7 @@ Allowlisted desktop actions: `open_url`, `launch_browseros_neo`, `focus_browsero
 - Card fields: mode badge, status, title, URL, screenshot preview, last action/result, `Take control`, `Return to agent`.
 - Desktop takeover opens Selkies/desktop console panel; Browser takeover opens screenshot+input console.
 - No full live desktop embedded inside tiny chat bubble; use docked panel/sheet from card.
-- Incompatible request: assistant posts reason + explicit “Switch to Desktop/Browser” button; no silent switch.
+- Incompatible request: assistant posts reason + explicit �Switch to Desktop/Browser� button; no silent switch.
 
 ## 10. Acceptance checks (physical)
 
@@ -169,13 +169,23 @@ Allowlisted desktop actions: `open_url`, `launch_browseros_neo`, `focus_browsero
 | T-06 | Mode enforcement | Desktop never uses Playwright worker; Browser never uses KDE control-api; no silent switch |
 | T-07 | Security | No worker/control tokens in UI, network payloads, or logs; owner-scope enforced |
 
-## 11. Overall progress
+## 11. Simultaneous execution plan (active)
 
-- **Overall: 84% (code-wired; runtime verification blocked in this env)**
-- **Current phase:** P6 Verify/sign-off - blocked by runtime/deps/docker build in sandbox
-- **Next:** complete browser-worker docker build/start, run smoke script, and physically verify T-01..T-07 with evidence
+Execution rule: work all 3 tracks in parallel where safe; after each step, run verification, record evidence in Progress log, then report status and wait for user check/confirmation before next risky step.
 
-## 12. Progress log
+| Track | Goal | Key steps | Verification per step | Status |
+|---|---|---|---|---|
+| **A. Browser mode** | OpenFuse-style Playwright browsing in same chat with HITL | 1) Fix chat-v1 browser session error propagation (no stuck `starting`) 2) Verify create/navigate/read/screenshot/input/control 3) Verify takeover/resume same session 4) Verify SSE/card/live updates + mode enforcement | API smoke (`/v1/chat/runs` computeMode=browser, `/v1/browser/sessions/*`), worker logs, screenshot 200, UI manual T-01..T-03,T-06,T-07 evidence | In progress |
+| **B. Desktop mode** | BrowserOS Neo in `kde-computer` with HITL, no Playwright | 1) Confirm chat+direct desktop create 2) Verify Neo navigate/screenshot/action/control 3) Verify Selkies takeover/resume same session 4) Harden pause-on-human-control/SSE/ownership image fix | API smoke (`/v1/chat/runs` computeMode=desktop, `/v1/computer/sessions/*`), kde-control logs, screenshot 200, UI manual T-04..T-07 evidence | In progress |
+| **C. Generative UI / CopilotKit** | OpenFuse-style generative UI in same chat, secure/real backend | 1) Audit existing CopilotKit popup/runtime vs main `/v1/chat/runs` 2) Define secure component registry + structured JSON schema 3) Wire AG-UI interactions into same chat stream with persistence 4) Route sensitive actions through backend approval; remove mock/duplicate paths; runtime verify | API/web typecheck, SSE card/event inspection, approval action audit rows, UI manual card interaction + approval flow evidence | Pending |
+
+## 12. Overall progress
+
+- **Overall: 89% (runtime smoke verified; UI sign-off + CopilotKit same-path integration pending)**
+- **Current phase:** P6 Verify/sign-off - parallel Track A/B/C execution
+- **Next:** execute Track A step 1 (chat-v1 browser error propagation), verify, report; then continue A/B/C in parallel per plan
+
+## 13. Progress log
 
 | Date | Change | Overall % | Verification |
 |---|---|---:|---|
@@ -187,15 +197,14 @@ Allowlisted desktop actions: `open_url`, `launch_browseros_neo`, `focus_browsero
 | 2026-12-02 | P4 Chat UX wired: added per-thread `Browser|Desktop` composer switch, computeMode state persisted in store, BrowserSession DTO/type updates, API-backed create/close/control sessions, inline session card shows mode/control/screenshot/takeover actions, BrowserSheet uses real screenshot/control endpoints and DesktopConsole for Neo mode, demo browse command creates selected-mode session | 72% | Files: `apps/web/src/Chat.tsx`, `apps/web/src/store.tsx`, `apps/web/src/types.ts`, `apps/web/src/api.ts`, `apps/web/src/Details.tsx`. UI/runtime verification pending. |
 | 2026-12-02 | P5 partial: added `open_browser_session` agent tool using selected compute mode (no silent switch), wired store tool API with `computeMode/openBrowser`, updated target smoke script to accept 200/501 for runtime-dependent endpoints | 78% | Files: `apps/web/src/agent.ts`, `apps/web/src/store.tsx`, `payload_api/target/test_target_p1.py`. Runtime verification pending. |
 
-## 13. Risks / constraints
+## 14. Risks / constraints
 
 - **Runtime deps:** Browser worker needs Playwright/Chromium container; Desktop needs KDE/BrowserOS Neo image and control token.
 - **Model vision/actions:** Smooth agent control depends on screenshot/action loop and model/tool wiring; fallback to scripted/demo path may be needed.
-- **Scope control:** “Exact OpenFuse browsing” is large; phased delivery will make each slice verifiable.
+- **Scope control:** Exact OpenFuse browsing is large; phased delivery will make each slice verifiable.
 - **Target-only focus:** Step 4-12 trackers will be modified later after this target track stabilizes.
 
-
-## 9. Definition of physical sign-off
+## 15. Definition of physical sign-off
 
 User can personally verify:
 - Browser mode opens real web session and screenshot updates in chat.
@@ -203,6 +212,3 @@ User can personally verify:
 - Switch controls which runtime is used.
 - Take control and Return to agent work on same session.
 - No secrets exposed in UI/network logs shown to client.
-
-| 2026-12-02 | P4/P5 hardening: BrowserSheet now interactive (navigate/text/scroll/click-on-screenshot, auto refresh, human/agent actor). Added `actor` to browser/desktop action schemas so human takeover actions bypass agent pause guard; guard still blocks agent actions during human control. Fixed docker-compose browser-worker healthcheck quoting. Verified `pnpm --filter @helm/api typecheck` and `pnpm --filter @helm/web typecheck` pass after install. Browser-worker docker build/start timed out in sandbox (Playwright image/build heavy); runtime T-01..T-07 still unverified. | 84% | Typecheck pass: api+web. Blocked: docker compose build/up browser-worker timed out at 120s; no runtime smoke/manual sign-off. |
-

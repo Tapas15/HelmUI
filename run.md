@@ -104,3 +104,12 @@ pnpm dev
 # Terminal 2
 cd ..\..
 pnpm dev:web
+
+
+
+# Build and start browser worker
+docker compose up -d --build browser-worker
+
+# Verify
+docker ps --filter name=helmui-browser-worker-1 --format "{{.Names}} {{.Status}} {{.Ports}}"
+docker logs --tail 20 helmui-browser-worker-1

@@ -53,7 +53,14 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
   await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "created", title: "Session created", detail: url, metadata: { mode, provider: row.provider }, createdAt: now });
   if (mode === "browser") {
     const wf = await workerFetch("/sessions", { method: "POST", body: JSON.stringify({ id, url: url || "about:blank" }) });
-    if (wf.ok) { const ws: any = (wf.body as any).session || {}; await getDb().update(browserSessions).set({ status: ws.status || "active", title: ws.title || row.title, url: ws.url || url, updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id)); }
+    if (wf.ok) {
+      const ws: any = (wf.body as any).session || {};
+      await getDb().update(browserSessions).set({ status: ws.status || "active", title: ws.title || row.title, url: ws.url || url, updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
+    } else {
+      const err = (wf.body as any)?.error || { code: "worker_error", message: "Browser worker unavailable", retryable: wf.status >= 500 || wf.status === 503 };
+      await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+      await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Session create failed", detail: String(err.message || "Worker error"), metadata: { mode, status: wf.status, error: err }, createdAt: new Date() });
+    }
   } else {
     const wake = await kdeControl("/info");
     if (wake.ok) {
@@ -72,7 +79,16 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
         "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
         "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
       ].join("\n");
-      await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+      const bash = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+      if (!bash.ok) {
+        const err = (bash.body as any)?.error || { code: "kde_error", message: "Desktop command failed", retryable: true };
+        await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+        await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session command failed", detail: String(err.message || "KDE error"), metadata: { mode, status: bash.status, error: err }, createdAt: new Date() });
+      }
+    } else {
+      const err = (wake.body as any)?.error || { code: "kde_unavailable", message: "KDE control unavailable", retryable: true };
+      await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+      await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session unavailable", detail: String(err.message || "KDE unavailable"), metadata: { mode, status: wake.status, error: err }, createdAt: new Date() });
     }
   }
   const [saved] = await getDb().select().from(browserSessions).where(eq(browserSessions.id, id)).limit(1);

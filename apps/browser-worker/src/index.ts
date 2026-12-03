@@ -45,6 +45,20 @@ async function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
 async function ensureContext(id: string) {
   let r = running.get(id);
   if (r && !r.page.isClosed()) { r.touched = Date.now(); return r; }
+  if (r) { try { await r.context.close(); } catch {} running.delete(id); }
+  for (const [rid, rr] of running) {
+    if (rr.page.isClosed()) { try { await rr.context.close(); } catch {} running.delete(rid); }
+  }
+  if (running.size >= MAX_SESSIONS) {
+    const oldest = [...running.entries()].sort((a,b)=>a[1].touched-b[1].touched)[0];
+    if (oldest) {
+      const [oid, or] = oldest;
+      try { await or.context.close(); } catch {}
+      running.delete(oid);
+      const prev = sessions.get(oid);
+      sessions.set(oid, { id: oid, title: prev?.title || "Browser session", url: prev?.url || "about:blank", status: "closed", updatedAt: new Date().toISOString() });
+    }
+  }
   if (running.size >= MAX_SESSIONS) throw Object.assign(new Error("Session limit reached"), { status: 409 });
   const profileDir = path.join(DATA_DIR, id);
   await mkdir(profileDir, { recursive: true });

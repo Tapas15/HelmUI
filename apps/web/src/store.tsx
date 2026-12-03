@@ -228,9 +228,25 @@ export function Provider({ children }: { children: ReactNode }) {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
           patchMessage(tid, targetId, m => ({ ...m, text: (m.text || '') + (data.delta || '') }));
         },
+        onCard: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          const card = data?.card;
+          if (!card) return;
+          patchMessage(tid, targetId, m => {
+            const cards = [...(m.cards || [])];
+            if (card.type === 'browser' && card.browserId) {
+              const i = cards.findIndex(c => c.type === 'browser' && c.browserId === card.browserId);
+              if (i >= 0) cards[i] = card; else cards.push(card);
+            } else {
+              cards.push(card);
+            }
+            return { ...m, cards };
+          });
+          if (card.type === 'browser') void refreshBrowserSessions();
+        },
         onCompleted: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
-          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.' }));
+          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.', cards: Array.isArray(data.cards) ? data.cards : m.cards }));
         },
         onRunCompleted: () => { activeRunRef.current = null; },
         onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },

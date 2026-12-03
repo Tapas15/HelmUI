@@ -73,6 +73,7 @@ export async function streamChatRun(
   handlers: {
     onStarted?: (data: any) => void;
     onDelta?: (data: any) => void;
+    onCard?: (data: any) => void;
     onCompleted?: (data: any) => void;
     onRunCompleted?: (data: any) => void;
     onError?: (data: any) => void;
@@ -120,6 +121,7 @@ export async function streamChatRun(
       try { data = JSON.parse(dataLines.join("\n")); } catch { data = dataLines.join("\n"); }
       if (event === "run.started") handlers.onStarted?.(data);
       else if (event === "message.delta") handlers.onDelta?.(data);
+      else if (event === "message.card") handlers.onCard?.(data);
       else if (event === "message.completed") handlers.onCompleted?.(data);
       else if (event === "run.completed") handlers.onRunCompleted?.(data);
       else if (event === "error") handlers.onError?.(data);
