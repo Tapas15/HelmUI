@@ -25,6 +25,8 @@ const actionSchema = z.object({
   key: z.string().max(64).optional(),
   deltaY: z.number().optional(),
   ms: z.number().int().min(0).max(30000).optional(),
+  button: z.string().max(16).optional(),
+  actor: z.enum(["human", "agent"]).optional(),
 }).strict();
 const controlSchema = z.object({ action: z.enum(["take_control", "return_to_agent"]) }).strict();
 
@@ -45,6 +47,12 @@ async function getOwnedSession(userId: string, id: string) {
 }
 async function appendEvent(userId: string, sessionId: string, kind: string, title: string, detail = "", metadata: Record<string, unknown> = {}) {
   await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId, kind, title, detail, metadata, createdAt: new Date() });
+}
+
+function assertAgentAllowed(session: typeof browserSessions.$inferSelect, actor: "human" | "agent" | undefined) {
+  if ((actor ?? "agent") === "agent" && (session.controlState === "human" || session.status === "human_control")) {
+    throw new AppError({ code: "human_control", message: "Session is under human control", status: 409, retryable: true });
+  }
 }
 
 computerSessionsRouter.get("/sessions", requireAuth, async (req, res, next) => {
@@ -81,8 +89,22 @@ computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema)
     const wake = await kdeControl("/info");
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
+      const cmd = [
+        "set -e",
+        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
+        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
+        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
+        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
+        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox ${body.url ? `'${body.url.replace(/'/g, "'\\''")}'` : ""} >/tmp/browserclaw.log 2>&1 &`,
+        "  sleep 2",
+        body.url ? `  curl -s -X PUT "http://127.0.0.1:9110/json/new?${body.url.replace(/"/g, '%22')}" >/dev/null || true` : "  true",
+        "fi",
+        body.url ? `curl -s -X PUT "http://127.0.0.1:9110/json/new?${body.url.replace(/"/g, '%22')}" >/dev/null || true` : "true",
+        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
+        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
+      ].join("\n");
+      await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (body.url) {
-        await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: `pkill -f browserclaw || true; nohup browserclaw --no-sandbox '${body.url.replace(/'/g, "'\''")}' >/tmp/browserclaw.log 2>&1 &` }) });
         await getDb().update(browserSessions).set({ url: body.url, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
         await appendEvent(userId, row.id, "navigated", "BrowserOS Neo open requested", body.url);
       }
@@ -131,15 +153,41 @@ computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(ac
     const userId = req.user!.id; const id = String(req.params.id);
     const session = await getOwnedSession(userId, id);
     const body = req.body as any;
+    assertAgentAllowed(session, body.actor);
     let r: any;
     if (body.type === "open_url") {
       const url = String(body.url || "");
       if (!/^https?:\/\//i.test(url)) throw new AppError({ code: "invalid_request", message: "open_url requires http(s) url", status: 400, retryable: false });
-      const cmd = `pkill -f browserclaw || true; nohup browserclaw --no-sandbox '${url.replace(/'/g, "'\''")}' >/tmp/browserclaw.log 2>&1 &`;
-      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd }) });
+      const cmd = [
+        "set -e",
+        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
+        "if pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
+        `  curl -s -X PUT "http://127.0.0.1:9110/json/new?${url.replace(/"/g, '%22')}" >/dev/null || true`,
+        "else",
+        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
+        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
+        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox '${url.replace(/'/g, "'\\''")}' >/tmp/browserclaw.log 2>&1 &`,
+        "  sleep 2",
+        "fi",
+        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
+        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
+      ].join("\n");
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
     } else if (body.type === "launch_browseros_neo" || body.type === "focus_browseros_neo") {
-      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: "pgrep -af browserclaw >/dev/null || (nohup browserclaw --no-sandbox >/tmp/browserclaw.log 2>&1 &)" }) });
+      const cmd = [
+        "set -e",
+        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
+        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
+        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
+        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
+        "  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox >/tmp/browserclaw.log 2>&1 &",
+        "  sleep 2",
+        "fi",
+        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
+        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
+      ].join("\n");
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
     } else if (body.type === "click") {
       r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: body.x, y: body.y, button: body.button || "left" }) });
     } else if (body.type === "type") {

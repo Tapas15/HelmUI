@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import type { AgentWorkspace, Workspace, Thread } from './types';
 import { nowIso } from './utils';
 
@@ -10,7 +10,7 @@ export const initialWorkspace: Workspace = {
   mode: 'sample',
   profile: { name: 'Tapas', email: 'tapas@example.com' },
   mail: [
-    { id:'m1', threadId:'t1', from:'maya@lincolnms.edu', sender:'Maya Chen', to:['tapas@example.com'], subject:'Aquarium trip permission slip', body:'Hi Tapas,\n\nPlease review and sign the attached permission slip for next Fridayâ€™s aquarium trip. Let me know if you have any questions.\n\nBest,\nMaya', date: isoDay(0,8,42), unread:true, label:'inbox', attachments:['f1'] },
+    { id:'m1', threadId:'t1', from:'maya@lincolnms.edu', sender:'Maya Chen', to:['tapas@example.com'], subject:'Aquarium trip permission slip', body:'Hi Tapas,\n\nPlease review and sign the attached permission slip for next Fridays aquarium trip. Let me know if you have any questions.\n\nBest,\nMaya', date: isoDay(0,8,42), unread:true, label:'inbox', attachments:['f1'] },
     { id:'m2', threadId:'t2', from:'alex@acme.co', sender:'Alex Rivera', to:['tapas@example.com'], subject:'Q2 planning notes', body:'Sharing the draft agenda for Q2 planning. Can you review before Thursday?', date: isoDay(-1,15,12), unread:false, label:'inbox', attachments:[] },
     { id:'m3', threadId:'t3', from:'support@service.io', sender:'Service Desk', to:['tapas@example.com'], subject:'Your receipt is ready', body:'Your monthly receipt is available in your account.', date: isoDay(-2,10,5), unread:false, label:'inbox', attachments:[] },
   ],
@@ -52,7 +52,7 @@ export const initialAgent: AgentWorkspace = {
   ],
   ideas: [
     { id:'i1', title:'Turn the permission slip into a ready-to-send reply', reason:'The email includes a PDF attachment and asks for a signed response.', evidence:[{id:'ie1',kind:'mail',title:'Aquarium trip permission slip',excerpt:'Please review and sign the attached permission slip...'},{id:'ie2',kind:'file',title:'Permission-Slip.pdf',excerpt:'2-page form with signature fields.'}], prompt:'Fill the permission slip and draft a reply for my review.', kind:'document', input:{messageId:'m1'}, status:'new', createdAt: isoDay(0,9,5) },
-    { id:'i2', title:'Plan spending around next monthâ€™s trip', reason:'Recent calendar and inbox signals suggest upcoming travel costs.', evidence:[{id:'ie3',kind:'web',title:'Travel budgeting',excerpt:'A simple plan can reduce last-minute spending.'}], prompt:'Create a simple savings plan for the upcoming trip.', kind:'plan', input:{}, status:'new', createdAt: isoDay(-1,11,0) },
+    { id:'i2', title:'Plan spending around next months trip', reason:'Recent calendar and inbox signals suggest upcoming travel costs.', evidence:[{id:'ie3',kind:'web',title:'Travel budgeting',excerpt:'A simple plan can reduce last-minute spending.'}], prompt:'Create a simple savings plan for the upcoming trip.', kind:'plan', input:{}, status:'new', createdAt: isoDay(-1,11,0) },
   ],
   memories: [
     { id:'mem1', text:'I prefer morning meetings when possible.', source:'User added in Apps', createdAt: isoDay(-10,9,0) },

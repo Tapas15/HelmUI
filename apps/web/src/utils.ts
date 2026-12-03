@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 export const colors = {
   canvas: 'var(--bg)', card: 'var(--surface)', text: 'var(--text)', muted: 'var(--muted)', line: 'var(--line)', blue: 'var(--accent-tint)', blueDark: 'var(--accent)', sky: 'var(--accent-soft)', green: 'var(--success-soft)', lavender: 'var(--violet-soft)', orange: 'var(--warm-soft)', danger: 'var(--danger)',
 };
@@ -10,7 +10,7 @@ export function fmtDate(value: string, opts?: Intl.DateTimeFormatOptions) {
 export function fmtTime(value: string, timeZone?: string) {
   const d = new Date(value); return Number.isNaN(d.getTime()) ? value : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone });
 }
-export function fmtDateTime(value: string) { return `${fmtDate(value, { year: 'numeric', month: 'short', day: 'numeric' })} Â· ${fmtTime(value)}`; }
+export function fmtDateTime(value: string) { return `${fmtDate(value, { year: 'numeric', month: 'short', day: 'numeric' })} - ${fmtTime(value)}`; }
 export function relativeDate(value: string) {
   const t = Date.parse(value); if (!Number.isFinite(t)) return value; const diff = Date.now() - t; if (diff < -60000) return fmtDate(value); const e = Math.max(0, diff);
   if (e < 60000) return 'Just now'; if (e < 3600000) return `${Math.floor(e / 60000)}m ago`; if (e < 86400000) return `${Math.floor(e / 3600000)}h ago`; return fmtDate(value);

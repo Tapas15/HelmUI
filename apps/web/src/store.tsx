@@ -222,7 +222,7 @@ export function Provider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await streamChatRun({ threadId: tid, prompt }, {
+      await streamChatRun({ threadId: tid, prompt, computeMode: computeModeByThread[tid] || "browser" } as any, {
         onStarted: (data) => { activeRunRef.current = { runId: data.runId, threadId: tid, assistantMessageId: data.assistantMessageId }; patchMessage(tid, assistantId, m => ({ ...m, id: data.assistantMessageId || m.id })); },
         onDelta: (data) => {
           const targetId = activeRunRef.current?.assistantMessageId || assistantId;
@@ -239,7 +239,7 @@ export function Provider({ children }: { children: ReactNode }) {
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
       const targetId = activeRunRef.current?.assistantMessageId || assistantId;
-      patchMessage(tid, targetId, m => ({ ...m, text: m.text || (stopped ? 'Stopped.' : `Sorry — something went wrong (${e?.message || 'unknown error'}).`) }));
+      patchMessage(tid, targetId, m => ({ ...m, text: m.text || (stopped ? 'Stopped.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`) }));
       if (!stopped) console.error(e);
     } finally {
       setAiBusy(false);
@@ -289,7 +289,7 @@ export function Provider({ children }: { children: ReactNode }) {
       patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || 'Done.' }));
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
-      const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I’m getting a lot of requests right now — please try again in a moment.' : e?.code === 'not_granted' ? 'AI access wasn’t granted, so I’ll use demo replies for now.' : `Sorry — something went wrong (${e?.message || 'unknown error'}).`;
+      const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I am getting a lot of requests right now - please try again in a moment.' : e?.code === 'not_granted' ? 'AI access was not granted, so I will use demo replies for now.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`;
       if (e?.code === 'not_granted') { providerRef.current = null; setAiMode('scripted'); setAiLabel('Demo'); }
       patchMessage(tid, assistantId, m => ({ ...m, text: m.text ? `${m.text}\n\n_${msg}_` : msg }));
     } finally {
@@ -325,7 +325,7 @@ export function Provider({ children }: { children: ReactNode }) {
         const task = createTaskRecord({ title: 'Website summary', prompt: trimmed, kind: 'agent' });
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I reviewed the page and prepared a concise summary with key points.', cards: [{ type:'task', taskId: task.id }] }); return;
       }
-      appendMessage(tid, { id: uid('a'), role: 'assistant', text: `I can help with that. I’ll keep actions that affect external accounts in review before taking them.\n\nRequest received: ${trimmed}` });
+      appendMessage(tid, { id: uid('a'), role: 'assistant', text: `I can help with that. I'll keep actions that affect external accounts in review before taking them.\n\nRequest received: ${trimmed}` });
     }, 450);
   }
 
@@ -349,9 +349,9 @@ export function Provider({ children }: { children: ReactNode }) {
       if (optionId === 'opt2') {
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'Here are hands-on exhibit options based on official pages.', cards: [{ type:'choices', panel: { id: uid('panel'), title: 'Compare exhibits', mode:'sample', type:'comparison', options:[{id:'kelp',label:'Kelp Forest',details:['28-foot kelp exhibit','Sardines and leopard sharks'],sources:[{title:'Kelp Forest',url:'https://www.montereybayaquarium.org/visit/exhibits/kelp-forest/'}]},{id:'open-sea',label:'Open Sea',details:['Sea turtles, sardines, and tuna','90-foot viewing window'],sources:[{title:'Open Sea',url:'https://www.montereybayaquarium.org/visit/exhibits/open-sea/'}]},{id:'rocky',label:'Rocky Shore',details:['Bat-ray touch pool','Hands-on experiences'],sources:[{title:'Rocky Shore',url:'https://www.montereybayaquarium.org/visit/exhibits/rocky-shore'}]}], preferredId:'rocky' } }] });
       } else if (optionId === 'rocky' || optionId === 'kelp' || optionId === 'open-sea') {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: `Great choice. I’ll keep ${optionId === 'rocky' ? 'Rocky Shore' : optionId === 'kelp' ? 'Kelp Forest' : 'Open Sea'} in mind for the trip plan. Want me to prepare a reply for the permission slip?` });
+        appendMessage(tid, { id: uid('a'), role: 'assistant', text: `Great choice. I'll keep ${optionId === 'rocky' ? 'Rocky Shore' : optionId === 'kelp' ? 'Kelp Forest' : 'Open Sea'} in mind for the trip plan. Want me to prepare a reply for the permission slip?` });
       } else {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can handle that next. I’ll keep you in control before any external action.' });
+        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can handle that next. I will keep you in control before any external action.' });
       }
     }, 350);
   }
@@ -493,6 +493,10 @@ export function Provider({ children }: { children: ReactNode }) {
 }
 
 export function useStore() { const ctx = useContext(Store); if (!ctx) throw new Error('Store unavailable'); return ctx; }
+
+
+
+
 
 
 

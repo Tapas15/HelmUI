@@ -90,3 +90,17 @@ docker run -d --name debian-kde -p 3000:3000 -p 3001:3001 -p 8080:8080 -e PUID=1
 
 ## remove everything 
 docker ps -aq | ForEach-Object { docker rm -f $_ }; docker system prune -a --volumes -f
+
+
+
+cd HelmUI
+docker compose up -d postgres browser-worker
+docker compose stop api web   # avoid port conflicts
+
+# Terminal 1
+cd apps\api
+pnpm dev
+
+# Terminal 2
+cd ..\..
+pnpm dev:web

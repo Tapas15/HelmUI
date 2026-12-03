@@ -25,6 +25,7 @@ const inputSchema = z.object({
   key: z.string().max(64).optional(),
   deltaY: z.number().optional(),
   ms: z.number().int().min(0).max(30000).optional(),
+  actor: z.enum(["human", "agent"]).optional(),
 }).strict();
 const controlSchema = z.object({ action: z.enum(["take_control", "return_to_agent"]) }).strict();
 
@@ -56,6 +57,12 @@ async function getOwnedSession(userId: string, id: string) {
 
 async function appendEvent(userId: string, sessionId: string, kind: string, title: string, detail = "", metadata: Record<string, unknown> = {}) {
   await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId, kind, title, detail, metadata, createdAt: new Date() });
+}
+
+function assertAgentAllowed(session: typeof browserSessions.$inferSelect, actor: "human" | "agent" | undefined) {
+  if ((actor ?? "agent") === "agent" && (session.controlState === "human" || session.status === "human_control")) {
+    throw new AppError({ code: "human_control", message: "Session is under human control", status: 409, retryable: true });
+  }
 }
 
 browserRouter.get("/sessions", requireAuth, async (req, res, next) => {
@@ -106,13 +113,14 @@ browserRouter.get("/sessions/:id", requireAuth, async (req, res, next) => {
 browserRouter.post("/sessions/:id/navigate", requireAuth, validateBody(navigateSchema), async (req, res, next) => {
   try {
     const userId = req.user!.id; const id = String(req.params.id);
-    await getOwnedSession(userId, id);
+    const session = await getOwnedSession(userId, id);
     const body = req.body as z.infer<typeof navigateSchema>;
+    assertAgentAllowed(session, body.actor);
     const wf = await workerFetch(`/sessions/${encodeURIComponent(id)}/navigate`, { method: "POST", body: JSON.stringify({ url: body.url }) });
     if (!wf.ok) return res.status(wf.status).json(wf.body);
     const ws: any = (wf.body as any).session || {};
     await getDb().update(browserSessions).set({ url: ws.url || body.url, title: ws.title || "Browser session", status: ws.status || "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
-    await appendEvent(userId, id, "navigated", "Navigated", ws.url || body.url);
+    await appendEvent(userId, id, "navigated", "Navigated", ws.url || body.url, { actor: body.actor || "agent" });
     res.json({ session: toDto(await getOwnedSession(userId, id)) });
   } catch (err) { next(err); }
 });
@@ -143,11 +151,13 @@ browserRouter.post("/sessions/:id/input", requireAuth, validateBody(inputSchema)
   try {
     const userId = req.user!.id; const id = String(req.params.id);
     const session = await getOwnedSession(userId, id);
-    const wf = await workerFetch(`/sessions/${encodeURIComponent(session.id)}/input`, { method: "POST", body: JSON.stringify(req.body) });
+    const body = req.body as z.infer<typeof inputSchema>;
+    assertAgentAllowed(session, body.actor);
+    const wf = await workerFetch(`/sessions/${encodeURIComponent(session.id)}/input`, { method: "POST", body: JSON.stringify(body) });
     if (!wf.ok) return res.status(wf.status).json(wf.body);
     const ws: any = (wf.body as any).session || {};
     await getDb().update(browserSessions).set({ url: ws.url || session.url, title: ws.title || session.title, status: ws.status || session.status, updatedAt: new Date() }).where(eq(browserSessions.id, id));
-    await appendEvent(userId, id, "input", "Input applied", req.body.type, { input: req.body });
+    await appendEvent(userId, id, "input", "Input applied", body.type, { input: body, actor: body.actor || "agent" });
     res.json({ session: toDto(await getOwnedSession(userId, id)) });
   } catch (err) { next(err); }
 });

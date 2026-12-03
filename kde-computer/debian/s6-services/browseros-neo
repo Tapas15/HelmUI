@@ -23,7 +23,8 @@ for _pid in $(pgrep -u abc plasmashell 2>/dev/null || true) $(pgrep -u abc plasm
   [ -n "$_dbus" ] && export DBUS_SESSION_BUS_ADDRESS="$_dbus" && break
 done
 
-mkdir -p /config/.browserclaw "$XDG_RUNTIME_DIR"
+mkdir -p /config/.browserclaw /config/.browserclaw/logs "$XDG_RUNTIME_DIR"
+chown -R abc:abc /config/.browserclaw "$XDG_RUNTIME_DIR" || true
 
 # Clear stale Chromium singleton locks from previous container instances.
 for f in /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie; do

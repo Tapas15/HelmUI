@@ -1,6 +1,5 @@
-﻿FROM mcr.microsoft.com/playwright:v1.52.0-noble
+﻿FROM mcr.microsoft.com/playwright:v1.65.2-noble
 WORKDIR /app
-RUN corepack enable
 COPY package.json tsconfig.json ./
 COPY src ./src
 RUN npm install && npm run build

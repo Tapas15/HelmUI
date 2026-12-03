@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 // @ts-nocheck - web deps may be unavailable in constrained verification env
 import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
@@ -32,12 +32,12 @@ function ComputerSheet() {
   return <Sheet title="Agent computer" subtitle="Your agent works here. Step in whenever you need." onClose={close}>
     <div className="stack">
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['Browser','Desktop','Terminal','Files'] as const).map(t => <Btn key={t} small primary={tab===t} onClick={()=>setTab(t)}>{t}</Btn>)}</div>
-      {tab==='Browser' && <><Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12}}><Monitor size={28} color="var(--accent)"/><div><div style={{fontWeight:600}}>Browser connected</div><div className="muted">Your agentâ€™s browser and documents, in one place.</div></div></div></Card>
+      {tab==='Browser' && <><Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12}}><Monitor size={28} color="var(--accent)"/><div><div style={{fontWeight:600}}>Browser connected</div><div className="muted">Your agents browser and documents, in one place.</div></div></div></Card>
         <div><Field label="Website address" value={url} onChange={(e:any)=>setUrl(e.target.value)} placeholder="https://example.com" /><Btn primary icon={Plus} disabled={!url.trim()} onClick={async ()=>{ try { const b=await createBrowser(url, 'browser'); setUrl(''); open({type:'browser',browser:b}); } catch(e:any){ setError(e.message); } }}>Open a browser session</Btn><ErrorNotice error={error} /></div>
         {workspace.browsers.map(b => <div key={b.id} className="thread-card"><div className="row"><div className="link-icon" style={{width:36,height:36,borderRadius:9}}><Globe2 size={20} color="var(--accent)"/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{b.title}</div><div className="small">{b.status}</div></div></div><div style={{background:'var(--surface)',borderRadius:12,padding:24,color:'var(--muted)',textAlign:'center'}}>{b.url}</div><Btn small onClick={()=>open({type:'browser',browser:b})}>Take control</Btn></div>)}</>}
       {tab==='Desktop' && <Card><div className="row" style={{gap:12,alignItems:'flex-start'}}><Monitor size={28} color="var(--accent)"/><div style={{flex:1}}><div style={{fontWeight:600}}>Live desktop runtime</div><div className="muted" style={{marginTop:4}}>Open the live KDE desktop in an interactive popup, or in a separate window for full control.</div><div className="small" style={{marginTop:8,wordBreak:'break-all'}}>Desktop URL: {DESKTOP_URL}</div><div className="row" style={{gap:8,marginTop:12,flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={openDesktop}>Take control</Btn><Btn small icon={ExternalLink} onClick={()=>window.open(DESKTOP_URL,'_blank','noopener,noreferrer')}>Open window</Btn><Btn small onClick={()=>navigator.clipboard?.writeText(DESKTOP_URL).catch(()=>{})}>Copy URL</Btn></div></div></div></Card>}
       {tab==='Terminal' && <Card><div style={{fontWeight:600,marginBottom:8}}>Terminal</div><div className="muted">A Linux workspace is available in the full desktop runtime. In this web replica, terminal actions are represented as task results and activity.</div></Card>}
-      {tab==='Files' && <><div style={{fontWeight:600}}>Documents</div><div className="small">PDFs saved from mail, browser downloads, and your uploads.</div>{workspace.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages Â· PDF`} onClick={()=>open({type:'file',file:f})} />)}<Btn icon={Plus} onClick={()=>{ close(); navigate('files'); }}>Import a document</Btn></>}
+      {tab==='Files' && <><div style={{fontWeight:600}}>Documents</div><div className="small">PDFs saved from mail, browser downloads, and your uploads.</div>{workspace.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages - PDF`} onClick={()=>open({type:'file',file:f})} />)}<Btn icon={Plus} onClick={()=>{ close(); navigate('files'); }}>Import a document</Btn></>}
     </div>
   </Sheet>;
 }
@@ -73,12 +73,12 @@ function ReviewSheet() {
   };
   return <Sheet title={pending ? 'One last look' : action.title} subtitle="Review this exact action before it changes your connected account." onClose={close}>
     <div className="stack">
-      <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' Â· ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
+      <div className="row" style={{gap:13}}><div className="link-icon" style={{background:'var(--violet-soft)'}}><ShieldCheck size={22}/></div><div style={{flex:1}}><div style={{fontWeight:600}}>{action.title}</div><div className="small">{action.kind.replace('.', ' - ')}</div></div><Chip tint={pending?'var(--violet-soft)':'var(--success-soft)'}>{statusLabel(action.status)}</Chip></div>
       <Card>{Object.entries(action.data).map(([k,v]) => <div key={k} style={{marginBottom:12}}><div className="label">{k}</div><div style={{whiteSpace:'pre-wrap'}}>{Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '') || 'None'}</div></div>)}</Card>
       {action.result && <Card style={{background:'var(--success-soft)'}}>{action.result}</Card>}
       <ErrorNotice error={decisionError} />
-      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approvingâ€¦':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Decliningâ€¦':'Donâ€™t proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
-      <Card><SectionHeading title="Audit trail" /><ErrorNotice error={auditError} />{audit.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{statusLabel(ev.event)}</div><div className="small">{fmtDate(ev.createdAt)} Â· {fmtTime(ev.createdAt)}</div></div>{ev.idempotencyKey && <div className="small">Idempotency: {ev.idempotencyKey}</div>}</div>)}{!audit.length && !auditError && <div className="muted">No audit events yet.</div>}</Card>
+      {pending ? <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={Check} disabled={!!busy} onClick={()=>void run('approve')}>{busy==='approve'?'Approving':'Approve'}</Btn><Btn icon={X} disabled={!!busy} onClick={()=>void run('deny')}>{busy==='deny'?'Declining':'Dont proceed'}</Btn></div> : <Btn onClick={close}>Done</Btn>}
+      <Card><SectionHeading title="Audit trail" /><ErrorNotice error={auditError} />{audit.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{statusLabel(ev.event)}</div><div className="small">{fmtDate(ev.createdAt)} - {fmtTime(ev.createdAt)}</div></div>{ev.idempotencyKey && <div className="small">Idempotency: {ev.idempotencyKey}</div>}</div>)}{!audit.length && !auditError && <div className="muted">No audit events yet.</div>}</Card>
     </div>
   </Sheet>;
 }
@@ -89,7 +89,7 @@ function MailSheet() {
   const m = detail.mail;
   return <Sheet title={m.subject} subtitle={`1 message in this conversation`} onClose={close}>
     <div className="stack">
-      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} Â· {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={()=>{ const f=importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
+      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={()=>{ const f=importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
       <Btn primary icon={Mail} onClick={()=>open({type:'email', draft:{ to:[m.from], subject: m.subject.startsWith('Re:')?m.subject:`Re: ${m.subject}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }})}>Write a reply</Btn>
     </div>
   </Sheet>;
@@ -101,11 +101,11 @@ function EmailSheet() {
   const [to, setTo] = useState((d.to||[]).join(', ')); const [cc, setCc] = useState((d.cc||[]).join(', ')); const [bcc, setBcc] = useState((d.bcc||[]).join(', ')); const [subject, setSubject] = useState(d.subject||''); const [body, setBody] = useState(d.body||''); const [attachments, setAttachments] = useState(d.attachmentIds||[]); const [error, setError] = useState('');
   if (detail?.type !== 'email') return null;
   const list = (v: string) => v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-  return <Sheet title={d.threadId ? 'Write a reply' : 'A new message'} subtitle={`From ${workspace.profile.email} Â· saved privately in Helm`} onClose={close}>
+  return <Sheet title={d.threadId ? 'Write a reply' : 'A new message'} subtitle={`From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
     <div className="stack">
       <Field label="To" value={to} onChange={(e:any)=>setTo(e.target.value)} /><div className="two-col"><Field label="Cc" value={cc} onChange={(e:any)=>setCc(e.target.value)} /><Field label="Bcc" value={bcc} onChange={(e:any)=>setBcc(e.target.value)} /></div>
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
-      {!!workspace.files.length && <Card style={{padding:16}}><div style={{fontWeight:600,marginBottom:8}}>Attachments</div>{workspace.files.map(f => <CheckRow key={f.id} label={`${f.name} Â· ${Math.max(1,Math.round(f.size/1024))} KB`} checked={attachments.includes(f.id)} onChange={()=>setAttachments(a=>a.includes(f.id)?a.filter(x=>x!==f.id):[...a,f.id])} />)}</Card>}
+      {!!workspace.files.length && <Card style={{padding:16}}><div style={{fontWeight:600,marginBottom:8}}>Attachments</div>{workspace.files.map(f => <CheckRow key={f.id} label={`${f.name} - ${Math.max(1,Math.round(f.size/1024))} KB`} checked={attachments.includes(f.id)} onChange={()=>setAttachments(a=>a.includes(f.id)?a.filter(x=>x!==f.id):[...a,f.id])} />)}</Card>}
       <ErrorNotice error={error} />
       <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>Save draft</Btn></div>
     </div>
@@ -131,11 +131,11 @@ function FileSheet() {
   if (detail?.type !== 'file') return null;
   const f = detail.file;
   const [values, setValues] = useState(Object.fromEntries((f.fields||[]).filter(field=>field.type!=='unsupported').map(field => [field.name, field.type==='checkbox' ? field.value==='true' : field.value])));
-  return <Sheet title={f.name} subtitle={`${f.pageCount} pages Â· ${Math.max(1,Math.round(f.size/1024))} KB Â· ${f.source}`} onClose={close} wide>
+  return <Sheet title={f.name} subtitle={`${f.pageCount} pages - ${Math.max(1,Math.round(f.size/1024))} KB - ${f.source}`} onClose={close} wide>
     <div className="stack">
       <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><FileText size={42} color="var(--muted)"/><div className="muted">PDF preview placeholder in web replica</div><div className="small">{f.url}</div></div></Card>
       <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn></div>
-      {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} Â· unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={()=>{ const copy=fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
+      {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} - unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={()=>{ const copy=fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
     </div>
   </Sheet>;
 }
@@ -179,7 +179,7 @@ function BrowserSheet() {
     const y = Math.round(((e.clientY - rect.top) / rect.height) * 800);
     await send(inputPath, { type: 'click', x, y, actor: 'human' });
   };
-  return <Sheet title={b.title} subtitle={`${b.status} Â· ${b.url}`} onClose={close} wide>
+  return <Sheet title={b.title} subtitle={`${b.status} - ${b.url}`} onClose={close} wide>
     <div className="stack">
       <div className="row" style={{flexWrap:'wrap'}}>
         <Chip>{b.mode === 'desktop' ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'}</Chip>
@@ -206,7 +206,7 @@ function BrowserSheet() {
           ? <div><div style={{padding:8,borderBottom:'1px solid var(--line)'}} className="small muted">Desktop mode: live KDE/Neo below; screenshot click sends human click when in human control.</div><img src={screenshotUrl} alt="Desktop session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} /><div style={{padding:8}}><DesktopConsole compact /></div></div>
           : <img src={screenshotUrl} alt="Browser session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />}
       </Card>
-      <Card style={{padding:16}}><div className="small muted">Session {b.id} · control: {b.controlState || 'agent'} · provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: clicks/type/scroll are sent as human actions. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly; Return to agent resumes same session.'}</div></Card>
+      <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: clicks/type/scroll are sent as human actions. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly; Return to agent resumes same session.'}</div></Card>
     </div>
   </Sheet>;
 }
@@ -231,11 +231,11 @@ function DelegateSheet() {
     <div className="stack">
       <Card style={{display:'flex',flexDirection:'column',gap:10}}>
         <Field label="Task title (optional)" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="e.g. Prepare weekly plan" />
-        <Field label="What should Helm do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you wantâ€¦" style={{minHeight:140}} />
+        <Field label="What should Helm do?" textarea value={prompt} onChange={(e:any)=>setPrompt(e.target.value)} placeholder="Describe the outcome you want" style={{minHeight:140}} />
         <div><div className="label" style={{marginBottom:8}}>Task type</div><div className="row" style={{flexWrap:'wrap',gap:8}}>{(['plan','document','finance','agent'] as const).map(k => <Btn key={k} small primary={kind===k} onClick={()=>setKind(k)}>{k==='agent'?'General':statusLabel(k)}</Btn>)}</div></div>
         <ErrorNotice error={error} />
         <div className="row" style={{flexWrap:'wrap',gap:8}}>
-          <Btn primary disabled={!prompt.trim() || busy} onClick={()=>void submit()}>{busy ? 'Creatingâ€¦' : 'Create task'}</Btn>
+          <Btn primary disabled={!prompt.trim() || busy} onClick={()=>void submit()}>{busy ? 'Creating' : 'Create task'}</Btn>
           <Btn disabled={busy} onClick={close}>Cancel</Btn>
         </div>
       </Card>

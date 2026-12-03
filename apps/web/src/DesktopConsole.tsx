@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { useState } from 'react';
 import { Copy, ExternalLink, Maximize2, Minimize2, Monitor, RefreshCw } from 'lucide-react';
 import { Btn, ErrorNotice } from './ui';
@@ -40,8 +40,8 @@ export function DesktopConsole({ compact = false }: { compact?: boolean }) {
     <div className="desktop-console-body">
       {!loaded && <div className="desktop-console-loading" role="status">
         <Monitor size={28} color="var(--muted)" />
-        <div style={{ fontWeight: 600 }}>Connecting to live desktopâ€¦</div>
-        <div className="muted">If it doesnâ€™t load, the desktop container may be stopped or embedding may be blocked.</div>
+        <div style={{ fontWeight: 600 }}>Connecting to live desktop</div>
+        <div className="muted">If it doesnt load, the desktop container may be stopped or embedding may be blocked.</div>
       </div>}
       <iframe
         key={frameKey}
@@ -54,7 +54,7 @@ export function DesktopConsole({ compact = false }: { compact?: boolean }) {
     </div>
     <div className="desktop-console-foot">
       <ErrorNotice error={!loaded ? undefined : undefined} />
-      <div className="small muted">Interactive KDE desktop (Selkies). If keyboard/mouse capture feels limited in the popup, use â€œOpen windowâ€.</div>
+      <div className="small muted">Interactive KDE desktop (Selkies). If keyboard/mouse capture feels limited in the popup, use Open window.</div>
     </div>
   </div>;
 }

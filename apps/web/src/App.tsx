@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { Bell, Book, Brain, Check, Grid2x2Plus, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Palette, Plus, Trophy, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
@@ -29,7 +29,7 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   memory: { title: 'Memory', subtitle: 'Context you can inspect, correct or forget.', Screen: MemoryScreen },
-  computer: { title: 'Computer', subtitle: 'Your agentâ€™s browser and workspace sessions.', Screen: BrowserScreen },
+  computer: { title: 'Computer', subtitle: 'Your agents browser and workspace sessions.', Screen: BrowserScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
   calendar: { title: 'Calendar', subtitle: 'Time for what matters.', Screen: CalendarScreen },
   browser: { title: 'Browser', subtitle: 'Your connected browsing sessions.', Screen: BrowserScreen },
@@ -92,9 +92,9 @@ export default function AppShell() {
     navigate(id);
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
-  const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review Â· ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input Â· ${activeTask.title}` : activeTask.title) : 'Here when you need me';
+  const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review - ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input - ${activeTask.title}` : activeTask.title) : 'Here when you need me';
   const desktopUrl = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
-  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'desktop' })}><Monitor size={14} />Desktop Â· take control<span className="dot" /></button> : null;
+  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'desktop' })}><Monitor size={14} />Desktop - take control<span className="dot" /></button> : null;
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
@@ -137,7 +137,7 @@ export default function AppShell() {
         <div className="side-section">
           <button className="side-section-toggle" aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:0,color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer'}}>Side chats</button>
           <span className="row" style={{gap:4}}>
-            <button aria-label={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} title={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer',fontSize:12}}>{sideChatsOpen ? 'â–´' : 'â–¾'}</button>
+            <button aria-label={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} title={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer',fontSize:12}}>{sideChatsOpen ? '-' : '-'}</button>
             <button aria-label="New side chat" title="New side chat" onClick={() => { setSideChatsOpen(true); newThread(); }}><Plus size={16} /></button>
           </span>
         </div>

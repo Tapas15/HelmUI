@@ -69,7 +69,7 @@ export type ActivityDto = { id: string; title: string; detail: string; date: str
 export type BrowserSessionDto = { id: string; userId?: string; threadId?: string | null; mode: 'browser' | 'desktop'; provider: string; status: string; controlState: 'agent' | 'human' | 'paused'; title: string; url: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null; lastError?: { code: string; message: string; retryable: boolean } | null; metadata?: Record<string, unknown>; createdAt: string; updatedAt: string; closedAt?: string | null };
 
 export async function streamChatRun(
-  body: { threadId: string; prompt: string },
+  body: { threadId: string; prompt: string; computeMode?: "browser" | "desktop" },
   handlers: {
     onStarted?: (data: any) => void;
     onDelta?: (data: any) => void;
@@ -126,4 +126,6 @@ export async function streamChatRun(
     }
   }
 }
+
+
 

@@ -1,4 +1,4 @@
-export type Section = 'chat' | 'activity' | 'ideas' | 'goals' | 'library' | 'computer' | 'apps' | 'memory' | 'mail' | 'calendar' | 'browser' | 'files' | 'connections' | 'today';
+﻿export type Section = 'chat' | 'activity' | 'ideas' | 'goals' | 'library' | 'computer' | 'apps' | 'memory' | 'mail' | 'calendar' | 'browser' | 'files' | 'connections' | 'today';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
   id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; date: string; unread: boolean; label: string; attachments: string[];
@@ -45,13 +45,27 @@ export interface AgentNotification { id: string; taskId?: string; title: string;
 export interface AgentIdentity { name: string; tone: 'warm' | 'concise' | 'thoughtful'; avatar?: 'sky' | 'sand' | 'lilac'; showChatUpdates?: boolean; }
 export interface AgentWorkspace { tasks: AgentTask[]; goals: Goal[]; monitors: Monitor[]; ideas: Idea[]; memories: AgentMemory[]; artifacts: AgentArtifact[]; notifications: AgentNotification[]; identity: AgentIdentity; worker: { running: boolean; lastTickAt?: string }; }
 export interface ChatMessage { id: string; role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; }
+export type UiCard =
+  | { kind: 'text'; text: string }
+  | { kind: 'choice'; title: string; options: { id: string; label: string; description?: string }[]; selectedId?: string }
+  | { kind: 'form'; title: string; submitLabel?: string; fields: { name: string; label: string; type?: 'text' | 'email' | 'number' | 'textarea'; placeholder?: string; required?: boolean }[]; values?: Record<string,string> }
+  | { kind: 'buttons'; title?: string; buttons: { id: string; label: string; variant?: 'primary' | 'secondary' | 'danger'; prompt?: string }[] }
+  | { kind: 'table'; title?: string; columns: string[]; rows: (string|number|boolean|null)[][] }
+  | { kind: 'chart'; title?: string; chartType?: 'bar' | 'line'; labels: string[]; values: number[] }
+  | { kind: 'progress'; title: string; value: number; max?: number; status?: string; detail?: string }
+  | { kind: 'task'; taskId?: string; title?: string; status?: string; detail?: string }
+  | { kind: 'approval'; actionId?: string; title: string; detail?: string; status?: 'awaiting_review' | 'approved' | 'denied' | 'executed' }
+  | { kind: 'browser'; browserId?: string; title?: string; url?: string; mode?: ComputeMode }
+  | { kind: 'file'; fileId?: string; name?: string; url?: string; mimeType?: string };
+
 export type ChatCard =
   | { type: 'task'; taskId: string }
   | { type: 'browser'; browserId: string }
   | { type: 'file'; fileId: string }
   | { type: 'artifact'; artifactId: string }
   | { type: 'choices'; panel: ChoicePanel }
-  | { type: 'review'; actionId: string };
+  | { type: 'review'; actionId: string }
+  | { type: 'ui'; card: UiCard; id?: string };
 export interface ChoiceOption { id: string; label: string; details: string[]; sources: { title: string; url: string }[]; }
 export interface ChoicePanel { id: string; title: string; mode: 'sample' | 'live'; type: 'clarification' | 'comparison'; options: ChoiceOption[]; selectedId?: string; preferredId?: string; }
 export interface Thread { id: string; name: string; archived?: boolean; main?: boolean; messages: ChatMessage[]; updatedAt: string; }
@@ -68,3 +82,4 @@ export type Detail =
   | { type: 'notifications' }
   | { type: 'computer' }
   | { type: 'desktop' };
+

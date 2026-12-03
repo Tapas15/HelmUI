@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, FileText, Globe2, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, Settings2, ShieldCheck, Square, Target, Trash2, Users, X } from 'lucide-react';
 import { useStore } from './store';
@@ -11,7 +11,7 @@ export function AgentStatus() {
   const { agent, open } = useStore();
   const task = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   if (!task) return null;
-  return <div className="agent-banner"><span className="pulse" /><div className="grow"><div className="strong truncate">{task.title}</div><div className="small truncate">{statusLabel(task.status)}{task.question ? ` Â· ${task.question}` : ''}</div></div><Btn small ghost onClick={()=>open({type:'task',taskId:task.id})}>View</Btn></div>;
+  return <div className="agent-banner"><span className="pulse" /><div className="grow"><div className="strong truncate">{task.title}</div><div className="small truncate">{statusLabel(task.status)}{task.question ? ` - ${task.question}` : ''}</div></div><Btn small ghost onClick={()=>open({type:'task',taskId:task.id})}>View</Btn></div>;
 }
 
 function TaskCard({ task, compact, onOpen }: { task: AgentTask; compact?: boolean; onOpen?: () => void }) {
@@ -57,7 +57,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   useEffect(() => { void load(); }, [taskId]);
 
   const current = task || local;
-  if (!current && loading) return <Sheet title="Loading taskâ€¦" onClose={close}><div className="muted">Loading task detailsâ€¦</div></Sheet>;
+  if (!current && loading) return <Sheet title="Loading task" onClose={close}><div className="muted">Loading task details</div></Sheet>;
   if (!current) return <Sheet title="Task unavailable" onClose={close}><div className="muted">This task is no longer available.</div><ErrorNotice error={error} /></Sheet>;
   const artifacts = agent.artifacts.filter(a => a.taskId === current.id);
   const terminal = ['succeeded','failed','cancelled'].includes(String(current.status));
@@ -87,8 +87,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       <ErrorNotice error={actionError} />
       <Card style={{display:'flex',flexDirection:'column',gap:10}}>
         <div className="between" style={{gap:10,flexWrap:'wrap'}}>
-          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Chip tint={terminal ? (current.status==='succeeded'?'var(--success-soft)':'var(--danger-soft)') : 'var(--accent-soft)'}>{statusLabel(current.status)}</Chip><div className="small">Updated {fmtDate(current.updatedAt || current.createdAt)} Â· {fmtTime(current.updatedAt || current.createdAt)}</div></div>
-          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn small onClick={()=>void load(true)} disabled={loading || !!busy}>Refresh</Btn>{canCancel && <Btn small danger onClick={()=>void cancelTask()} disabled={busy==='cancel'}>{busy==='cancel'?'Cancellingâ€¦':'Cancel task'}</Btn>}</div>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Chip tint={terminal ? (current.status==='succeeded'?'var(--success-soft)':'var(--danger-soft)') : 'var(--accent-soft)'}>{statusLabel(current.status)}</Chip><div className="small">Updated {fmtDate(current.updatedAt || current.createdAt)} - {fmtTime(current.updatedAt || current.createdAt)}</div></div>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn small onClick={()=>void load(true)} disabled={loading || !!busy}>Refresh</Btn>{canCancel && <Btn small danger onClick={()=>void cancelTask()} disabled={busy==='cancel'}>{busy==='cancel'?'Cancelling':'Cancel task'}</Btn>}</div>
         </div>
         <div><div className="small">Prompt</div><div style={{marginTop:6}}>{current.prompt}</div></div>
         {current.result && <div><div className="small">Result</div><div style={{marginTop:6}}>{current.result}</div></div>}
@@ -99,12 +99,12 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       {(canInput || !!current.question) && <Card style={{display:'flex',flexDirection:'column',gap:10}}>
         <SectionHeading title="Send input" />
         <div className="muted">Send guidance or an answer. Input is saved to the task and recorded in events.</div>
-        <Field label="Input" textarea value={inputText} onChange={(e:any)=>setInputText(e.target.value)} placeholder={current.question || 'Provide input for this taskâ€¦'} />
-        <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn primary small disabled={!inputText.trim() || busy==='input' || !canInput} onClick={()=>void submitInput()}>{busy==='input'?'Sendingâ€¦':'Send input'}</Btn>{terminal && <div className="small">Task is {statusLabel(current.status)} and cannot accept input.</div>}</div>
+        <Field label="Input" textarea value={inputText} onChange={(e:any)=>setInputText(e.target.value)} placeholder={current.question || 'Provide input for this task'} />
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn primary small disabled={!inputText.trim() || busy==='input' || !canInput} onClick={()=>void submitInput()}>{busy==='input'?'Sending':'Send input'}</Btn>{terminal && <div className="small">Task is {statusLabel(current.status)} and cannot accept input.</div>}</div>
       </Card>}
 
       <Card><SectionHeading title="Plan" />{(current.plan || []).map((s: any) => <div key={s.id} className="between" style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div><div>{s.title}</div>{s.detail && <div className="small">{s.detail}</div>}</div><Chip>{statusLabel(s.status)}</Chip></div>)}{!(current.plan || []).length && <div className="muted">No plan steps recorded.</div>}</Card>
-      <Card><SectionHeading title="Events" />{events.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{ev.title}</div><Chip>{statusLabel(ev.kind)}</Chip></div>{ev.detail && <div className="muted">{ev.detail}</div>}<div className="small">{fmtDate(ev.date)} Â· {fmtTime(ev.date)}</div></div>)}{!events.length && <div className="muted">{loading ? 'Loading eventsâ€¦' : 'No events recorded.'}</div>}</Card>
+      <Card><SectionHeading title="Events" />{events.map(ev => <div key={ev.id} style={{padding:'10px 0',borderTop:'1px solid var(--line)'}}><div className="between"><div style={{fontWeight:500}}>{ev.title}</div><Chip>{statusLabel(ev.kind)}</Chip></div>{ev.detail && <div className="muted">{ev.detail}</div>}<div className="small">{fmtDate(ev.date)} - {fmtTime(ev.date)}</div></div>)}{!events.length && <div className="muted">{loading ? 'Loading events' : 'No events recorded.'}</div>}</Card>
       {!!artifacts.length && <Card><SectionHeading title="Artifacts" />{artifacts.map(a => <div key={a.id} style={{padding:'12px 0',borderTop:'1px solid var(--line)'}}><div style={{fontWeight:600}}>{a.title}</div><div className="muted">{a.summary}</div></div>)}</Card>}
       {!!current.evidence?.length && <Card><SectionHeading title="Sources" /><EvidenceList items={current.evidence} /></Card>}
     </div>
@@ -114,7 +114,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
 export function NotificationsSheet() {
   const { agent, close, markNotificationRead, open } = useStore();
   return <Sheet title="Notifications" subtitle="Results and decisions that need your attention." onClose={close}>
-    <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} Â· {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
+    <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} - {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
     {!agent.notifications.length && <Empty icon={Bell} title="You're all caught up" detail="Results, meaningful changes and requests for your input will appear here." />}</div>
   </Sheet>;
 }
@@ -123,7 +123,7 @@ export function IdeasScreen() {
   const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore();
   const ideas = agent.ideas.filter(i => i.status === 'new');
   return <div className="stack"><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={refreshIdeas}>Find ideas</Btn></div>
-    {ideas.map(idea => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>ðŸ’¡</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
+    {ideas.map(idea => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>'</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
     {!ideas.length && <Empty icon={Lightbulb} title="Room for a good idea" detail="Find ideas from the sources you have granted access to. Each suggestion includes its evidence." />}
   </div>;
 }
@@ -136,8 +136,8 @@ export function GoalsScreen() {
   const [mTitle, setMTitle] = useState(''); const [mUrl, setMUrl] = useState(''); const [mCond, setMCond] = useState<MonitorType['condition']>('change'); const [mVal, setMVal] = useState(''); const [mInterval, setMInterval] = useState('15');
   return <div className="stack">
     <div><div className="between" style={{marginBottom:8}}><div className="row" style={{gap:10}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--success-soft)',background:'var(--success)'}}/><div style={{fontWeight:600,color:'var(--success)'}}>Tracking</div></div><Btn small icon={Plus} onClick={()=>setMonitorOpen(true)}>Track</Btn></div>
-      {agent.monitors.map(m => <Card key={m.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:8}}><div className="between"><div style={{fontWeight:600}}>{m.title}</div><Chip>{statusLabel(m.status)}</Chip></div><div className="muted">{m.url}</div><div className="small">Every {m.intervalMinutes} min Â· {m.checks} checks Â· Next {fmtDate(m.nextCheckAt)} {fmtTime(m.nextCheckAt)}</div><div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>monitorAction(m.id, m.status==='active'?'pause':'resume')}>{m.status==='active'?'Pause':'Resume'}</Btn><Btn small onClick={()=>monitorAction(m.id,'check')}>Check now</Btn><Btn small danger onClick={()=>monitorAction(m.id,'stop')}>Stop</Btn></div></Card>)}
-      {!agent.monitors.length && <div className="muted">Ticket prices, a reservation, a page youâ€™re watching.</div>}
+      {agent.monitors.map(m => <Card key={m.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:8}}><div className="between"><div style={{fontWeight:600}}>{m.title}</div><Chip>{statusLabel(m.status)}</Chip></div><div className="muted">{m.url}</div><div className="small">Every {m.intervalMinutes} min - {m.checks} checks - Next {fmtDate(m.nextCheckAt)} {fmtTime(m.nextCheckAt)}</div><div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>monitorAction(m.id, m.status==='active'?'pause':'resume')}>{m.status==='active'?'Pause':'Resume'}</Btn><Btn small onClick={()=>monitorAction(m.id,'check')}>Check now</Btn><Btn small danger onClick={()=>monitorAction(m.id,'stop')}>Stop</Btn></div></Card>)}
+      {!agent.monitors.length && <div className="muted">Ticket prices, a reservation, a page youre watching.</div>}
     </div>
     <div className="divider" />
     <div><div className="row" style={{gap:10,marginBottom:8}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--accent-tint)',background:'var(--accent)'}}/><div style={{fontWeight:600,color:'var(--accent)'}}>Goals</div></div>
@@ -160,7 +160,7 @@ export function MemoryScreen() {
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Memory" />
       <div className="muted">Context you can inspect, correct or forget.</div>
-      {agent.memories.map(m => <div key={m.id} style={{paddingBottom:16,borderBottom:'1px solid var(--line)'}}><div>{m.text}</div><div className="small">{m.source} Â· {fmtDate(m.createdAt)}</div><div className="row" style={{marginTop:8}}><Btn small onClick={()=>{ const t=prompt('Edit memory', m.text); if(t) updateMemory(m.id,t); }}>Edit</Btn><Btn small danger onClick={()=>forgetMemory(m.id)}>Forget</Btn></div></div>)}
+      {agent.memories.map(m => <div key={m.id} style={{paddingBottom:16,borderBottom:'1px solid var(--line)'}}><div>{m.text}</div><div className="small">{m.source} - {fmtDate(m.createdAt)}</div><div className="row" style={{marginTop:8}}><Btn small onClick={()=>{ const t=prompt('Edit memory', m.text); if(t) updateMemory(m.id,t); }}>Edit</Btn><Btn small danger onClick={()=>forgetMemory(m.id)}>Forget</Btn></div></div>)}
       <Field label="Remember something about me" value={memory} onChange={(e:any)=>setMemory(e.target.value)} placeholder="I prefer morning meetings" />
       <Btn disabled={!memory.trim()} onClick={()=>{ addMemory(memory.trim()); setMemory(''); }}>Remember</Btn>
     </Card>
