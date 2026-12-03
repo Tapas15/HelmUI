@@ -58,7 +58,21 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
     const wake = await kdeControl("/info");
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, id));
-      if (url) await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: `pkill -f browserclaw || true; nohup browserclaw --no-sandbox '${url.replace(/'/g, "'\\''")}' >/tmp/browserclaw.log 2>&1 &`, timeout: 10 }) });
+      const escapedUrl = (url || "").replace(/'/g, "'\\''");
+      const cmd = [
+        "set -e",
+        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
+        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
+        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
+        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw \"$XDG_RUNTIME_DIR\" || true",
+        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox ${escapedUrl ? `'${escapedUrl}'` : ""} >/tmp/browserclaw.log 2>&1 &`,
+        "  sleep 2",
+        "fi",
+        escapedUrl ? `curl -s -X PUT "http://127.0.0.1:9110/json/new?${encodeURI(url || "")}" >/dev/null || true` : "true",
+        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
+        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
+      ].join("\n");
+      await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
     }
   }
   const [saved] = await getDb().select().from(browserSessions).where(eq(browserSessions.id, id)).limit(1);
@@ -94,7 +108,7 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
       else if (raw) url = `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
       else throw new Error("Invalid url");
     }
-    const mode = (args.mode === "browser" || args.mode === "desktop") ? args.mode : ctx.computeMode;
+    const mode = ctx.computeMode;
     const session = await createBrowserSession(ctx.userId, ctx.threadId, url, mode, args.title?String(args.title):undefined);
     if (session) cards.push({ type:"browser", browserId: session.id });
     if (/chart|graph|plot/i.test(raw)) cards.push({ type:"ui", card:{ kind:"chart", title:"Chart", chartType:"bar", labels:["A","B","C","D"], values:[12,19,7,15] } });
