@@ -35,7 +35,7 @@ export const initialWorkspace: Workspace = {
   ],
   connections: [
     { id:'google', name:'Google', status:'sample', account:'tapas@example.com', capabilities:['Read Gmail','Read calendar events','Read calendar list'] },
-    { id:'browser', name:'Agent computer', status:'connected', capabilities:['Persistent browser','Downloads'] },
+    { id:'computer', name:'Computer', status:'connected', capabilities:['Live desktop','Browser sessions'] },
   ],
   runtime: { provider:'sample', configured:true, openbotConfigured:false, richThreads:true, threads:'local' },
 };

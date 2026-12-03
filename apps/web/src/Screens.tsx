@@ -5,6 +5,7 @@ import { useStore } from './store';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading } from './ui';
 import { fmtDate, fmtTime, relativeDate, resultSummary, statusLabel } from './utils';
 import type { CalendarEvent, Mail as MailType } from './types';
+import { DESKTOP_URL, openDesktopWindow } from './DesktopConsole';
 
 function Avatar({ name, i=0 }: { name: string; i?: number }) {
   const bg = ['var(--warm-soft)','var(--violet-soft)','var(--success-soft)','var(--accent-soft)'][i%4];
@@ -87,16 +88,20 @@ export function CalendarScreen() {
     </Card></div>;
 }
 
-const DESKTOP_URL = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
 
-export function BrowserScreen() {
-  const { workspace: w, createBrowser, open } = useStore();
+export function ComputerScreen() {
+  const { workspace: w, createBrowser, open, navigate, computerTab: tab, setComputerTab: setTab } = useStore();
   const [url, setUrl] = useState(''); const [error, setError] = useState('');
   async function create() { try { const b = await createBrowser(url, 'browser'); setUrl(''); setError(''); open({ type:'browser', browser:b }); } catch(e:any){ setError(e.message||String(e)); } }
   return <div className="stack">
-    <Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12,marginBottom:15}}><Globe2 size={22} color="var(--accent)"/><div><div style={{fontWeight:600}}>A place for your open tabs</div><div className="muted">Browse in a private, persistent workspace session.</div></div></div><div className="row" style={{gap:10}}><input className="input" aria-label="Website address" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com" onKeyDown={e=>{if(e.key==='Enter')create();}} style={{flex:1}}/><Btn primary icon={Plus} disabled={!url.trim()} onClick={create}>Open session</Btn></div><ErrorNotice error={error} /></Card>
-    <Card><SectionHeading title="Live desktop" /><div className="row" style={{gap:12,alignItems:'center',flexWrap:'wrap'}}><div style={{flex:1,minWidth:220}}><div style={{fontWeight:600}}>Live desktop runtime</div><div className="muted">Open the interactive KDE desktop popup for BrowserOS Neo, or open in a separate window.</div><div className="small" style={{marginTop:6,wordBreak:'break-all'}}>{DESKTOP_URL}</div></div><div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={()=>open({ type: 'desktop' })}>Take control</Btn><Btn icon={ArrowUpRight} onClick={()=>window.open(DESKTOP_URL,'_blank','noopener,noreferrer')}>Open window</Btn></div></div></Card>
-    <Card><SectionHeading title="Browser sessions" />{w.browsers.length ? w.browsers.map(b => <button key={b.id} onClick={()=>open({type:'browser',browser:b})} style={{width:'100%',textAlign:'left',padding:'20px 0',border:0,borderTop:'1px solid var(--line)',background:'none',display:'flex',gap:14,alignItems:'center'}}><div className="link-icon"><Globe2 size={20} color="var(--accent)"/></div><div style={{flex:1,minWidth:0}}><div style={{fontWeight:600}}>{b.title || 'Browser session'}</div><div className="muted" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{b.url}</div></div><Chip tint={b.status==='active'?'var(--success-soft)':'var(--bg)'}>{b.status}</Chip></button>) : <Empty icon={Globe2} title="Start with a website" detail="Open a session above to keep your browsing together." />}</Card>
+    <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['Browser','Desktop','Terminal','Files'] as const).map(t => <Btn key={t} small primary={tab===t} onClick={()=>setTab(t)}>{t}</Btn>)}</div>
+    {tab === 'Desktop' && <Card><SectionHeading title="Live desktop" /><div className="row" style={{gap:12,alignItems:'center',flexWrap:'wrap'}}><div style={{flex:1,minWidth:220}}><div style={{fontWeight:600}}>Live desktop runtime</div><div className="muted">Use the live KDE desktop here. Session history is available in Browser tab.</div><div className="small" style={{marginTop:6,wordBreak:'break-all'}}>{DESKTOP_URL}</div></div><div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={()=>open({ type: 'computer' })}>Take control</Btn><Btn icon={ArrowUpRight} onClick={()=>openDesktopWindow()}>Open window</Btn></div></div></Card>}
+    {tab === 'Browser' && <>
+      <Card style={{background:'var(--accent-soft)'}}><div className="row" style={{gap:12,marginBottom:15}}><Globe2 size={22} color="var(--accent)"/><div><div style={{fontWeight:600}}>Browser sessions</div><div className="muted">Open and manage browser/desktop session history here.</div></div></div><div className="row" style={{gap:10}}><input className="input" aria-label="Website address" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com" onKeyDown={e=>{if(e.key==='Enter')create();}} style={{flex:1}}/><Btn primary icon={Plus} disabled={!url.trim()} onClick={create}>Open browser session</Btn></div><ErrorNotice error={error} /></Card>
+      <Card><SectionHeading title="Session history" />{w.browsers.length ? w.browsers.map(b => <button key={b.id} onClick={()=>open({type:'browser',browser:b})} style={{width:'100%',textAlign:'left',padding:'20px 0',border:0,borderTop:'1px solid var(--line)',background:'none',display:'flex',gap:14,alignItems:'center'}}><div className="link-icon">{b.mode==='desktop' ? <Monitor size={20} color="var(--accent)"/> : <Globe2 size={20} color="var(--accent)"/>}</div><div style={{flex:1,minWidth:0}}><div style={{fontWeight:600}}>{b.title || (b.mode==='desktop' ? 'Desktop session' : 'Browser session')}</div><div className="muted" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{b.url || b.mode}</div></div><Chip tint={b.status==='active'?'var(--success-soft)':'var(--bg)'}>{b.status}</Chip></button>) : <Empty icon={Globe2} title="No sessions yet" detail="Browser and desktop sessions will appear here." />}</Card>
+    </>}
+    {tab === 'Terminal' && <Card><SectionHeading title="Terminal" /><div className="muted">A Linux workspace is available in the full desktop runtime. In this web replica, terminal actions are represented as task results and activity.</div><div className="row" style={{gap:8,marginTop:12,flexWrap:'wrap'}}><Btn primary icon={Monitor} onClick={()=>open({ type: 'computer' })}>Open live desktop</Btn><Btn icon={ArrowUpRight} onClick={()=>openDesktopWindow()}>Open window</Btn></div></Card>}
+    {tab === 'Files' && <Card><SectionHeading title="Files" action="Open Library" onClick={()=>navigate('files')} /><div className="small" style={{marginBottom:12}}>PDFs saved from mail, browser downloads, and your uploads.</div>{w.files.length ? w.files.map(f => <LinkRow key={f.id} icon={FileText} title={f.name} detail={`${f.pageCount} pages - PDF`} onClick={()=>open({type:'file',file:f})} />) : <Empty icon={FileText} title="No files yet" detail="Import a document from Library." />}</Card>}
   </div>;
 }
 
@@ -138,4 +143,8 @@ export function ActivityScreen() {
     {filter==='review' && !actions.length && <Card><Empty icon={ShieldCheck} title="Youre all caught up" detail="When an email or calendar change needs your approval, it will appear here." /></Card>}
   </div>;
 }
+
+
+
+
 

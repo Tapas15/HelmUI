@@ -1,6 +1,6 @@
 ﻿// @ts-nocheck
-import { ArrowUpRight, Check, ChevronRight, X, type LucideIcon } from 'lucide-react';
-import type { ReactNode, CSSProperties, ElementType } from 'react';
+import { ArrowUpRight, Check, ChevronRight, Minus, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode, type CSSProperties, type ElementType } from 'react';
 
 type BtnProps = {
   children?: ReactNode; onClick?: () => void; icon?: LucideIcon | ElementType;
@@ -35,11 +35,90 @@ export function Empty({ icon: Icon, title, detail, children }: { icon: LucideIco
 
 export function ErrorNotice({ error }: { error?: string }) { return error ? <div className="error" role="alert">{error}</div> : null; }
 
-export function Sheet({ title, subtitle, children, onClose, wide }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
-  return <div className="sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
-    <div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="sheet-head"><div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div><IconBtn icon={X} label="Close" onClick={onClose} /></div>
-      <div className="sheet-body">{children}</div>
+type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+export function Sheet({ title, subtitle, children, onClose, wide, floating, minimized: controlledMin, onMinimizedChange }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; floating?: boolean; minimized?: boolean; onMinimizedChange?: (v: boolean) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [localMin, setLocalMin] = useState(false);
+  const minimized = controlledMin ?? localMin;
+  const setMinimized = (v: boolean | ((p: boolean) => boolean)) => { const next = typeof v === 'function' ? v(minimized) : v; if (onMinimizedChange) onMinimizedChange(next); else setLocalMin(next); };
+  const [pos, setPos] = useState(() => {
+    const w = Math.min(wide ? 1040 : 760, window.innerWidth - 40);
+    const h = Math.min(window.innerHeight * 0.82, window.innerHeight - 40);
+    return { x: Math.max(20, (window.innerWidth - w) / 2), y: Math.max(20, (window.innerHeight - h) / 2), w, h };
+  });
+  const drag = useRef<{x:number;y:number,px:number,py:number}|null>(null);
+  const resize = useRef<{x:number;y:number,w:number,h:number,px:number,py:number,edge:Edge}|null>(null);
+  useEffect(() => {
+    if (!floating) return;
+    const minW = 360, minH = 220;
+    const move = (e: PointerEvent) => {
+      if (drag.current) {
+        const nx = Math.min(window.innerWidth - 120, Math.max(0, drag.current.px + e.clientX - drag.current.x));
+        const ny = Math.min(window.innerHeight - 80, Math.max(0, drag.current.py + e.clientY - drag.current.y));
+        setPos(p => ({ ...p, x: nx, y: ny }));
+      } else if (resize.current) {
+        const r = resize.current;
+        const dx = e.clientX - r.x;
+        const dy = e.clientY - r.y;
+        let { px: x, py: y, w, h } = r;
+        if (r.edge.includes('e')) w = r.w + dx;
+        if (r.edge.includes('s')) h = r.h + dy;
+        if (r.edge.includes('w')) { w = r.w - dx; x = r.px + dx; }
+        if (r.edge.includes('n')) { h = r.h - dy; y = r.py + dy; }
+        if (w < minW) { if (r.edge.includes('w')) x = r.px + r.w - minW; w = minW; }
+        if (h < minH) { if (r.edge.includes('n')) y = r.py + r.h - minH; h = minH; }
+        w = Math.min(w, window.innerWidth);
+        h = Math.min(h, window.innerHeight);
+        if (x < 0) { w += x; x = 0; if (w < minW) w = minW; }
+        if (y < 0) { h += y; y = 0; if (h < minH) h = minH; }
+        if (x + w > window.innerWidth) w = window.innerWidth - x;
+        if (y + h > window.innerHeight) h = window.innerHeight - y;
+        setPos({ x, y, w: Math.max(minW, w), h: Math.max(minH, h) });
+      }
+    };
+    const up = () => { drag.current = null; resize.current = null; document.body.style.userSelect = ''; };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  }, [floating]);
+  const startDrag = (e: React.PointerEvent) => { if (!floating) return; const t = e.target as HTMLElement; if (t.closest('button,input,textarea,select,a,[role="button"]')) return; drag.current = { x: e.clientX, y: e.clientY, px: pos.x, py: pos.y }; document.body.style.userSelect = 'none'; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); };
+  const startResize = (edge: Edge) => (e: React.PointerEvent) => { if (!floating || minimized) return; e.preventDefault(); e.stopPropagation(); resize.current = { x: e.clientX, y: e.clientY, w: pos.w, h: pos.h, px: pos.x, py: pos.y, edge }; document.body.style.userSelect = 'none'; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); };
+  const cls = `sheet ${wide ? 'wide' : ''} ${floating ? 'floating' : ''} ${minimized ? 'minimized' : ''}`;
+  const style = floating ? { position: 'fixed' as const, left: pos.x, top: minimized ? undefined : pos.y, bottom: minimized ? 16 : undefined, width: minimized ? Math.min(360, pos.w) : pos.w, height: minimized ? undefined : pos.h, maxHeight: 'none', margin: 0, zIndex: 70 } : undefined;
+  const edgeHit = 8;
+  const handles: { edge: Edge; style: CSSProperties }[] = floating && !minimized ? [
+    { edge: 'n', style: { top: 0, left: edgeHit, right: edgeHit, height: edgeHit, cursor: 'ns-resize' } },
+    { edge: 's', style: { bottom: 0, left: edgeHit, right: edgeHit, height: edgeHit, cursor: 'ns-resize' } },
+    { edge: 'e', style: { right: 0, top: edgeHit, bottom: edgeHit, width: edgeHit, cursor: 'ew-resize' } },
+    { edge: 'w', style: { left: 0, top: edgeHit, bottom: edgeHit, width: edgeHit, cursor: 'ew-resize' } },
+    { edge: 'ne', style: { top: 0, right: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
+    { edge: 'nw', style: { top: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nwse-resize' } },
+    { edge: 'se', style: { bottom: 0, right: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nwse-resize' } },
+    { edge: 'sw', style: { bottom: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
+  ] : [];
+  return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <div ref={ref} className={cls} style={style} role="dialog" aria-modal={!floating} aria-label={title}>
+      {!floating && <div className="sheet-head" onPointerDown={startDrag}>
+        <div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div>
+        <IconBtn icon={X} label="Close" onClick={onClose} />
+      </div>}
+      {!minimized && <div className="sheet-body" onPointerDown={floating ? startDrag : undefined} style={floating ? { flex: 1, minHeight: 0, position: 'relative', cursor: 'grab' } : undefined}>
+        {floating && <div className="sheet-float-bar" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="sheet-float-title" onPointerDown={startDrag} style={{ cursor: 'grab' }}>{title}</div>
+          <div className="row" style={{ gap: 2 }}>
+            <IconBtn icon={Minus} label="Minimize" onClick={() => setMinimized(v => !v)} />
+            <IconBtn icon={X} label="Close" onClick={onClose} />
+          </div>
+        </div>}
+        {children}
+      </div>}
+      {floating && minimized && <div className="sheet-head" onPointerDown={startDrag} style={{ cursor: 'grab', padding: '6px 10px', minHeight: 0 }}>
+        <div className="grow" style={{ minWidth: 0 }}><h2 className="sheet-title" style={{ fontSize: 14, lineHeight: '18px', margin: 0 }}>{title}</h2></div>
+        <div className="row" style={{ gap: 2 }}>
+          <IconBtn icon={Minus} label="Restore" onClick={() => setMinimized(v => !v)} />
+          <IconBtn icon={X} label="Close" onClick={onClose} />
+        </div>
+      </div>}
+      {handles.map(h => <div key={h.edge} onPointerDown={startResize(h.edge)} style={{ position: 'absolute', zIndex: 5, ...h.style }} aria-hidden="true" />)}
     </div>
   </div>;
 }
@@ -63,6 +142,3 @@ export function Mascot({ size = 42, variant = 'sky', busy }: { size?: number; va
     <img src={`${(import.meta as any).env?.BASE_URL || "/"}capybara.png`} alt="" style={{ width: size, height: size }} />
   </div>;
 }
-
-
-

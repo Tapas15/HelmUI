@@ -139,7 +139,11 @@ const server = createServer(async (req, res) => {
       const s = await serial(id, async () => {
         const r = await ensureContext(id);
         if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
-        else if (body.type === "text" && typeof body.text === "string") await r.page.keyboard.insertText(body.text.slice(0, 10000));
+        else if (body.type === "text" && typeof body.text === "string") {
+          const text = body.text.slice(0, 10000);
+          if (text.length <= 50) await r.page.keyboard.type(text, { delay: 0 });
+          else await r.page.keyboard.insertText(text);
+        }
         else if (body.type === "key" && typeof body.key === "string") await r.page.keyboard.press(body.key);
         else if (body.type === "scroll" && Number.isFinite(body.deltaY)) await r.page.mouse.wheel(0, Number(body.deltaY));
         else if (body.type === "wait") await r.page.waitForTimeout(Math.min(30000, Math.max(0, Number(body.ms || 500))));

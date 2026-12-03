@@ -5,7 +5,7 @@ import { useStore } from './store';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';
-import { ActivityScreen, BrowserScreen, CalendarScreen, FilesScreen, MailScreen } from './Screens';
+import { ActivityScreen, CalendarScreen, ComputerScreen, FilesScreen, MailScreen } from './Screens';
 import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen } from './AgentScreens';
 import { Details } from './Details';
 import type { Section } from './types';
@@ -29,15 +29,14 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   memory: { title: 'Memory', subtitle: 'Context you can inspect, correct or forget.', Screen: MemoryScreen },
-  computer: { title: 'Computer', subtitle: 'Your agents browser and workspace sessions.', Screen: BrowserScreen },
+  computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
   calendar: { title: 'Calendar', subtitle: 'Time for what matters.', Screen: CalendarScreen },
-  browser: { title: 'Browser', subtitle: 'Your connected browsing sessions.', Screen: BrowserScreen },
   files: { title: 'Files', subtitle: 'Documents, forms and filled copies.', Screen: FilesScreen },
 };
 
 export default function AppShell() {
-  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme } = useStore();
+  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme, setComputerTab } = useStore();
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -93,15 +92,12 @@ export default function AppShell() {
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review - ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input - ${activeTask.title}` : activeTask.title) : 'Here when you need me';
-  const desktopUrl = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
-  const computerPill = section === 'chat' ? <button className="computer-pill" onClick={() => open({ type: 'desktop' })}><Monitor size={14} />Desktop - take control<span className="dot" /></button> : null;
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
   const isActive = (id: Section) => section === id
     || (id === 'apps' && ['mail', 'calendar', 'connections'].includes(section))
-    || (id === 'library' && section === 'files')
-    || (id === 'computer' && section === 'browser');
+    || (id === 'library' && section === 'files');
   const openThread = (id: string) => { setThreadId(id); navigate('chat'); setMenuOpen(false); };
   const threadName = threadId === 'main' ? 'Main chat' : threads.find(t => t.id === threadId)?.name || 'Side chat';
 
@@ -125,11 +121,35 @@ export default function AppShell() {
           </button>)}
         </div>
       </div>}
-      {computerPill}
-      <nav className="side-nav">{nav.map(item => <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
-        <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
-      </button>)}</nav>
-      <div style={{ position: 'relative' }}>
+      <div className="row" style={{gap:6,padding:'0 8px 10px'}}>
+        <button className="computer-pill" style={{width:'100%',justifyContent:'space-between',minHeight:34,padding:'6px 12px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />Computer ready</span><span className="dot" /></button>
+      </div>
+      <nav className="side-nav">{nav.map(item => {
+        if (device.isDesktop && item.id === 'computer') {
+          return <div key="sidechats" style={{ position: 'relative' }}>
+            <button className={`side-link ${sideChatsOpen ? 'active' : ''}`} aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)}>
+              <MessagesSquare size={19} strokeWidth={2} /><span>Side chats</span>{activeThreads.length > 0 && <span className="count">{activeThreads.length}</span>}
+            </button>
+            {sideChatsOpen && <div className="side-threads" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, maxHeight: 320, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,.12))', padding: 8, zIndex: 30, flex: 'none', minHeight: 0 }}>
+              <div className="row" style={{ justifyContent: 'space-between', padding: '2px 4px 8px' }}><span className="small strong">Side chats</span><button aria-label="New side chat" title="New side chat" onClick={() => { void newThread(); }} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer'}}><Plus size={16} /></button></div>
+              {activeThreads.map(t => <div key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 8px'}}>
+                <MessagesSquare size={15} />
+                {renaming === t.id
+                  ? <input className="input" value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter'){ renameThread(t.id, renameValue || t.name); setRenaming(null); } if(e.key==='Escape') setRenaming(null); }} style={{flex:1,minWidth:0,padding:'4px 8px',height:30}} autoFocus />
+                  : <button onClick={() => openThread(t.id)} style={{flex:1,minWidth:0,background:'none',border:0,padding:0,color:'inherit',textAlign:'left',cursor:'pointer'}}><span className="truncate" style={{display:'block'}}>{t.name || 'Untitled'}</span></button>}
+                {renaming === t.id
+                  ? <button aria-label="Save rename" title="Save" onClick={() => { renameThread(t.id, renameValue || t.name); setRenaming(null); }} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer'}}><Check size={14} /></button>
+                  : <><button aria-label="Rename side chat" title="Rename" onClick={() => { setRenaming(t.id); setRenameValue(t.name); }} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Rename</button><button aria-label="Delete side chat" title="Delete" onClick={() => archiveThread(t.id, true)} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:14,lineHeight:1}}>−</button></>}
+              </div>)}
+              {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
+            </div>}
+          </div>;
+        }
+        return <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
+          <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
+        </button>;
+      })}</nav>
+      {!device.isDesktop && <div style={{ position: 'relative' }}>
         {sideChatsOpen && <div className="side-threads" style={{ position: 'absolute', bottom: 'calc(100% + 6px)', left: 0, right: 0, maxHeight: 280, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,.12))', padding: 6, zIndex: 30, flex: 'none', minHeight: 0 }}>
           {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessagesSquare size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
           {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
@@ -138,10 +158,10 @@ export default function AppShell() {
           <button className="side-section-toggle" aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:0,color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer'}}>Side chats</button>
           <span className="row" style={{gap:4}}>
             <button aria-label={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} title={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer',fontSize:12}}>{sideChatsOpen ? '-' : '-'}</button>
-            <button aria-label="New side chat" title="New side chat" onClick={() => { setSideChatsOpen(true); newThread(); }}><Plus size={16} /></button>
+            <button aria-label="New side chat" title="New side chat" onClick={() => { setSideChatsOpen(true); void newThread(); }}><Plus size={16} /></button>
           </span>
         </div>
-      </div>
+      </div>}
       <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
     </aside>
 
@@ -157,7 +177,6 @@ export default function AppShell() {
           <div className="topbar-actions">
             {!device.isDesktop && bell}
           </div>
-          {!device.isDesktop && computerPill && <div className="topbar-subrow">{computerPill}</div>}
           {themeOpen && themeAnchor === 'topbar' && <div className="theme-popover" role="dialog" aria-label="Appearance">
             <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
             <div className="small muted" style={{marginBottom:12}}>Choose a premium color setting.</div>
@@ -191,7 +210,7 @@ export default function AppShell() {
     {menuOpen && <Sheet title={agent.identity.name} subtitle={workspace.mode === 'sample' ? 'Your workspace' : workspace.profile.name} onClose={() => setMenuOpen(false)}>
       <div className="stack">
         <Card className="tint"><div className="strong" style={{ marginBottom: 4 }}>Main chat</div><div className="muted" style={{ marginBottom: 12 }}>Your ongoing conversation</div><Btn small primary onClick={() => openThread('main')}>Open main chat</Btn></Card>
-        <Btn soft icon={Plus} onClick={() => { newThread(); setMenuOpen(false); }}>New side chat</Btn>
+        <Btn soft icon={Plus} onClick={() => { void newThread(); setMenuOpen(false); }}>New side chat</Btn>
         <div className="h3">Side chats</div>
         {activeThreads.map(t => <Card key={t.id} style={{ padding: 14 }}><div className="stack tight">
           <button style={{ border: 0, background: 'none', textAlign: 'left', fontWeight: threadId === t.id ? 700 : 500, padding: 0 }} onClick={() => openThread(t.id)}>{t.name || 'Untitled conversation'}</button>
@@ -209,4 +228,5 @@ export default function AppShell() {
     {detail && <Details />}
   </div>;
 }
+
 

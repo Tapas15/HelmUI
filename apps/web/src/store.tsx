@@ -12,7 +12,7 @@ type Ctx = {
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
-  setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
+  setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
@@ -24,6 +24,8 @@ type Ctx = {
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
+  computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
+  desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   shellReady: boolean; shellError?: string;
 };
 
@@ -86,6 +88,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
   const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
+  const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');
   const providerRef = useRef<AiProvider | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const wsRef = useRef(workspace); wsRef.current = workspace;
@@ -184,10 +187,11 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
 
   const notify = (msg: string) => setToast(msg);
+  const [desktopMinimized, setDesktopMinimized] = useState(false);
   const navigate = (s: Section) => { setSection(s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
-  const open = (d?: Detail) => setDetail(d);
+  const open = (d?: Detail) => { if (d?.type === 'computer') setDesktopMinimized(false); setDetail(d); };
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
-  const close = () => setDetail(undefined);
+  const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
   const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
@@ -313,9 +317,22 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   }
 
+  function autoNameThread(tid: string, text: string) {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const name = clean.length > 30 ? `${clean.slice(0, 29).trimEnd()}…` : clean;
+    setThreads(ts => {
+      const t = ts.find(x => x.id === tid);
+      if (!t || t.main || (t.name && t.name !== 'New thread')) return ts;
+      void api.patch(`/v1/threads/${tid}`, { name }).catch((err) => { console.error(err); });
+      return withThreadUpdate(ts, tid, th => ({ ...th, name }));
+    });
+  }
+
   function sendMessage(text: string, attachmentFileIds: string[] = []) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
+    autoNameThread(tid, trimmed);
     if (shellReady && !shellError) { void sendMessageViaBackend(tid, trimmed, attachmentFileIds); return; }
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
     if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
@@ -381,14 +398,18 @@ export function Provider({ children }: { children: ReactNode }) {
       },
     theme, setTheme,
     navigate, open, close, notify, ask, setThreadId, refresh,
-      newThread: () => {
-        void api.post<{ thread: ThreadDto }>('/v1/threads', {}).then(async ({ thread }) => {
-          const t = threadFromDto(thread);
-          setThreads(ts => [t, ...ts]);
-          setThreadId(thread.id);
-          setSection('chat');
-          await loadThreadMessages(thread.id);
-        }).catch((err) => { console.error(err); notify('Failed to create thread.'); });
+      newThread: async (opts) => {
+        try {
+          const res = await api.post<{ thread: ThreadDto }>('/v1/threads', opts?.name ? { name: opts.name } : {});
+          const t = threadFromDto(res.thread);
+          setThreads(ts => [t, ...ts.filter(x => x.id !== t.id)]);
+          if (opts?.select !== false) {
+            setThreadId(res.thread.id);
+            setSection('chat');
+            await loadThreadMessages(res.thread.id);
+          }
+          return res.thread.id;
+        } catch (err) { console.error(err); notify('Failed to create thread.'); return null; }
       },
     renameThread: (id, name) => {
       setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name })));
@@ -457,6 +478,8 @@ export function Provider({ children }: { children: ReactNode }) {
     fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
     computeMode: computeModeByThread[threadId] || 'browser',
     setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
+    computerTab, setComputerTab,
+    desktopMinimized, setDesktopMinimized,
     createBrowser: async (url, mode) => {
       const m = mode || computeModeByThread[threadId] || 'browser';
       const href = browserAddress(url);
@@ -508,7 +531,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError, computerTab, desktopMinimized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

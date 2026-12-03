@@ -15,7 +15,7 @@ export type AgentApi = {
   openBrowser: (url: string) => Promise<void>;
 };
 
-const SECTIONS = ['today', 'chat', 'activity', 'ideas', 'goals', 'apps', 'mail', 'calendar', 'browser', 'files'];
+const SECTIONS = ['today', 'chat', 'activity', 'ideas', 'goals', 'apps', 'mail', 'calendar', 'computer', 'files'];
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}` : s);
 
 export function buildInstructions(w: Workspace, a: AgentWorkspace): string {

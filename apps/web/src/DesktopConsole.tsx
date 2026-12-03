@@ -1,17 +1,40 @@
 // @ts-nocheck
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, ExternalLink, Maximize2, Minimize2, Monitor, RefreshCw } from 'lucide-react';
-import { Btn, ErrorNotice } from './ui';
+import { Btn } from './ui';
+import ChatScreen from './Chat';
+import { useStore } from './store';
 
 export const DESKTOP_URL = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
 
-export function DesktopConsole({ compact = false }: { compact?: boolean }) {
+export function openDesktopWindow() {
+  const url = new URL(window.location.href);
+  url.search = '?view=desktop';
+  url.hash = '';
+  window.open(url.toString(), '_blank', 'noopener,noreferrer');
+}
+
+export function DesktopConsole({ compact = false, minimal = false }: { compact?: boolean; minimal?: boolean }) {
+  const { newThread, setThreadId } = useStore();
   const [frameKey, setFrameKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [computerThreadId, setComputerThreadId] = useState<string | null>(null);
 
-  const openExternal = () => window.open(DESKTOP_URL, '_blank', 'noopener,noreferrer');
+  useEffect(() => {
+    if (!fullscreen) return;
+    const ensure = async () => {
+      if (computerThreadId) { setThreadId(computerThreadId); return; }
+      const id = await newThread({ name: 'Computer', select: false });
+      if (!id) return;
+      setComputerThreadId(id);
+      setThreadId(id);
+    };
+    void ensure();
+  }, [fullscreen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openExternal = () => openDesktopWindow();
   const copyUrl = async () => {
     try {
       await navigator.clipboard?.writeText(DESKTOP_URL);
@@ -21,8 +44,8 @@ export function DesktopConsole({ compact = false }: { compact?: boolean }) {
   };
   const reload = () => { setLoaded(false); setFrameKey((k) => k + 1); };
 
-  return <div className={`desktop-console ${fullscreen ? 'fullscreen' : ''} ${compact ? 'compact' : ''}`}>
-    <div className="desktop-console-head">
+  return <div className={`desktop-console ${fullscreen ? 'fullscreen' : ''} ${compact ? 'compact' : ''} ${minimal ? 'minimal' : ''}`}>
+    {!minimal && <div className="desktop-console-head">
       <div className="row" style={{ gap: 10, minWidth: 0 }}>
         <div className="link-icon" style={{ width: 34, height: 34, background: 'var(--accent-soft)' }}><Monitor size={18} color="var(--accent)" /></div>
         <div style={{ minWidth: 0 }}>
@@ -36,26 +59,93 @@ export function DesktopConsole({ compact = false }: { compact?: boolean }) {
         <Btn small icon={fullscreen ? Minimize2 : Maximize2} onClick={() => setFullscreen((v) => !v)}>{fullscreen ? 'Exit full' : 'Fullscreen'}</Btn>
         <Btn small primary icon={ExternalLink} onClick={openExternal}>Open window</Btn>
       </div>
-    </div>
-    <div className="desktop-console-body">
-      {!loaded && <div className="desktop-console-loading" role="status">
-        <Monitor size={28} color="var(--muted)" />
-        <div style={{ fontWeight: 600 }}>Connecting to live desktop</div>
-        <div className="muted">If it doesnt load, the desktop container may be stopped or embedding may be blocked.</div>
+    </div>}
+    <div className={`desktop-console-main ${fullscreen ? 'with-chat chat-right' : ''}`}>
+      <div className="desktop-console-pane">
+        <div className="desktop-console-body">
+          {!loaded && <div className="desktop-console-loading" role="status">
+            <Monitor size={28} color="var(--muted)" />
+            <div style={{ fontWeight: 600 }}>Connecting to live desktop</div>
+            <div className="muted">If it doesn&apos;t load, the desktop container may be stopped or embedding may be blocked.</div>
+          </div>}
+          <iframe
+            key={frameKey}
+            title="Helm live desktop"
+            src={DESKTOP_URL}
+            className="desktop-console-frame"
+            allow="clipboard-read; clipboard-write; fullscreen"
+            onLoad={() => setLoaded(true)}
+          />
+        </div>
+        {!minimal && <div className="desktop-console-foot">
+          <div className="small muted">Interactive KDE desktop (Selkies). If keyboard/mouse capture feels limited in the popup, use Open window.</div>
+        </div>}
+      </div>
+      {fullscreen && <div className="desktop-console-chat" aria-label="Chat">
+        <div className="desktop-console-chat-inner">{computerThreadId ? <ChatScreen /> : <div className="small muted" style={{padding:16}}>Preparing computer chat...</div>}</div>
       </div>}
-      <iframe
-        key={frameKey}
-        title="Helm live desktop"
-        src={DESKTOP_URL}
-        className="desktop-console-frame"
-        allow="clipboard-read; clipboard-write; fullscreen"
-        onLoad={() => setLoaded(true)}
-      />
-    </div>
-    <div className="desktop-console-foot">
-      <ErrorNotice error={!loaded ? undefined : undefined} />
-      <div className="small muted">Interactive KDE desktop (Selkies). If keyboard/mouse capture feels limited in the popup, use Open window.</div>
     </div>
   </div>;
 }
 
+export function DesktopWindowView() {
+  const { newThread, setThreadId } = useStore() as any;
+  const [frameKey, setFrameKey] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [computerThreadId, setComputerThreadId] = useState<string | null>('main');
+
+  useEffect(() => {
+    setThreadId('main');
+    const ensure = async () => {
+      try {
+        const id = await newThread({ name: 'Computer', select: false });
+        if (id) { setComputerThreadId(id); setThreadId(id); }
+      } catch {}
+    };
+    void ensure();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const t = setTimeout(() => setLoaded(true), 2500);
+    return () => clearTimeout(t);
+  }, [frameKey]);
+
+  const copyUrl = async () => {
+    try { await navigator.clipboard?.writeText(DESKTOP_URL); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+  };
+  const reload = () => { setLoaded(false); setFrameKey((k) => k + 1); };
+
+  return <div className="desktop-window-view">
+    <div className="desktop-console-head">
+      <div className="row" style={{ gap: 10, minWidth: 0 }}>
+        <div className="link-icon" style={{ width: 34, height: 34, background: 'var(--accent-soft)' }}><Monitor size={18} color="var(--accent)" /></div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600 }}>Live desktop</div>
+          <div className="small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DESKTOP_URL}</div>
+        </div>
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <Btn small icon={RefreshCw} onClick={reload}>Refresh</Btn>
+        <Btn small icon={Copy} onClick={() => void copyUrl()}>{copied ? 'Copied' : 'Copy URL'}</Btn>
+        <Btn small primary icon={ExternalLink} onClick={() => window.open(DESKTOP_URL, '_blank', 'noopener,noreferrer')}>Raw desktop</Btn>
+      </div>
+    </div>
+    <div className="desktop-console-main with-chat chat-right desktop-window-main">
+      <div className="desktop-console-pane">
+        <div className="desktop-console-body desktop-window-body">
+          {!loaded && <div className="desktop-console-loading" role="status">
+            <Monitor size={28} color="var(--muted)" />
+            <div style={{ fontWeight: 600 }}>Connecting to live desktop</div>
+            <div className="muted">If it doesn&apos;t load, the desktop container may be stopped or embedding may be blocked.</div>
+          </div>}
+          <iframe key={frameKey} title="Helm live desktop" src={DESKTOP_URL} className="desktop-console-frame desktop-window-frame" allow="clipboard-read; clipboard-write; fullscreen" onLoad={() => setLoaded(true)} />
+        </div>
+        <div className="desktop-console-foot"><div className="small muted">Interactive KDE desktop. Use Raw desktop if embedding is limited.</div></div>
+      </div>
+      <div className="desktop-console-chat desktop-window-chat" aria-label="Chat">
+        <div className="desktop-console-chat-inner">{computerThreadId ? <ChatScreen /> : <div className="small muted" style={{padding:16}}>Preparing computer chat...</div>}</div>
+      </div>
+    </div>
+  </div>;
+}

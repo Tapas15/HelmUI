@@ -1,6 +1,7 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { lazy, Suspense, useEffect, useState } from "react";
 import AppShell from "./App";
+import { DesktopWindowView } from "./DesktopConsole";
 
 // CopilotKit is large, so it is loaded only once we know the runtime is usable.
 // Builds for static hosting (e.g. the Claude artifact preview) set VITE_DISABLE_COPILOT=1,
@@ -27,13 +28,16 @@ async function runtimeAvailable(): Promise<boolean> {
 
 export default function Root() {
   const [copilotEnabled, setCopilotEnabled] = useState(false);
+  const desktopView = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "desktop";
 
   useEffect(() => {
-    if (COPILOT_OFF) return;
+    if (COPILOT_OFF || desktopView) return;
     let active = true;
     runtimeAvailable().then((ok) => { if (active) setCopilotEnabled(ok); });
     return () => { active = false; };
-  }, []);
+  }, [desktopView]);
+
+  if (desktopView) return <DesktopWindowView />;
 
   return (
     <>
@@ -46,4 +50,3 @@ export default function Root() {
     </>
   );
 }
-

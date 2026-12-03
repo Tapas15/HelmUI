@@ -51,7 +51,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
         <Btn small primary onClick={async () => { if (!controlling) await controlBrowser(b.id, 'take_control'); open({ type: 'browser', browser: { ...b, controlState: controlling ? b.controlState : 'human', status: controlling ? b.status : 'human_control' } as any }); }}>{controlling ? 'Open control' : 'Take control'}</Btn>
         <Btn small onClick={() => void controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control')}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
-        {desktop && <Btn small onClick={() => open({ type: 'desktop' })}>Open live desktop</Btn>}
+        {desktop && <Btn small onClick={() => open({ type: 'computer' })}>Open live desktop</Btn>}
       </div>
     </div>
   );
@@ -181,14 +181,6 @@ export default function ChatScreen() {
       <div className="chat-dock">
         {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
         {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
-        <div className="row" style={{gap:8, marginBottom:8, alignItems:'center'}}>
-          <div className="small muted" style={{fontWeight:600}}>Mode</div>
-          <div className="segmented" role="radiogroup" aria-label="Compute mode">
-            <button type="button" className={`seg ${computeMode==='browser'?'active':''}`} onClick={()=>setComputeMode('browser')}>Browser</button>
-            <button type="button" className={`seg ${computeMode==='desktop'?'active':''}`} onClick={()=>setComputeMode('desktop')}>Desktop</button>
-          </div>
-          <div className="small muted">{computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}</div>
-        </div>
         <div className={`composer ${focused ? 'focus' : ''}`}>
           {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
           <div className="composer-row">
@@ -198,7 +190,7 @@ export default function ChatScreen() {
             <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : 'Send message'} title={aiBusy ? 'Stop reply' : 'Send (Enter)'} disabled={!draft.trim() && !aiBusy} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2.2} />}</button>
           </div>
         </div>
-        <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connecting' : aiMode === 'scripted' ? `Demo mode - ${computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}` : `Answering with ${aiLabel} - ${computeMode==='desktop' ? 'Desktop: BrowserOS Neo' : 'Browser: web session'}`}</div>
+        <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connecting' : aiMode === 'scripted' ? 'Demo mode' : `Answering with ${aiLabel}`}</div>
       </div>
     </div>
   );
