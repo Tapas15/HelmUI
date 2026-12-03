@@ -1,24 +1,38 @@
-﻿import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig, createLogger } from "vite";
+import react from "@vitejs/plugin-react";
+
+const logger = createLogger();
+const origError = logger.error.bind(logger);
+logger.error = (msg, options) => {
+  if (typeof msg === "string" && msg.includes("http proxy error") && msg.includes("ECONNREFUSED")) return;
+  origError(msg, options);
+};
+
+function quietProxy(target: string) {
+  return {
+    target,
+    changeOrigin: true,
+    configure: (proxy: any) => {
+      proxy.on("error", (_err: any, _req: any, res: any) => {
+        if (res?.writeHead && !res.headersSent) {
+          res.writeHead(502, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { code: "backend_unavailable", message: "Payload API is not running", retryable: true } }));
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig({
+  customLogger: logger,
   plugins: [react()],
   server: {
     host: true,
     port: 5173,
     proxy: {
-      '/api/copilotkit': {
-        target: 'http://localhost:8787',
-        changeOrigin: true,
-      },
-      '/api/chat': {
-        target: 'http://localhost:8787',
-        changeOrigin: true,
-      },
-      '/v1': {
-        target: 'http://localhost:8787',
-        changeOrigin: true,
-      },
+      "/api/copilotkit": quietProxy("http://localhost:8787"),
+      "/api/chat": quietProxy("http://localhost:8787"),
+      "/v1": quietProxy("http://localhost:8787"),
     },
   },
   preview: {
@@ -26,7 +40,7 @@ export default defineConfig({
     port: 4173,
   },
   build: {
-    outDir: 'dist',
+    outDir: "dist",
     emptyOutDir: true,
   },
-})
+});

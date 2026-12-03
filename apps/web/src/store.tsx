@@ -87,6 +87,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
+  const backendUnavailableRef = useRef(false);
   const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
   const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');
   const providerRef = useRef<AiProvider | null>(null);
@@ -134,14 +135,16 @@ export function Provider({ children }: { children: ReactNode }) {
   };
 
   const refreshBrowserSessions = async () => {
+    if (backendUnavailableRef.current) return;
     try {
       const [b, d] = await Promise.all([
-        api.get<{ sessions: BrowserSessionDto[] }>('/v1/browser/sessions').catch(() => ({ sessions: [] as BrowserSessionDto[] })),
-        api.get<{ sessions: BrowserSessionDto[] }>('/v1/computer/sessions').catch(() => ({ sessions: [] as BrowserSessionDto[] })),
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/browser/sessions').catch((e) => { if (e instanceof ApiClientError && e.code === 'backend_unavailable') backendUnavailableRef.current = true; return null; }),
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/computer/sessions').catch((e) => { if (e instanceof ApiClientError && e.code === 'backend_unavailable') backendUnavailableRef.current = true; return null; }),
       ]);
-      const sessions = [...(b.sessions || []), ...(d.sessions || [])].map(browserSessionFromDto).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      if (backendUnavailableRef.current || (!b && !d)) return;
+      const sessions = [...(b?.sessions || []), ...(d?.sessions || [])].map(browserSessionFromDto).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
       setWorkspace(w => ({ ...w, browsers: sessions }));
-    } catch (err) { console.error(err); }
+    } catch { /* backend unavailable */ }
   };
 
   const bootstrapShell = async () => {
@@ -156,11 +159,16 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ activity: ActivityDto[] }>('/v1/activity').catch(() => ({ activity: [] as ActivityDto[] })),
       ]);
       applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || []);
+      backendUnavailableRef.current = false;
+      setShellError(undefined);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
       setThreadId(active);
-      await Promise.all([loadThreadMessages(active), refreshBrowserSessions()]);
+      await loadThreadMessages(active);
+      void refreshBrowserSessions();
     } catch (err) {
-      const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell';
+      const isUnavailable = err instanceof ApiClientError && (err.code === 'backend_unavailable' || err.status === 502 || err.status === 503);
+      backendUnavailableRef.current = isUnavailable;
+      const msg = isUnavailable ? undefined : (err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell');
       setShellError(msg);
       setShellReady(true);
     }
@@ -169,10 +177,10 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!shellReady) return;
+    if (!shellReady || shellError) return;
     const t = setInterval(() => { void refreshBrowserSessions(); }, 4000);
     return () => clearInterval(t);
-  }, [shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shellReady, !!shellError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {
