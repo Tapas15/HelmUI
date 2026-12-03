@@ -15,8 +15,8 @@ export default function CopilotLayer({ runtimeUrl }: { runtimeUrl: string }) {
     <CopilotKit runtimeUrl={runtimeUrl} agent="helm">
       <Bridge />
       <CopilotPopup
-        instructions="You are Helm, a helpful workspace assistant. Help the user plan, summarize, draft, and navigate their workspace. Do not take external actions without explicit user confirmation."
-        labels={{ title: "Helm Assistant", initial: "How can I help in your workspace?" }}
+        instructions="You are Helm's Copilot assistant. For actions that should appear in the main Helm chat timeline (browser/desktop sessions, generative UI cards, approvals, task runs), call ask_helm or open_browser_session/render_generative_ui so they execute through the same persisted /v1/chat/runs SSE backend path. Do not claim external actions are done without backend approval. Keep responses concise."
+        labels={{ title: "Helm Copilot", initial: "Ask me to open browser/desktop, render UI, or work in main chat." }}
       />
     </CopilotKit>
   );
