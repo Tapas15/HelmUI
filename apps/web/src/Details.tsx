@@ -227,17 +227,17 @@ function DesktopSessionSheet({ browser }: { browser: any }) {
   const { close, closeBrowser, open, controlBrowser, workspace } = useStore();
   const b = workspace.browsers.find((x: any) => x.id === browser.id && x.mode === 'desktop') || browser;
   const controlling = b.controlState === 'human' || b.status === 'human_control';
-  return <Sheet title={b.title || 'Desktop computer'} subtitle={`${b.status} - ${b.url || 'desktop session'}`} onClose={close} wide>
+  return <Sheet title={b.title || 'Computer session'} subtitle={`${b.status} - ${b.url || 'desktop session'}`} onClose={close} wide>
     <div className="stack">
       <div className="row" style={{flexWrap:'wrap'}}>
-        <Chip>Desktop computer</Chip>
+        <Chip>Computer session</Chip>
         <Chip tint={controlling ? 'var(--violet-soft)' : 'var(--bg)'}>{controlling ? 'Human control' : 'Agent control'}</Chip>
         <Btn primary icon={Monitor} onClick={async ()=>{ const next = controlling ? 'return_to_agent' : 'take_control'; await controlBrowser(b.id, next as any); }}>{controlling ? 'Return to agent' : 'Take control'}</Btn>
         <Btn icon={ExternalLink} onClick={()=>open({ type: 'computer' })}>Open full desktop</Btn>
         {b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ void closeBrowser(b.id); close(); }}>Close session</Btn>}
       </div>
       <Card style={{padding:12,display:'flex',flexDirection:'column',gap:8}}>
-        <div className="small muted">Live interactive desktop computer. Take control, then click/type/scroll directly in the embedded desktop.</div>
+        <div className="small muted">Live interactive computer session. Take control, then click/type/scroll directly in the embedded desktop.</div>
       </Card>
       <Card style={{padding:0,overflow:'hidden', position:'relative'}}>
         {controlling
@@ -252,7 +252,7 @@ function DesktopSessionSheet({ browser }: { browser: any }) {
 function DesktopSessionPreview({ sessionId }: { sessionId: string }) {
   const [shotKey, setShotKey] = useState(0);
   useEffect(() => { const t = setInterval(() => setShotKey(k => k + 1), 3000); return () => clearInterval(t); }, [sessionId]);
-  return <img src={`/v1/computer/sessions/${encodeURIComponent(sessionId)}/screenshot?t=${shotKey}`} alt="Desktop computer preview" style={{width:'100%', display:'block', background:'#111', minHeight:320, maxHeight:560, objectFit:'contain'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />;
+  return <img src={`/v1/computer/sessions/${encodeURIComponent(sessionId)}/screenshot?t=${shotKey}`} alt="Computer session preview" style={{width:'100%', display:'block', background:'#111', minHeight:320, maxHeight:560, objectFit:'contain'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />;
 }
 
 function BrowserSheet() {

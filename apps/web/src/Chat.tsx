@@ -42,7 +42,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
   return (
     <div className={`thread-card ${liveDesktop ? 'thread-card-desktop-live' : ''}`}>
       <div className="row" style={{justifyContent:'space-between'}}>
-        <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Desktop computer' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
+        <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Computer session' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
         <span className="chip">{b.status}</span>
       </div>
       <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)' }}>
@@ -52,7 +52,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
       </div>
       <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
         <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
-        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Desktop computer' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
         <Btn small primary onClick={async () => {

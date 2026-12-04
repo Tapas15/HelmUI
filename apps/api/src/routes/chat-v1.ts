@@ -48,7 +48,7 @@ async function recordAction(userId: string, title: string, kind: string, data: R
 async function createBrowserSession(userId: string, threadId: string, url: string, mode: "browser"|"desktop", title?: string) {
   const now = new Date();
   const id = mode === "desktop" ? newId("dks") : newId("brs");
-  const row = { id, userId, threadId, mode, provider: mode==="desktop" ? "kde-browseros-neo" : "playwright-worker", status: "starting", controlState: "agent", title: title?.trim() || (mode==="desktop"?"Desktop session":"Browser session"), url, screenshotArtifactId: null, lastError: null, metadata: {}, createdAt: now, updatedAt: now, closedAt: null } as any;
+  const row = { id, userId, threadId, mode, provider: mode==="desktop" ? "kde-desktop" : "playwright-worker", status: "starting", controlState: "agent", title: title?.trim() || (mode==="desktop"?"Desktop session":"Browser session"), url, screenshotArtifactId: null, lastError: null, metadata: {}, createdAt: now, updatedAt: now, closedAt: null } as any;
   await getDb().insert(browserSessions).values(row);
   await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "created", title: "Session created", detail: url, metadata: { mode, provider: row.provider }, createdAt: now });
   if (mode === "browser") {
@@ -66,24 +66,16 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, id));
       const escapedUrl = (url || "").replace(/'/g, "'\\''");
-      const cmd = [
-        "set -e",
-        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
-        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
-        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
-        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw \"$XDG_RUNTIME_DIR\" || true",
-        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox ${escapedUrl ? `'${escapedUrl}'` : ""} >/tmp/browserclaw.log 2>&1 &`,
-        "  sleep 2",
-        "fi",
-        escapedUrl ? `curl -s -X PUT "http://127.0.0.1:9110/json/new?${encodeURI(url || "")}" >/dev/null || true` : "true",
-        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
-        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
-      ].join("\n");
-      const bash = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
-      if (!bash.ok) {
-        const err = (bash.body as any)?.error || { code: "kde_error", message: "Desktop command failed", retryable: true };
-        await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
-        await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session command failed", detail: String(err.message || "KDE error"), metadata: { mode, status: bash.status, error: err }, createdAt: new Date() });
+      const cmd = url
+        ? `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`
+        : "true";
+      if (cmd !== "true") {
+        const bash = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+        if (!bash.ok) {
+          const err = (bash.body as any)?.error || { code: "kde_error", message: "Desktop command failed", retryable: true };
+          await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+          await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session command failed", detail: String(err.message || "KDE error"), metadata: { mode, status: bash.status, error: err }, createdAt: new Date() });
+        }
       }
     } else {
       const err = (wake.body as any)?.error || { code: "kde_unavailable", message: "KDE control unavailable", retryable: true };

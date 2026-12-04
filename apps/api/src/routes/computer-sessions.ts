@@ -17,7 +17,7 @@ const createSchema = z.object({
 }).strict();
 
 const actionSchema = z.object({
-  type: z.enum(["open_url", "launch_browseros_neo", "focus_browseros_neo", "click", "type", "key", "scroll", "wait", "screenshot"]),
+  type: z.enum(["open_url", "click", "type", "key", "scroll", "wait", "screenshot"]),
   url: z.string().url().optional(),
   x: z.number().optional(),
   y: z.number().optional(),
@@ -77,36 +77,23 @@ computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema)
     }
     const now = new Date();
     const row = {
-      id: newId("dks"), userId, threadId: body.threadId ?? null, mode: "desktop", provider: "kde-browseros-neo",
-      status: "starting", controlState: "agent", title: body.title?.trim() || "Desktop session (BrowserOS Neo)", url: body.url || "",
+      id: newId("dks"), userId, threadId: body.threadId ?? null, mode: "desktop", provider: "kde-desktop",
+      status: "starting", controlState: "agent", title: body.title?.trim() || "Desktop session", url: body.url || "",
       screenshotArtifactId: null, lastError: null,
-      metadata: { desktop: "browseros-neo" },
+      metadata: { desktop: "kde" },
       createdAt: now, updatedAt: now, closedAt: null,
     };
     await getDb().insert(browserSessions).values(row);
     await appendEvent(userId, row.id, "created", "Desktop session created", row.url, { mode: "desktop", provider: row.provider });
-    // Best-effort wake: launch/focus BrowserOS Neo via control-api (Desktop mode = Neo only)
+    // Best-effort wake: verify KDE control API is reachable
     const wake = await kdeControl("/info");
     if (wake.ok) {
       await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
-      const cmd = [
-        "set -e",
-        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
-        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
-        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
-        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
-        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox ${body.url ? `'${body.url.replace(/'/g, "'\\''")}'` : ""} >/tmp/browserclaw.log 2>&1 &`,
-        "  sleep 2",
-        body.url ? `  curl -s -X PUT "http://127.0.0.1:9110/json/new?${body.url.replace(/"/g, '%22')}" >/dev/null || true` : "  true",
-        "fi",
-        body.url ? `curl -s -X PUT "http://127.0.0.1:9110/json/new?${body.url.replace(/"/g, '%22')}" >/dev/null || true` : "true",
-        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
-        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
-      ].join("\n");
-      await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (body.url) {
+        const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(body.url)} >/tmp/desktop-open.log 2>&1 &`;
+        await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
         await getDb().update(browserSessions).set({ url: body.url, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
-        await appendEvent(userId, row.id, "navigated", "BrowserOS Neo open requested", body.url);
+        await appendEvent(userId, row.id, "navigated", "Desktop open requested", body.url);
       }
     } else if (wake.status !== 503) {
       await getDb().update(browserSessions).set({ status: "error", lastError: (wake.body as any)?.error || { code: "kde_error", message: "KDE control unavailable", retryable: true }, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
@@ -126,7 +113,7 @@ computerSessionsRouter.get("/sessions/:id/observe", requireAuth, async (req, res
     const r = await kdeControl("/observe");
     if (!r.ok) return res.status(r.status).json(r.body);
     await appendEvent(session.userId, session.id, "read", "Desktop observed");
-    res.json({ sessionId: session.id, mode: "desktop", provider: "kde-browseros-neo", observe: r.body });
+    res.json({ sessionId: session.id, mode: "desktop", provider: "kde-desktop", observe: r.body });
   } catch (err) { next(err); }
 });
 
@@ -158,36 +145,9 @@ computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(ac
     if (body.type === "open_url") {
       const url = String(body.url || "");
       if (!/^https?:\/\//i.test(url)) throw new AppError({ code: "invalid_request", message: "open_url requires http(s) url", status: 400, retryable: false });
-      const cmd = [
-        "set -e",
-        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
-        "if pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
-        `  curl -s -X PUT "http://127.0.0.1:9110/json/new?${url.replace(/"/g, '%22')}" >/dev/null || true`,
-        "else",
-        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
-        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
-        `  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox '${url.replace(/'/g, "'\\''")}' >/tmp/browserclaw.log 2>&1 &`,
-        "  sleep 2",
-        "fi",
-        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
-        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
-      ].join("\n");
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
       r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
       if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
-    } else if (body.type === "launch_browseros_neo" || body.type === "focus_browseros_neo") {
-      const cmd = [
-        "set -e",
-        "export DISPLAY=:1 HOME=/config XDG_CONFIG_HOME=/config/.config XDG_CACHE_HOME=/config/.cache XDG_DATA_HOME=/config/.local/share XDG_RUNTIME_DIR=/config/.XDG",
-        "if ! pgrep -af '/usr/lib/browserclaw/browserclaw' >/dev/null 2>&1; then",
-        "  rm -f /config/.config/browser-claw/SingletonLock /config/.config/browser-claw/SingletonSocket /config/.config/browser-claw/SingletonCookie",
-        "  mkdir -p /config/.browserclaw /config/.browserclaw/logs && chown -R abc:abc /config/.browserclaw || true",
-        "  nohup s6-setuidgid abc env DISPLAY=$DISPLAY HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/browserclaw --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox >/tmp/browserclaw.log 2>&1 &",
-        "  sleep 2",
-        "fi",
-        "wid=$(xdotool search --class browserclaw 2>/dev/null | head -1 || true)",
-        "if [ -n \"$wid\" ]; then xdotool windowmap $wid; xdotool windowmove $wid 0 0; xdotool windowsize $wid 1220 700; xdotool windowactivate --sync $wid || true; fi",
-      ].join("\n");
-      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
     } else if (body.type === "click") {
       r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: body.x, y: body.y, button: body.button || "left" }) });
     } else if (body.type === "type") {
@@ -220,7 +180,7 @@ computerSessionsRouter.post("/sessions/:id/control", requireAuth, validateBody(c
       status: action === "take_control" ? "human_control" : "agent_resumed",
       updatedAt: new Date(),
     }).where(eq(browserSessions.id, id));
-    await appendEvent(userId, id, action === "take_control" ? "take_control" : "returned", action === "take_control" ? "Human took control (Desktop/Neo)" : "Returned to agent (Desktop/Neo)");
+    await appendEvent(userId, id, action === "take_control" ? "take_control" : "returned", action === "take_control" ? "Human took control (Desktop)" : "Returned to agent (Desktop)");
     res.json({ session: toDto(await getOwnedSession(userId, id)) });
   } catch (err) { next(err); }
 });

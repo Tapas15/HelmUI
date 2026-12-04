@@ -315,7 +315,7 @@ export const browserSessions = pgTable("browser_sessions", {
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   threadId: varchar("thread_id", { length: 64 }).references(() => threads.id, { onDelete: "set null" }),
   mode: varchar("mode", { length: 16 }).notNull(), // browser | desktop
-  provider: varchar("provider", { length: 64 }).notNull(), // playwright-worker | kde-browseros-neo
+  provider: varchar("provider", { length: 64 }).notNull(), // playwright-worker | kde-desktop
   status: varchar("status", { length: 32 }).notNull().default("starting"),
   controlState: varchar("control_state", { length: 32 }).notNull().default("agent"),
   title: varchar("title", { length: 300 }).notNull().default(""),
