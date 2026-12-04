@@ -7,6 +7,7 @@ import { AssistantMarkdown } from './markdown';
 import { statusLabel } from './utils';
 import { UiCardView } from './GenerativeCards';
 import type { ChatCard, ChoicePanel, UiCard } from './types';
+import { DesktopConsole } from './DesktopConsole';
 
 function TaskCardInline({ taskId }: { taskId: string }) {
   const { agent, open } = useStore();
@@ -23,35 +24,50 @@ function TaskCardInline({ taskId }: { taskId: string }) {
 function BrowserCardInline({ browserId }: { browserId: string }) {
   const { workspace, open, controlBrowser } = useStore();
   const [shot, setShot] = useState(0);
+  const [showDesktopLive, setShowDesktopLive] = useState(false);
   const b = workspace.browsers.find((x) => x.id === browserId) || workspace.browsers[0];
   useEffect(() => {
     if (!b || b.status === 'closed') return;
+    if (b.mode === 'desktop' && (showDesktopLive || b.controlState === 'human' || b.status === 'human_control')) return;
     const t = setInterval(() => setShot(s => s + 1), 3000);
     return () => clearInterval(t);
-  }, [b?.id, b?.status]);
+  }, [b?.id, b?.status, b?.mode, b?.controlState, showDesktopLive]);
   if (!b) return null;
   const desktop = b.mode === 'desktop';
   const controlling = b.controlState === 'human' || b.status === 'human_control';
+  const liveDesktop = desktop && (showDesktopLive || controlling);
   const shotUrl = desktop
     ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`
     : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`;
   return (
-    <div className="thread-card">
+    <div className={`thread-card ${liveDesktop ? 'thread-card-desktop-live' : ''}`}>
       <div className="row" style={{justifyContent:'space-between'}}>
-        <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Desktop (BrowserOS Neo)' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
+        <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Desktop computer' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
         <span className="chip">{b.status}</span>
       </div>
       <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)' }}>
-        <img src={shotUrl} alt="Live browser preview" style={{width:'100%', display:'block', minHeight:180, maxHeight:320, objectFit:'contain', background:'#111'}} onError={(e:any)=>{ e.currentTarget.style.opacity='0.25'; }} />
+        {liveDesktop
+          ? <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>
+          : <img src={shotUrl} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display:'block', minHeight:180, maxHeight:320, objectFit:'contain', background:'#111'}} onError={(e:any)=>{ e.currentTarget.style.opacity='0.25'; }} />}
       </div>
       <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
         <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
-        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Desktop computer' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
-        <Btn small primary onClick={async () => { if (!controlling) await controlBrowser(b.id, 'take_control'); open({ type: 'browser', browser: { ...b, controlState: controlling ? b.controlState : 'human', status: controlling ? b.status : 'human_control' } as any }); }}>{controlling ? 'Open control' : 'Take control'}</Btn>
-        <Btn small onClick={() => void controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control')}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
-        {desktop && <Btn small onClick={() => open({ type: 'computer' })}>Open live desktop</Btn>}
+        <Btn small primary onClick={async () => {
+          if (desktop) {
+            setShowDesktopLive(true);
+            if (!controlling) await controlBrowser(b.id, 'take_control');
+            return;
+          }
+          if (!controlling) await controlBrowser(b.id, 'take_control');
+          open({ type: 'browser', browser: { ...b, controlState: 'human', status: 'human_control' } as any });
+        }}>{desktop ? (controlling ? 'Desktop control active' : 'Open control desktop') : (controlling ? 'Open control' : 'Take control')}</Btn>
+        <Btn small onClick={async () => {
+          if (desktop && controlling) setShowDesktopLive(false);
+          await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
+        }}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
       </div>
     </div>
   );

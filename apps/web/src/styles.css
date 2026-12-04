@@ -454,6 +454,9 @@ html.desktop .chat { min-height: calc(100dvh - 84px); }
 .msg.user { background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 6px; }
 .msg.assistant { white-space: normal; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; max-width: min(95%, 660px); box-shadow: var(--shadow-sm); }
 .msg-card { width: min(95%, 520px); }
+.msg-card:has(.thread-card-desktop-live) { width: 100%; max-width: none; margin-left: 0; margin-right: 0; align-self: stretch; }
+.msg-card:has(.thread-card-desktop-live) .thread-card { width: 100%; max-width: none; }
+.msg-card:has(.desktop-console) { width: min(100%, 920px); }
 .typing { display: inline-flex; gap: 5px; padding: 15px 16px; }
 .typing span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: .6; animation: blink 1.2s infinite ease-in-out; }
 .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
@@ -575,6 +578,11 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
 .sheet.floating.minimized .sheet-title { font-size: 14px; line-height: 18px; }
 .sheet.floating.minimized .icon-btn { width: 28px; height: 28px; }
 .sheet.floating.minimized .sheet-body { display: none; }
+.thread-card .desktop-console.minimal { height: 100%; border: 0; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; }
+.thread-card .desktop-console.minimal .desktop-console-main,
+.thread-card .desktop-console.minimal .desktop-console-pane,
+.thread-card .desktop-console.minimal .desktop-console-body { flex: 1; min-height: 0; height: 100%; }
+.thread-card .desktop-console.minimal .desktop-console-frame { min-height: 0; height: 100%; }
 .desktop-console-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #e6edf3; background: linear-gradient(180deg, rgba(17,20,24,.92), rgba(17,20,24,.82)); pointer-events: none; }
 .desktop-console-loading .muted { color: #b8c4cf; max-width: 520px; }
 .desktop-console-foot { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--surface); }

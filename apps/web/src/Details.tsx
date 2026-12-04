@@ -123,27 +123,22 @@ function FileSheet() {
   </Sheet>;
 }
 
-function BrowserSheet() {
-  const { detail, close, closeBrowser, open, controlBrowser, workspace } = useStore();
+function PlaywrightBrowserSheet({ browser }: { browser: any }) {
+  const { close, closeBrowser, controlBrowser, workspace } = useStore();
   const [shotKey, setShotKey] = useState(0);
-  const [nav, setNav] = useState('');
+  const [nav, setNav] = useState(browser?.url || '');
   const [typing, setTyping] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
-  if (detail?.type !== 'browser') return null;
-  const b = workspace.browsers.find(x => x.id === detail.browser.id) || detail.browser;
+  const b = workspace.browsers.find((x: any) => x.id === browser.id && x.mode !== 'desktop') || browser;
   const controlling = b.controlState === 'human' || b.status === 'human_control';
-  const shotBase = b.mode === 'desktop'
-    ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot`
-    : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot`;
-  const screenshotUrl = `${shotBase}?t=${shotKey}`;
+  const screenshotUrl = `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shotKey}`;
   useEffect(() => { setNav(b.url || ''); }, [b.id, b.url]);
   useEffect(() => {
-    if (detail?.type !== 'browser') return;
     const t = setInterval(() => setShotKey(k => k + 1), controlling ? 1500 : 3500);
     return () => clearInterval(t);
-  }, [detail?.type, b.id, controlling]);
+  }, [b.id, controlling]);
   const send = async (path: string, body: any) => {
     setBusy(true); setErr('');
     try {
@@ -154,8 +149,8 @@ function BrowserSheet() {
     } catch (e: any) { setErr(e?.message || String(e)); }
     finally { setBusy(false); }
   };
-  const navPath = b.mode === 'desktop' ? `/v1/computer/sessions/${b.id}/action` : `/v1/browser/sessions/${b.id}/navigate`;
-  const inputPath = b.mode === 'desktop' ? `/v1/computer/sessions/${b.id}/action` : `/v1/browser/sessions/${b.id}/input`;
+  const navPath = `/v1/browser/sessions/${b.id}/navigate`;
+  const inputPath = `/v1/browser/sessions/${b.id}/input`;
   useEffect(() => { if (controlling) previewRef.current?.focus(); }, [controlling, b.id]);
   const clickShot = async (e: any) => {
     if (!controlling) return;
@@ -184,7 +179,7 @@ function BrowserSheet() {
     if (!key && !printable) return;
     e.preventDefault();
     e.stopPropagation();
-    if (printable) await send(inputPath, { type: b.mode === 'desktop' ? 'type' : 'text', text: e.key, actor: 'human' });
+    if (printable) await send(inputPath, { type: 'text', text: e.key, actor: 'human' });
     else if (key) await send(inputPath, { type: 'key', key, actor: 'human' });
   };
   const onPreviewPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
@@ -192,56 +187,82 @@ function BrowserSheet() {
     const text = e.clipboardData?.getData('text');
     if (!text) return;
     e.preventDefault();
-    await send(inputPath, { type: b.mode === 'desktop' ? 'type' : 'text', text, actor: 'human' });
+    await send(inputPath, { type: 'text', text, actor: 'human' });
   };
-  return <Sheet title={b.title} subtitle={`${b.status} - ${b.url}`} onClose={close} wide>
+  return <Sheet title={b.title || 'Browser session'} subtitle={`${b.status} - ${b.url || 'about:blank'}`} onClose={close} wide>
     <div className="stack">
       <div className="row" style={{flexWrap:'wrap'}}>
-        <Chip>{b.mode === 'desktop' ? 'Desktop / BrowserOS Neo' : 'Browser / Playwright'}</Chip>
+        <Chip>Browser / Playwright</Chip>
         <Chip tint={controlling ? 'var(--violet-soft)' : 'var(--bg)'}>{controlling ? 'Human control' : 'Agent control'}</Chip>
         <Btn primary icon={Monitor} onClick={async ()=>{ const next = controlling ? 'return_to_agent' : 'take_control'; await controlBrowser(b.id, next as any); }}>{controlling ? 'Return to agent' : 'Take control'}</Btn>
-        {b.mode === 'desktop'
-          ? <Btn icon={Monitor} onClick={()=>open({ type: 'computer' })}>Open live desktop</Btn>
-          : <Btn icon={ExternalLink} onClick={()=>window.open(b.url,'_blank','noopener,noreferrer')}>Open URL (separate browser)</Btn>}
+        <Btn icon={ExternalLink} onClick={()=>window.open(b.url,'_blank','noopener,noreferrer')}>Open URL (separate browser)</Btn>
         {b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ void closeBrowser(b.id); close(); }}>Close session</Btn>}
       </div>
       <Card style={{padding:12,display:'flex',flexDirection:'column',gap:8}}>
-        <div className="small muted">{b.mode === 'desktop' ? 'Live desktop preview below. Take control, click the preview to focus, then type/click/scroll directly; Open desktop for full Selkies takeover.' : 'Live preview is the real Playwright session. Click Take control, click a field in the preview, then type directly (keyboard/paste supported) or use controls below. Opening the URL in a separate tab is a different browser and will not clear this session CAPTCHA.'}</div>
+        <div className="small muted">Live preview is the real Playwright session. Click Take control, click a field in the preview, then type directly (keyboard/paste supported) or use controls below. Opening the URL in a separate tab is a different browser and will not clear this session CAPTCHA.</div>
         <div className="row" style={{gap:8}}>
           <input className="field" value={nav} onChange={(e:any)=>setNav(e.target.value)} placeholder="https://example.com" style={{flex:1}} />
-          <Btn small primary disabled={busy || !nav.trim()} onClick={()=>void send(navPath, b.mode === 'desktop' ? { type:'open_url', url: nav.trim(), actor: controlling ? 'human':'agent' } : { url: nav.trim(), actor: controlling ? 'human':'agent' })}>Navigate</Btn>
+          <Btn small primary disabled={busy || !nav.trim()} onClick={()=>void send(navPath, { url: nav.trim(), actor: controlling ? 'human':'agent' })}>Navigate</Btn>
           <Btn small disabled={busy} onClick={()=>setShotKey(k=>k+1)}>Refresh</Btn>
         </div>
         <div className="row" style={{gap:8}}>
           <input className="field" value={typing} onChange={(e:any)=>setTyping(e.target.value)} placeholder="Type text..." style={{flex:1}} />
-          <Btn small disabled={busy || !typing.trim()} onClick={async ()=>{ await send(inputPath, { type: b.mode === 'desktop' ? 'type' : 'text', text: typing, actor: controlling ? 'human':'agent' }); setTyping(''); }}>Send text</Btn>
+          <Btn small disabled={busy || !typing.trim()} onClick={async ()=>{ await send(inputPath, { type: 'text', text: typing, actor: controlling ? 'human':'agent' }); setTyping(''); }}>Send text</Btn>
           <Btn small disabled={busy} onClick={async ()=>{ await send(inputPath, { type:'key', key:'Control+A', actor: controlling ? 'human':'agent' }); await send(inputPath, { type:'key', key:'Backspace', actor: controlling ? 'human':'agent' }); setTyping(''); }}>Clear field</Btn>
           <Btn small disabled={busy} onClick={()=>void send(inputPath, { type:'scroll', deltaY: 500, actor: controlling ? 'human':'agent' })}>Scroll</Btn>
         </div>
         <ErrorNotice error={err} />
       </Card>
       <Card style={{padding:0,overflow:'hidden', position:'relative'}}>
-        {b.mode === 'desktop' ? (
-          <div ref={previewRef} tabIndex={controlling ? 0 : -1} onKeyDown={onPreviewKeyDown} onPaste={onPreviewPaste} style={{outline: controlling ? '2px solid transparent' : 'none'}}>
-            <div style={{padding:'10px 12px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-              <div className="small muted">Live desktop (BrowserOS Neo) - refreshes automatically. Click to focus, then type/click/scroll directly when in human control.</div>
-              <div className="row" style={{gap:6}}>
-                <Btn small onClick={()=>void send(`/v1/computer/sessions/${b.id}/action`, { type:'focus_browseros_neo', actor: controlling ? 'human':'agent' })}>Focus Neo</Btn>
-                <Btn small onClick={()=>open({ type: 'computer' })}>Open live desktop</Btn>
-              </div>
-            </div>
-            <img src={screenshotUrl} alt="Desktop session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:320, maxHeight:560, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />
-          </div>
-        ) : (
-          <div ref={previewRef} tabIndex={controlling ? 0 : -1} onKeyDown={onPreviewKeyDown} onPaste={onPreviewPaste} style={{outline: controlling ? '2px solid transparent' : 'none'}}>
-            <img src={screenshotUrl} alt="Browser session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />
-          </div>
-        )}
+        <div ref={previewRef} tabIndex={controlling ? 0 : -1} onKeyDown={onPreviewKeyDown} onPaste={onPreviewPaste} style={{outline: controlling ? '2px solid transparent' : 'none'}}>
+          <img src={screenshotUrl} alt="Browser session screenshot" onClick={clickShot} style={{width:'100%', display:'block', background:'#111', minHeight:280, objectFit:'contain', cursor: controlling ? 'crosshair' : 'default'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />
+        </div>
       </Card>
-      <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: clicks/type/scroll are sent as human actions. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly; Return to agent resumes same session.'}</div></Card>
+      <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'playwright-worker'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: clicks/type/scroll are sent as human actions. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly; Return to agent resumes same session.'}</div></Card>
     </div>
   </Sheet>;
 }
+
+function DesktopSessionSheet({ browser }: { browser: any }) {
+  const { close, closeBrowser, open, controlBrowser, workspace } = useStore();
+  const b = workspace.browsers.find((x: any) => x.id === browser.id && x.mode === 'desktop') || browser;
+  const controlling = b.controlState === 'human' || b.status === 'human_control';
+  return <Sheet title={b.title || 'Desktop computer'} subtitle={`${b.status} - ${b.url || 'desktop session'}`} onClose={close} wide>
+    <div className="stack">
+      <div className="row" style={{flexWrap:'wrap'}}>
+        <Chip>Desktop computer</Chip>
+        <Chip tint={controlling ? 'var(--violet-soft)' : 'var(--bg)'}>{controlling ? 'Human control' : 'Agent control'}</Chip>
+        <Btn primary icon={Monitor} onClick={async ()=>{ const next = controlling ? 'return_to_agent' : 'take_control'; await controlBrowser(b.id, next as any); }}>{controlling ? 'Return to agent' : 'Take control'}</Btn>
+        <Btn icon={ExternalLink} onClick={()=>open({ type: 'computer' })}>Open full desktop</Btn>
+        {b.status!=='closed' && <Btn danger icon={X} onClick={()=>{ void closeBrowser(b.id); close(); }}>Close session</Btn>}
+      </div>
+      <Card style={{padding:12,display:'flex',flexDirection:'column',gap:8}}>
+        <div className="small muted">Live interactive desktop computer. Take control, then click/type/scroll directly in the embedded desktop.</div>
+      </Card>
+      <Card style={{padding:0,overflow:'hidden', position:'relative'}}>
+        {controlling
+          ? <div style={{ minHeight: 560, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>
+          : <DesktopSessionPreview sessionId={b.id} />}
+      </Card>
+      <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: use the embedded live desktop above. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly in the live desktop.'}</div></Card>
+    </div>
+  </Sheet>;
+}
+
+function DesktopSessionPreview({ sessionId }: { sessionId: string }) {
+  const [shotKey, setShotKey] = useState(0);
+  useEffect(() => { const t = setInterval(() => setShotKey(k => k + 1), 3000); return () => clearInterval(t); }, [sessionId]);
+  return <img src={`/v1/computer/sessions/${encodeURIComponent(sessionId)}/screenshot?t=${shotKey}`} alt="Desktop computer preview" style={{width:'100%', display:'block', background:'#111', minHeight:320, maxHeight:560, objectFit:'contain'}} onError={(e)=>{ (e.currentTarget as HTMLImageElement).style.opacity='0.2'; }} />;
+}
+
+function BrowserSheet() {
+  const { detail } = useStore();
+  if (detail?.type !== 'browser') return null;
+  const b = detail.browser;
+  if (b?.mode === 'desktop') return <DesktopSessionSheet browser={b} />;
+  return <PlaywrightBrowserSheet browser={b} />;
+}
+
 function DelegateSheet() {
   const { detail, close, delegateTask, open } = useStore();
   const [title, setTitle] = useState('');
