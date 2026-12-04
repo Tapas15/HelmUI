@@ -7,6 +7,7 @@
     "dev": "pnpm -r --parallel --filter @helm/web --filter @helm/api dev",
     "dev:web": "pnpm --filter @helm/web dev",
     "dev:api": "pnpm --filter @helm/api dev",
+    "db:migrate": "pnpm --filter @helm/api db:migrate",
     "build": "pnpm -r build",
     "build:web": "pnpm --filter @helm/web build",
     "typecheck": "pnpm -r typecheck",

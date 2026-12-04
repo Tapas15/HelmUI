@@ -10,7 +10,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) throw new Error("DATABASE_URL is required");
+  if (!databaseUrl) {
+    console.warn("DATABASE_URL not set; skipping migrations");
+    return;
+  }
   const pool = new Pool({ connectionString: databaseUrl });
   const db = drizzle(pool);
   try {

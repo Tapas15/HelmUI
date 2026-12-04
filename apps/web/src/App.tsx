@@ -36,7 +36,7 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
 };
 
 export default function AppShell() {
-  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme, setComputerTab } = useStore();
+  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme, setComputerTab, computeMode, setComputeMode } = useStore();
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -93,6 +93,10 @@ export default function AppShell() {
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
   const status = activeTask ? (activeTask.status === 'waiting_approval' ? `Ready to review - ${activeTask.title}` : activeTask.status === 'waiting_input' ? `Needs your input - ${activeTask.title}` : activeTask.title) : 'Here when you need me';
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
+  const desktopConnected = workspace.browsers.some((b: any) => b.mode === 'desktop' && b.status !== 'closed' && b.status !== 'error');
+  const browserConnected = workspace.browsers.some((b: any) => b.mode !== 'desktop' && b.status !== 'closed' && b.status !== 'error');
+  const modeReady = computeMode === 'desktop' ? desktopConnected : browserConnected;
+  const modeLabel = computeMode === 'desktop' ? 'Computer ready' : 'Browser ready';
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const page = pages[section];
   const isActive = (id: Section) => section === id
@@ -121,8 +125,12 @@ export default function AppShell() {
           </button>)}
         </div>
       </div>}
-      <div className="row" style={{gap:6,padding:'0 8px 10px'}}>
-        <button className="computer-pill" style={{width:'100%',justifyContent:'space-between',minHeight:34,padding:'6px 12px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />Computer ready</span><span className="dot" /></button>
+      <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
+        <button className="computer-pill" style={{width:'100%',justifyContent:'space-between',minHeight:34,padding:'6px 12px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />{modeLabel}</span><span className={`dot ${modeReady ? '' : 'off'}`} /></button>
+        <div className="compute-switch" role="group" aria-label="Compute mode" style={{display:'flex',gap:4,padding:3,borderRadius:999,background:'var(--surface-2)',border:'1px solid var(--line)'}}>
+          <button type="button" className={`compute-switch-btn ${computeMode === 'desktop' ? 'active' : ''}`} style={{flex:1,minHeight:26,padding:'4px 8px',border:0,borderRadius:999,background: computeMode === 'desktop' ? 'var(--surface)' : 'transparent',color: computeMode === 'desktop' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:600,cursor:'pointer',boxShadow: computeMode === 'desktop' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('desktop')}>Computer</button>
+          <button type="button" className={`compute-switch-btn ${computeMode === 'browser' ? 'active' : ''}`} style={{flex:1,minHeight:26,padding:'4px 8px',border:0,borderRadius:999,background: computeMode === 'browser' ? 'var(--surface)' : 'transparent',color: computeMode === 'browser' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:600,cursor:'pointer',boxShadow: computeMode === 'browser' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('browser')}>Browser</button>
+        </div>
       </div>
       <nav className="side-nav">{nav.map(item => {
         if (device.isDesktop && item.id === 'computer') {

@@ -1,4 +1,4 @@
-﻿# Runtime tweaks / known fixes
+# Runtime tweaks / known fixes
 
 ## KDE "not authorised to execute" / Plasma desktop workspace prompt
 
@@ -40,24 +40,3 @@ To prevent recurrence on fresh/rebuilt containers, the image now includes:
   - sets KDE session restore to `loginMode=emptySession`,
   - clears `/config/.config/session/*`,
   - ensures `/config/.config` ownership for `abc:abc`.
-
-## BrowserOS Neo auto-install and MCP
-
-**What was added**
-- `debian-kde.Dockerfile` installs BrowserOS Neo deb (`BROWSEROS_NEO_DEB_URL`, default official CDN) during image build.
-- `debian/s6-services/browseros-neo` is installed as `/custom-services.d/browseros-neo`; it waits for X11 and launches `browserclaw --no-sandbox` as `abc` unless `BROWSEROS_NEO_AUTOSTART=0`.
-
-**MCP behavior**
-- Neo bundles its MCP server; when Neo starts, MCP ports are exposed inside container (observed 9010/9011/9110/9210, MCP endpoint `http://127.0.0.1:9010/mcp`).
-- For host access, publish ports explicitly, e.g. `-p 9010:9010` (only if needed).
-
-**Caveats**
-- First-run Neo terms/onboarding may appear on a clean `/config` volume; MCP may be limited until initial setup is completed.
-- Use `--no-sandbox` in this containerized desktop environment.
-- Pin `BROWSEROS_NEO_DEB_URL` or add checksum verification for reproducible builds.
-
-Observed live usage: ~627 MiB RAM while idle/light load; Docker host reported ~11.6 GB / 8 CPUs with no container cap and `--shm-size=1gb`.
-
-Recommended allocation for smooth KDE + Selkies + browser + workflow recording:
-- **8 GB RAM** and **4 CPUs** to Docker/WSL2 (practical baseline)
-- Keep `--shm-size=1gb`
