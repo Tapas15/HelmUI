@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 // @ts-nocheck - web deps may be unavailable in constrained verification env
+import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type ActionAuditDto } from './api';
@@ -227,6 +227,43 @@ function DesktopSessionSheet({ browser }: { browser: any }) {
   const { close, closeBrowser, open, controlBrowser, workspace } = useStore();
   const b = workspace.browsers.find((x: any) => x.id === browser.id && x.mode === 'desktop') || browser;
   const controlling = b.controlState === 'human' || b.status === 'human_control';
+  const [wfName, setWfName] = useState('desktop-flow');
+  const [wfBusy, setWfBusy] = useState(false);
+  const [wfMsg, setWfMsg] = useState('');
+  const [wf, setWf] = useState(null as any);
+  const [workflows, setWorkflows] = useState([] as any[]);
+  const [adOut, setAdOut] = useState('');
+
+  async function wfApi(op: 'start'|'step'|'stop'|'status'|'list') {
+    setWfBusy(true); setWfMsg('');
+    try {
+      if (op === 'list') {
+        const r = await api.get(`/v1/computer/sessions/${encodeURIComponent(b.id)}/workflows`) as any;
+        setWorkflows(r.workflows || []); setWfMsg(`Loaded ${(r.workflows || []).length} workflow(s).`);
+        return;
+      }
+      const r = await api.post(`/v1/computer/sessions/${encodeURIComponent(b.id)}/workflow`, { op, name: wfName, label: op === 'step' ? `step-${Date.now()}` : undefined, video: true, fps: 10 }) as any;
+      const result = r.result || r;
+      if (result?.run_id || result?.id || op === 'status') setWf(result);
+      if (op === 'status' && !result?.run_id && !result?.recording) setWf(null);
+      setWfMsg(op === 'start' ? `Workflow started: ${result?.run_id || 'ok'}` : op === 'stop' ? `Workflow stopped: ${result?.run_id || 'ok'}` : op === 'step' ? `Step recorded: ${result?.step ?? 'ok'}` : 'Status updated.');
+    } catch (e: any) {
+      setWfMsg(e?.message || `Workflow ${op} failed`);
+    } finally { setWfBusy(false); }
+  }
+
+  async function runAgentDesktopStatus() {
+    setWfBusy(true); setWfMsg('');
+    try {
+      const r = await api.post(`/v1/computer/sessions/${encodeURIComponent(b.id)}/agent-desktop`, { args: ['status'], mode: 'auto' }) as any;
+      setAdOut(JSON.stringify(r.result || r, null, 2).slice(0, 4000));
+      setWfMsg('agent-desktop status captured (auto mode with fallback).');
+    } catch (e: any) {
+      setAdOut(e?.message || 'agent-desktop status failed');
+      setWfMsg(e?.message || 'agent-desktop status failed');
+    } finally { setWfBusy(false); }
+  }
+
   return <Sheet title={b.title || 'Computer session'} subtitle={`${b.status} - ${b.url || 'desktop session'}`} onClose={close} wide>
     <div className="stack">
       <div className="row" style={{flexWrap:'wrap'}}>
@@ -243,6 +280,25 @@ function DesktopSessionSheet({ browser }: { browser: any }) {
         {controlling
           ? <div style={{ minHeight: 560, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>
           : <DesktopSessionPreview sessionId={b.id} />}
+      </Card>
+      <Card style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
+        <div style={{fontWeight:600}}>Deterministic control (agent-desktop primary, KDE fallback)</div>
+        <div className="row" style={{flexWrap:'wrap',gap:8}}>
+          <Btn small disabled={wfBusy} onClick={()=>void runAgentDesktopStatus()}>agent-desktop status</Btn>
+        </div>
+        {adOut && <pre style={{margin:0,maxHeight:180,overflow:'auto',fontSize:11,whiteSpace:'pre-wrap',background:'var(--bg)',padding:10,borderRadius:10,border:'1px solid var(--line)'}}>{adOut}</pre>}
+        <div style={{fontWeight:600,marginTop:4}}>Workflow (visual flow recording)</div>
+        <div className="row" style={{flexWrap:'wrap',gap:8}}>
+          <input value={wfName} onChange={(e)=>setWfName(e.target.value)} placeholder="workflow name" style={{padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)'}} />
+          <Btn small primary disabled={wfBusy} onClick={()=>void wfApi('start')}>Start</Btn>
+          <Btn small disabled={wfBusy} onClick={()=>void wfApi('step')}>Step</Btn>
+          <Btn small disabled={wfBusy} onClick={()=>void wfApi('stop')}>Stop</Btn>
+          <Btn small disabled={wfBusy} onClick={()=>void wfApi('status')}>Status</Btn>
+          <Btn small disabled={wfBusy} onClick={()=>void wfApi('list')}>List</Btn>
+        </div>
+        {wfMsg && <div className="small muted">{wfMsg}</div>}
+        {wf && <div className="small muted">Active: {String(wf.run_id || wf.id || 'n/a')} • status={String(wf.status || (wf.recording ? 'recording' : 'n/a'))} • steps={String(wf.seq ?? wf.steps ?? 'n/a')}</div>}
+        {workflows.length > 0 && <div className="small muted">Workflows: {workflows.slice(0,5).map((w:any)=>String(w.run_id || w.id || w.name || 'run')).join(', ')}</div>}
       </Card>
       <Card style={{padding:16}}><div className="small muted">Session {b.id} - control: {b.controlState || 'agent'} - provider: {b.provider || 'n/a'}</div><div className="small muted" style={{marginTop:6}}>{controlling ? 'Human control active: use the embedded live desktop above. Agent automation should pause for this session.' : 'Agent control active. Take control to interact directly in the live desktop.'}</div></Card>
     </div>

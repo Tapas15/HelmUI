@@ -5,7 +5,21 @@ import { Btn } from './ui';
 import ChatScreen from './Chat';
 import { useStore } from './store';
 
-export const DESKTOP_URL = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '');
+export const DESKTOP_URL = (() => {
+  const configured = ((import.meta.env.VITE_DESKTOP_URL as string | undefined) || '').replace(/\/$/, '');
+  if (typeof window !== 'undefined') {
+    const page = window.location;
+    if (!configured) return `${page.origin}/desktop/`;
+    try {
+      const u = new URL(configured);
+      const pageLocal = page.hostname === 'localhost' || page.hostname === '127.0.0.1';
+      const targetLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+      if (pageLocal && targetLocal && u.origin !== page.origin) return `${page.origin}/desktop/`;
+    } catch { /* use configured */ }
+    return configured;
+  }
+  return configured || 'http://localhost:3000';
+})();
 
 export function openDesktopWindow() {
   const url = new URL(window.location.href);

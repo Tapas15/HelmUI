@@ -17,16 +17,47 @@ const createSchema = z.object({
 }).strict();
 
 const actionSchema = z.object({
-  type: z.enum(["open_url", "click", "type", "key", "scroll", "wait", "screenshot"]),
+  type: z.enum([
+    "open_url", "click", "type", "key", "scroll", "wait", "screenshot",
+    "move", "drag", "wait_for", "observe", "launch", "bash", "clipboard_get", "clipboard_set",
+    "window_focus", "windows", "agent_desktop"
+  ]),
   url: z.string().url().optional(),
   x: z.number().optional(),
   y: z.number().optional(),
+  from_x: z.number().optional(),
+  from_y: z.number().optional(),
+  to_x: z.number().optional(),
+  to_y: z.number().optional(),
   text: z.string().max(10000).optional(),
   key: z.string().max(64).optional(),
   deltaY: z.number().optional(),
+  direction: z.enum(["up","down","left","right"]).optional(),
+  amount: z.number().int().min(1).max(20).optional(),
+  seconds: z.number().min(0).max(30).optional(),
   ms: z.number().int().min(0).max(30000).optional(),
   button: z.string().max(16).optional(),
+  command: z.string().max(10000).optional(),
+  timeout: z.number().int().min(1).max(120).optional(),
+  name: z.string().max(500).optional(),
+  id: z.string().max(200).optional(),
+  contains: z.string().max(500).optional(),
+  gone: z.boolean().optional(),
+  appear: z.boolean().optional(),
+  window_name: z.string().max(500).optional(),
+  window_id: z.string().max(200).optional(),
+  args: z.array(z.union([z.string(), z.number()])).max(60).optional(),
+  mode: z.enum(["auto","session","fresh"]).optional(),
   actor: z.enum(["human", "agent"]).optional(),
+}).strict();
+
+const workflowSchema = z.object({
+  op: z.enum(["start","step","stop","status","list"]),
+  name: z.string().max(200).optional(),
+  note: z.string().max(500).optional(),
+  label: z.string().max(200).optional(),
+  video: z.boolean().optional(),
+  fps: z.number().int().min(1).max(30).optional(),
 }).strict();
 const controlSchema = z.object({ action: z.enum(["take_control", "return_to_agent"]) }).strict();
 
@@ -157,7 +188,35 @@ computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(ac
     } else if (body.type === "scroll") {
       r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: body.deltaY || 0, x: body.x, y: body.y }) });
     } else if (body.type === "wait") {
-      r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ ms: body.ms || 500 }) });
+      // KDE /wait expects seconds; keep ms for compatibility.
+      const seconds = typeof body.seconds === "number" ? body.seconds : ((body.ms || 500) / 1000);
+      r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ seconds }) });
+    } else if (body.type === "wait_for") {
+      r = await kdeControl("/wait_for", { method: "POST", body: JSON.stringify({
+        name: body.name, contains: body.contains, window_name: body.window_name, window_id: body.window_id,
+        gone: body.gone, appear: body.appear, timeout: body.timeout, interval: body.ms ? body.ms/1000 : undefined,
+      }) });
+    } else if (body.type === "move") {
+      r = await kdeControl("/move", { method: "POST", body: JSON.stringify({ x: body.x, y: body.y }) });
+    } else if (body.type === "drag") {
+      r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: body.from_x, from_y: body.from_y, to_x: body.to_x, to_y: body.to_y, button: body.button || "left" }) });
+    } else if (body.type === "observe") {
+      r = await kdeControl("/observe");
+    } else if (body.type === "launch") {
+      r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: body.command || "" }) });
+    } else if (body.type === "bash") {
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: body.command || "", timeout: body.timeout || 30 }) });
+    } else if (body.type === "clipboard_get") {
+      r = await kdeControl("/clipboard");
+    } else if (body.type === "clipboard_set") {
+      r = await kdeControl("/clipboard", { method: "POST", body: JSON.stringify({ text: body.text || "" }) });
+    } else if (body.type === "window_focus") {
+      r = await kdeControl("/window/focus", { method: "POST", body: JSON.stringify({ id: body.window_id || body.id, name: body.window_name || body.name }) });
+    } else if (body.type === "windows") {
+      r = await kdeControl("/windows");
+    } else if (body.type === "agent_desktop") {
+      const args = Array.isArray(body.args) ? body.args : [];
+      r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args, timeout: body.timeout, mode: body.mode || "auto" }) });
     } else if (body.type === "screenshot") {
       r = await kdeControl("/screenshot?pointer=1");
     } else {
@@ -192,6 +251,76 @@ async function closeOwnedDesktopSession(userId: string, id: string) {
   await appendEvent(userId, id, "closed", "Desktop session closed");
   return getOwnedSession(userId, id);
 }
+
+computerSessionsRouter.post("/sessions/:id/agent-desktop", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    const session = await getOwnedSession(userId, id);
+    const body = (req.body || {}) as any;
+    const args = Array.isArray(body.args) ? body.args : [];
+    if (!args.length || !args.every((x: any) => typeof x === "string" || typeof x === "number")) {
+      throw new AppError({ code: "invalid_request", message: "args must be a non-empty string/number array", status: 400, retryable: false });
+    }
+    if (args.length > 60) throw new AppError({ code: "invalid_request", message: "args too long", status: 400, retryable: false });
+    assertAgentAllowed(session, body.actor);
+    const r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args, timeout: body.timeout, mode: body.mode || "auto" }) });
+    await appendEvent(userId, id, "agent_desktop", "agent-desktop command", String(args[0] || "cmd"), { args, mode: body.mode || "auto", ok: r.ok, status: r.status });
+    if (!r.ok) return res.status(r.status).json(r.body);
+    res.json({ ok: true, sessionId: id, result: r.body });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id/workflows", requireAuth, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    await getOwnedSession(req.user!.id, id);
+    const r = await kdeControl("/workflows");
+    if (!r.ok) return res.status(r.status).json(r.body);
+    res.json({ sessionId: id, ...(r.body as any) });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id/workflows/:workflowId", requireAuth, async (req, res, next) => {
+  try {
+    const id = String(req.params.id); const workflowId = String(req.params.workflowId);
+    await getOwnedSession(req.user!.id, id);
+    const r = await kdeControl(`/workflows/${encodeURIComponent(workflowId)}`);
+    if (!r.ok) return res.status(r.status).json(r.body);
+    res.json({ sessionId: id, ...(r.body as any) });
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.get("/sessions/:id/workflows/:workflowId/artifact/*", requireAuth, async (req, res, next) => {
+  try {
+    const id = String(req.params.id); const workflowId = String(req.params.workflowId);
+    await getOwnedSession(req.user!.id, id);
+    const artifactPath = String((req.params as any)[0] || "");
+    const r = await kdeControl(`/workflows/${encodeURIComponent(workflowId)}/artifact/${artifactPath.split('/').map(encodeURIComponent).join('/')}`);
+    if (!r.ok) return res.status(r.status).json(r.body);
+    const ct = (r as any).contentType || "application/octet-stream";
+    res.setHeader("Content-Type", ct);
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).send(r.body as any);
+  } catch (err) { next(err); }
+});
+
+computerSessionsRouter.post("/sessions/:id/workflow", requireAuth, validateBody(workflowSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id; const id = String(req.params.id);
+    const session = await getOwnedSession(userId, id);
+    const body = req.body as z.infer<typeof workflowSchema>;
+    assertAgentAllowed(session, undefined);
+    let r: any;
+    if (body.op === "start") r = await kdeControl("/workflow/start", { method: "POST", body: JSON.stringify({ name: body.name, video: body.video ?? true, fps: body.fps ?? 10 }) });
+    else if (body.op === "step") r = await kdeControl("/workflow/step", { method: "POST", body: JSON.stringify({ label: body.label, note: body.note }) });
+    else if (body.op === "stop") r = await kdeControl("/workflow/stop", { method: "POST", body: JSON.stringify({}) });
+    else if (body.op === "status") r = await kdeControl("/workflow/status");
+    else r = await kdeControl("/workflows");
+    await appendEvent(userId, id, "workflow", `Workflow ${body.op}`, body.name || body.label || "", { op: body.op, ok: r.ok, status: r.status });
+    if (!r.ok) return res.status(r.status).json(r.body);
+    res.json({ ok: true, sessionId: id, op: body.op, result: r.body });
+  } catch (err) { next(err); }
+});
 
 computerSessionsRouter.post("/sessions/:id/close", requireAuth, async (req, res, next) => {
   try {

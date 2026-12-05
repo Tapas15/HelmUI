@@ -14,9 +14,13 @@ MAX_OUTPUT = 100 * 1024
 KEY_RE = re.compile(r"^[A-Za-z0-9_+\-]+$")
 SHOT = "/tmp/.kde-shot.png"
 SHOT_LOCK = threading.Lock()
+SHOT_CACHE = {"ts": 0.0, "png": None}
+SHOT_CACHE_TTL = float(os.environ.get("KDE_SCREENSHOT_CACHE_TTL", "2.0"))
 WORKFLOWS_DIR = os.environ.get("KDE_WORKFLOWS_DIR", "/config/workflows")
 REC_LOCK = threading.Lock()
-CAPS = ["screenshot","click","type","key","scroll","bash","mouse","move","drag","windows","active_window","focus_window","launch","clipboard","wait","wait_for","observe","workflow"]
+AGENT_DESKTOP_BIN = os.environ.get("AGENT_DESKTOP_BIN", "/usr/local/bin/agent-desktop")
+AGENT_DESKTOP_TIMEOUT = int(os.environ.get("AGENT_DESKTOP_TIMEOUT", "45"))
+CAPS = ["screenshot","click","type","key","scroll","bash","mouse","move","drag","windows","active_window","focus_window","launch","clipboard","wait","wait_for","observe","workflow","agent_desktop"]
 
 
 class APIError(Exception):
@@ -32,6 +36,158 @@ def env():
     return e
 
 
+def _read_environ(pid):
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            raw = f.read().split(b"\x00")
+    except Exception:
+        return {}
+    out = {}
+    for item in raw:
+        if not item or b"=" not in item:
+            continue
+        k, v = item.split(b"=", 1)
+        out[k.decode(errors="ignore")] = v.decode(errors="ignore")
+    return out
+
+
+def _desktop_env():
+    e = env()
+    candidates = []
+    try:
+        out = subprocess.run(["pgrep", "-u", "abc", "-af", "plasmashell|kwin_x11|startplasma-x11"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+        for line in (out.stdout or "").splitlines():
+            m = re.match(r"\s*(\d+)\s+", line)
+            if m:
+                candidates.append(int(m.group(1)))
+    except Exception:
+        pass
+    for pid in candidates:
+        penv = _read_environ(pid)
+        for k in ("DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "HOME", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE"):
+            if penv.get(k):
+                e[k] = penv[k]
+        if e.get("DBUS_SESSION_BUS_ADDRESS"):
+            break
+    e.setdefault("HOME", "/config")
+    e.setdefault("XDG_RUNTIME_DIR", "/config/.XDG")
+    e.setdefault("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1")
+    e.setdefault("QT_ACCESSIBILITY", "1")
+    if not e.get("AT_SPI_BUS_ADDRESS") and e.get("DBUS_SESSION_BUS_ADDRESS"):
+        try:
+            r = subprocess.run(["dbus-send", "--bus=" + e["DBUS_SESSION_BUS_ADDRESS"], "--print-reply",
+                                "--dest=org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus.GetAddress"],
+                               env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+            m = re.search(r'string "([^"]+)"', r.stdout or "")
+            if r.returncode == 0 and m:
+                e["AT_SPI_BUS_ADDRESS"] = m.group(1)
+        except Exception:
+            pass
+    if not e.get("AT_SPI_BUS_ADDRESS"):
+        sock = "/config/.XDG/at-spi/bus_1"
+        if os.path.exists(sock):
+            e["AT_SPI_BUS_ADDRESS"] = f"unix:path={sock}"
+    return e
+
+
+def _json_or_text(text):
+    t = (text or "").strip()
+    if not t:
+        return None
+    try:
+        return json.loads(t)
+    except Exception:
+        # dbus-run-session / at-spi can prefix logs before JSON; extract last JSON object/array.
+        for i in range(len(t) - 1, -1, -1):
+            if t[i] in '{[':
+                cand = t[i:]
+                try:
+                    return json.loads(cand)
+                except Exception:
+                    continue
+        # line-wise fallback
+        for line in reversed(t.splitlines()):
+            line = line.strip()
+            if not line or line[0] not in '{[':
+                continue
+            try:
+                return json.loads(line)
+            except Exception:
+                continue
+        return t
+
+
+def agent_desktop(args, timeout=None, mode="auto"):
+    # Run agent-desktop CLI. mode: auto|session|fresh.
+    timeout = AGENT_DESKTOP_TIMEOUT if timeout is None else max(1, min(120, int(timeout)))
+    if not isinstance(args, list) or not all(isinstance(x, (str, int, float)) for x in args):
+        raise APIError(400, '"args" must be an array of strings/numbers')
+    argv = [AGENT_DESKTOP_BIN] + [str(x) for x in args]
+    denv = _desktop_env()
+
+    def run(cmd, run_env):
+        return subprocess.run(cmd, env=run_env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, timeout=timeout, check=False)
+
+    def pack(proc, used_mode, used_env):
+        out = _json_or_text(proc.stdout)
+        err = _json_or_text(proc.stderr)
+        meta = {"exit_code": proc.returncode, "mode": used_mode,
+                "dbus_session_bus_address": used_env.get("DBUS_SESSION_BUS_ADDRESS"),
+                "at_spi_bus_address": used_env.get("AT_SPI_BUS_ADDRESS")}
+        if isinstance(out, dict):
+            return {**meta, "result": out, "stderr": err}
+        return {**meta, "stdout": trunc(proc.stdout).strip(), "stderr": err}
+
+    try:
+        if mode in ("auto", "session"):
+            p = run(argv, denv)
+            packed = pack(p, "session", denv)
+            if mode == "session":
+                return packed
+            res = packed.get("result") if isinstance(packed, dict) else None
+            ok = isinstance(res, dict) and res.get("ok") is True
+            err = ((res or {}).get("error") or {}) if isinstance(res, dict) else {}
+            msg = " ".join([str(err.get("message") or ""), str(err.get("platform_detail") or ""), str(packed.get("stderr") or "")]).lower()
+            data = (res or {}).get("data") if isinstance(res, dict) else {}
+            perms = (data or {}).get("permissions") if isinstance(data, dict) else {}
+            a11y = ((perms or {}).get("accessibility") or {}) if isinstance(perms, dict) else {}
+            a11y_state = str(a11y.get("state") or "").lower()
+            needs_fresh = (not denv.get("DBUS_SESSION_BUS_ADDRESS")) or any(t in msg for t in [
+                "guid mismatch", "no d-bus session bus", "not reachable", "failed to connect to socket",
+                "accessibility bus returned an unexpected error", "could not connect",
+                "no such file or directory", "accessibility bus is not available",
+                "accessibility bus daemon's socket is missing", "platform_not_supported"
+            ])
+            # Deterministic fallback: session bus attached but accessibility unavailable.
+            if ok and a11y_state and a11y_state != "granted":
+                needs_fresh = True
+            if ok and not needs_fresh:
+                return packed
+            if not needs_fresh:
+                return packed
+            fresh_env = denv.copy()
+            fresh_env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+            fresh_env.pop("AT_SPI_BUS_ADDRESS", None)
+            p2 = run(["dbus-run-session", "--", *argv], fresh_env)
+            packed2 = pack(p2, "fresh-dbus-run-session", fresh_env)
+            packed2["fallback_from"] = "session"
+            packed2["session_error"] = err or packed.get("stderr") or a11y
+            return packed2
+        if mode == "fresh":
+            fresh_env = denv.copy()
+            fresh_env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+            fresh_env.pop("AT_SPI_BUS_ADDRESS", None)
+            p = run(["dbus-run-session", "--", *argv], fresh_env)
+            return pack(p, "fresh-dbus-run-session", fresh_env)
+        raise APIError(400, "mode must be auto|session|fresh")
+    except subprocess.TimeoutExpired as e:
+        raise APIError(504, "agent-desktop command timed out.") from e
+    except OSError as e:
+        raise APIError(500, f"agent-desktop could not start: {e}") from e
+
+
 def trunc(v):
     if v is None:
         return ""
@@ -42,12 +198,39 @@ def trunc(v):
 
 
 def gui(argv, timeout=15):
+    proc = None
     try:
-        p = subprocess.run(argv, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, text=True, timeout=timeout, check=False)
+        proc = subprocess.Popen(argv, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+        out, err = proc.communicate(timeout=timeout)
+        p = subprocess.CompletedProcess(argv, proc.returncode, out, err)
     except subprocess.TimeoutExpired as e:
+        if proc:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            try:
+                proc.communicate(timeout=2)
+            except Exception:
+                pass
+        # best-effort cleanup for stuck screenshot capture
+        try:
+            cmd0 = argv[0] if argv else ""
+            if isinstance(cmd0, str) and ("scrot" in cmd0 or "ffmpeg" in cmd0):
+                subprocess.run(["pkill", "-9", "-f", "scrot|ffmpeg.*x11grab"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+        except Exception:
+            pass
         raise APIError(504, "Desktop command timed out.") from e
     except OSError as e:
+        if proc:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         raise APIError(500, f"Desktop command could not start: {e}") from e
     if p.returncode != 0:
         detail = trunc(p.stderr).strip()
@@ -102,12 +285,16 @@ def _draw_markers(path, marks):
     out = path + ".marked.png"
     cmd = ["ffmpeg","-y","-loglevel","error","-i",path,"-vf",",".join(vf),"-frames:v","1",out]
     try:
-        p2 = subprocess.run(cmd, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15)
+        p2 = subprocess.run(cmd, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=8)
         if p2.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
             os.replace(out, path)
         elif os.path.exists(out):
             os.remove(out)
     except Exception:
+        try:
+            subprocess.run(["pkill", "-9", "-f", "ffmpeg.*marked.png"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+        except Exception:
+            pass
         try:
             if os.path.exists(out): os.remove(out)
         except Exception:
@@ -115,15 +302,46 @@ def _draw_markers(path, marks):
 
 def capture_png_bytes(pointer=False, marks=None):
     with SHOT_LOCK:
-        cmd = ["scrot", "-o"]
-        if pointer:
-            cmd.append("-p")
-        cmd.append(SHOT)
-        gui(cmd, timeout=30)
-        if marks:
+        now = time.time()
+        png = SHOT_CACHE.get("png")
+        ts = float(SHOT_CACHE.get("ts") or 0.0)
+        if png and (now - ts) < SHOT_CACHE_TTL:
+            return png
+        marks = list(marks or [])
+        # xwd+ffmpeg is reliable on this Xvfb/KDE image; scrot can hang.
+        xwd = SHOT + ".xwd"
+        p = subprocess.run(["xwd", "-root", "-display", DISPLAY, "-silent", "-out", xwd],
+                           env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           text=True, timeout=10)
+        if p.returncode != 0 or not os.path.exists(xwd):
+            # fallback to scrot (best effort)
+            cmd = ["scrot", "-o", SHOT]
+            gui(cmd, timeout=10)
+        else:
+            p2 = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", xwd, "-frames:v", "1", SHOT],
+                                env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, timeout=20)
+            try:
+                if os.path.exists(xwd):
+                    os.remove(xwd)
+            except Exception:
+                pass
+            if p2.returncode != 0 or not os.path.exists(SHOT):
+                detail = trunc(p2.stderr).strip()
+                try:
+                    cmd = ["scrot", "-o", SHOT]
+                    gui(cmd, timeout=10)
+                except Exception as e:
+                    raise APIError(500, f"Desktop screenshot failed.{(' ' + detail) if detail else ''}") from e
+
+        # Pointer/mark overlays are best-effort; skip to avoid hangs on some ffmpeg builds.
+        if False and marks:
             _draw_markers(SHOT, marks)
         with open(SHOT, "rb") as f:
-            return f.read()
+            png = f.read()
+        SHOT_CACHE["png"] = png
+        SHOT_CACHE["ts"] = time.time()
+        return png
 
 def observe_state():
     geo = gui(["xdotool","getdisplaygeometry"]).stdout.strip().split()
@@ -355,6 +573,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path_only()
+        qs = parse_qs(urlparse(self.path).query)
         if p == "/health":
             return self.send_json(200, {"status": "ok"})
         if not self.auth():
@@ -416,6 +635,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"text": trunc(p1.stdout)})
             elif p == "/observe":
                 self.send_json(200, observe_state())
+            elif p == "/agent-desktop/status":
+                mode = (qs.get("mode") or ["auto"])[0]
+                self.send_json(200, agent_desktop(["status"], mode=mode))
+            elif p == "/agent-desktop/list-apps":
+                mode = (qs.get("mode") or ["auto"])[0]
+                self.send_json(200, agent_desktop(["list-apps"], mode=mode))
+            elif p == "/agent-desktop/list-windows":
+                mode = (qs.get("mode") or ["auto"])[0]
+                app = (qs.get("app") or [None])[0]
+                args = ["list-windows"]
+                if app: args += ["--app", app]
+                self.send_json(200, agent_desktop(args, mode=mode))
+            elif p == "/agent-desktop/snapshot":
+                mode = (qs.get("mode") or ["auto"])[0]
+                args = ["snapshot"]
+                app = (qs.get("app") or [None])[0]
+                window_id = (qs.get("window_id") or [None])[0]
+                root = (qs.get("root") or [None])[0]
+                if app: args += ["--app", app]
+                if window_id: args += ["--window-id", window_id]
+                if root: args += ["--root", root]
+                if (qs.get("interactive") or ["0"])[0] in ("1","true","yes"): args += ["-i"]
+                if (qs.get("compact") or ["0"])[0] in ("1","true","yes"): args += ["--compact"]
+                self.send_json(200, agent_desktop(args, mode=mode))
             elif p == "/workflow/status":
                 self.send_json(200, RECORDER.status())
             elif p == "/workflows":
@@ -578,6 +821,15 @@ class Handler(BaseHTTPRequestHandler):
                 return RECORDER.stop()
             elif p == "/workflow/step":
                 return RECORDER.record_step(body)
+            elif p == "/agent-desktop/cmd":
+                args = body.get("args")
+                if not isinstance(args, list) or not all(isinstance(x, (str, int, float)) for x in args):
+                    raise APIError(400, '"args" must be an array of strings/numbers.')
+                if len(args) > 60:
+                    raise APIError(400, '"args" too long.')
+                timeout = body.get("timeout")
+                mode = body.get("mode") or "auto"
+                return agent_desktop([str(x) for x in args], timeout=timeout, mode=mode)
             else:
                 raise APIError(404,"Not found.")
 

@@ -95,6 +95,8 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"show_chart_card", description:"Render a simple bar/line chart.", parameters:{ type:"object", properties:{ title:{type:"string"}, chartType:{type:"string",enum:["bar","line"]}, labels:{type:"array",items:{type:"string"}}, values:{type:"array",items:{type:"number"}} }, required:["labels","values"] } } },
   { type:"function", function:{ name:"show_progress_card", description:"Render progress indicator.", parameters:{ type:"object", properties:{ title:{type:"string"}, value:{type:"number"}, max:{type:"number"}, status:{type:"string"}, detail:{type:"string"} }, required:["title","value"] } } },
   { type:"function", function:{ name:"open_browser_session", description:"Open a real browser/desktop session and render live interactive browser preview card. Uses selected mode.", parameters:{ type:"object", properties:{ url:{type:"string"}, mode:{type:"string",enum:["browser","desktop"]}, title:{type:"string"} }, required:["url"] } } },
+  { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
+  { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
 ];
 
@@ -121,6 +123,85 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     if (session) cards.push({ type:"browser", browserId: session.id });
     if (/chart|graph|plot/i.test(raw)) cards.push({ type:"ui", card:{ kind:"chart", title:"Chart", chartType:"bar", labels:["A","B","C","D"], values:[12,19,7,15] } });
     return { cards, result: { ok:true, sessionId: session?.id, mode, url } };
+  }
+  else if (name === "desktop_action") {
+    const sessionId = String(args.sessionId || "").trim();
+    const type = String(args.type || "").trim();
+    if (!sessionId || !type) throw new Error("sessionId and type are required");
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, sessionId), eq(browserSessions.userId, ctx.userId), eq(browserSessions.mode, "desktop"))).limit(1);
+    if (!session) throw new Error("Desktop session not found");
+    if (session.controlState === "human" || session.status === "human_control") {
+      return { cards, result: { ok:false, error: { code:"human_control", message:"Session is under human control" } } };
+    }
+    const body: any = { ...args, type, actor: "agent" };
+    // deterministic primary path hint: agent_desktop args => /agent-desktop/cmd; others => KDE primitives
+    let r: any;
+    if (type === "open_url") {
+      const url = String(args.url || "");
+      if (!/^https?:\/\//i.test(url)) throw new Error("open_url requires http(s) url");
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+      if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
+    } else if (type === "click") {
+      r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: args.x, y: args.y, button: args.button || "left" }) });
+    } else if (type === "type") {
+      r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: args.text || "" }) });
+    } else if (type === "key") {
+      r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: args.key || "" }) });
+    } else if (type === "scroll") {
+      r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: args.deltaY || 0, x: args.x, y: args.y }) });
+    } else if (type === "wait") {
+      const seconds = typeof args.seconds === "number" ? args.seconds : ((Number(args.ms) || 500) / 1000);
+      r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ seconds }) });
+    } else if (type === "wait_for") {
+      r = await kdeControl("/wait_for", { method: "POST", body: JSON.stringify({ name: args.name, contains: args.contains, timeout: args.timeout, gone: args.gone, appear: args.appear }) });
+    } else if (type === "move") {
+      r = await kdeControl("/move", { method: "POST", body: JSON.stringify({ x: args.x, y: args.y }) });
+    } else if (type === "drag") {
+      r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: args.from_x, from_y: args.from_y, to_x: args.to_x, to_y: args.to_y, button: args.button || "left" }) });
+    } else if (type === "observe") {
+      r = await kdeControl("/observe");
+    } else if (type === "launch") {
+      r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: args.command || "" }) });
+    } else if (type === "bash") {
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: args.command || "", timeout: args.timeout || 30 }) });
+    } else if (type === "clipboard_get") {
+      r = await kdeControl("/clipboard");
+    } else if (type === "clipboard_set") {
+      r = await kdeControl("/clipboard", { method: "POST", body: JSON.stringify({ text: args.text || "" }) });
+    } else if (type === "window_focus") {
+      r = await kdeControl("/window/focus", { method: "POST", body: JSON.stringify({ id: args.window_id || args.id, name: args.window_name || args.name }) });
+    } else if (type === "windows") {
+      r = await kdeControl("/windows");
+    } else if (type === "agent_desktop") {
+      const cmdArgs = Array.isArray(args.args) ? args.args : [];
+      r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args: cmdArgs, timeout: args.timeout, mode: args.mode || "auto" }) });
+    } else if (type === "screenshot") {
+      r = await kdeControl("/screenshot?pointer=1");
+    } else {
+      throw new Error("Unsupported desktop action");
+    }
+    await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Desktop action", detail: type, metadata: { action: body, ok: r.ok, status: r.status }, createdAt: new Date() });
+    await getDb().update(browserSessions).set({ status: r.ok ? "active" : "error", updatedAt: new Date(), lastError: r.ok ? null : ((r.body as any)?.error || { code: "desktop_action_failed", message: "Desktop action failed", retryable: true }) }).where(eq(browserSessions.id, sessionId));
+    if (!r.ok) return { cards, result: { ok:false, sessionId, type, error: (r.body as any)?.error || r.body, fallback: "Use KDE primitive action (click/type/key/bash) if agent_desktop semantic action failed." } };
+    return { cards, result: { ok:true, sessionId, type, result: r.body } };
+  }
+  else if (name === "desktop_workflow") {
+    const sessionId = String(args.sessionId || "").trim();
+    const op = String(args.op || "").trim();
+    if (!sessionId || !op) throw new Error("sessionId and op are required");
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, sessionId), eq(browserSessions.userId, ctx.userId), eq(browserSessions.mode, "desktop"))).limit(1);
+    if (!session) throw new Error("Desktop session not found");
+    let r: any;
+    if (op === "start") r = await kdeControl("/workflow/start", { method: "POST", body: JSON.stringify({ name: args.name, video: args.video ?? true, fps: args.fps ?? 10 }) });
+    else if (op === "step") r = await kdeControl("/workflow/step", { method: "POST", body: JSON.stringify({ label: args.label, note: args.note }) });
+    else if (op === "stop") r = await kdeControl("/workflow/stop", { method: "POST", body: JSON.stringify({}) });
+    else if (op === "status") r = await kdeControl("/workflow/status");
+    else if (op === "list") r = await kdeControl("/workflows");
+    else throw new Error("Unsupported workflow op");
+    await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "workflow", title: `Workflow ${op}`, detail: String(args.name || args.label || ""), metadata: { op, ok: r.ok, status: r.status }, createdAt: new Date() });
+    if (!r.ok) return { cards, result: { ok:false, sessionId, op, error: (r.body as any)?.error || r.body } };
+    return { cards, result: { ok:true, sessionId, op, result: r.body } };
   }
   else if (name === "create_approval_action") {
     const kind = String(args.kind||"");
@@ -221,7 +302,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       .where(and(eq(threadMessages.threadId, body.threadId), eq(threadMessages.userId, userId)))
       .orderBy(desc(threadMessages.createdAt)).limit(20);
     const messages: any[] = [
-      { role: "system", content: "You are Helm assistant. Use UI tools to render interactive components when helpful. For browser/desktop requests, call open_browser_session with the selected compute mode. For sensitive/external actions (email/calendar/send/delete/update), call create_approval_action; never claim external side effects are done without approval flow. Keep text concise." },
+      { role: "system", content: "You are Helm assistant. Use UI tools to render interactive components when helpful. For browser/desktop requests, call open_browser_session with the selected compute mode. For desktop control tasks, prefer deterministic agent_desktop semantic actions: open session, then desktop_action type=agent_desktop args=['snapshot','-i','--compact'] to get refs, act on refs (click/type/fill/press), then snapshot/wait to verify. If agent_desktop is unavailable or target is not accessible, fall back to KDE primitives (click/type/key/scroll/move/drag/bash/wait_for/observe). For repeatable flows, use desktop_workflow start/step/stop. For sensitive/external actions (email/calendar/send/delete/update), call create_approval_action; never claim external side effects are done without approval flow. Keep text concise." },
       ...history.reverse().filter(m => m.role === "user" || m.role === "assistant").map(m => ({ role: m.role as "user" | "assistant", content: m.text })),
     ];
     const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser"|"desktop";

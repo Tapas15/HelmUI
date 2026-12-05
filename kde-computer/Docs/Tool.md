@@ -42,6 +42,18 @@ These are the capabilities returned by `GET /info`. They represent what the KDE 
 | 17 | `observe` | `/observe` | GET | Returns deterministic snapshot: display, resolution, mouse, active window. |
 | 18 | `workflow` | `/workflow/*`, `/workflows*` | GET/POST | Records deterministic visual workflows: action log, step screenshots, optional ffmpeg video, and artifacts. |
 
+## agent-desktop Capability Details
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| /agent-desktop/status?mode=auto\|session\|fresh | GET | agent-desktop status JSON. uto tries desktop session env then falls back to fresh dbus-run-session. |
+| /agent-desktop/list-apps?mode=auto | GET | List accessibility apps. |
+| /agent-desktop/list-windows?mode=auto&app=<name> | GET | List windows (optionally by app). |
+| /agent-desktop/snapshot?mode=auto&app=<name>&interactive=1&compact=1&window_id=<id> | GET | Semantic UI tree with refs (@eN) for deterministic actions. |
+| /agent-desktop/cmd | POST | Run agent-desktop CLI args. Body: { "args": ["click","@e5"], "mode":"auto", "timeout":45 }. |
+
+Recommended loop: snapshot -> act on ref (click/type/fill/press/...) -> snapshot/wait verify. On STALE_REF/NOT_FOUND/AMBIGUOUS_TARGET/accessibility denied, fall back to KDE coord/click/type/bash/wait_for tools, then re-snapshot.
+
 ## Workflow Capability Details (7 endpoints)
 
 The `workflow` capability provides deterministic visual flow recording.

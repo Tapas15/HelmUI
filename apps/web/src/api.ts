@@ -69,6 +69,12 @@ export type TaskEventDto = { id: string; taskId: string; date: string; kind: str
 export type ActivityDto = { id: string; title: string; detail: string; date: string; status: string; actionId?: string; taskId?: string; metadata?: Record<string, unknown> };
 export type BrowserSessionDto = { id: string; userId?: string; threadId?: string | null; mode: 'browser' | 'desktop'; provider: string; status: string; controlState: 'agent' | 'human' | 'paused'; title: string; url: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null; lastError?: { code: string; message: string; retryable: boolean } | null; metadata?: Record<string, unknown>; createdAt: string; updatedAt: string; closedAt?: string | null };
 
+export type DesktopActionDto = {
+  type: 'open_url' | 'click' | 'type' | 'key' | 'scroll' | 'wait' | 'screenshot' | 'move' | 'drag' | 'wait_for' | 'observe' | 'launch' | 'bash' | 'clipboard_get' | 'clipboard_set' | 'window_focus' | 'windows' | 'agent_desktop';
+  [k: string]: unknown;
+};
+export type DesktopWorkflowDto = { id?: string; name?: string; status?: string; video?: boolean; [k: string]: unknown };
+
 export async function streamChatRun(
   body: { threadId: string; prompt: string; computeMode?: "browser" | "desktop" },
   handlers: {

@@ -33,6 +33,11 @@ export default defineConfig({
       "/api/copilotkit": quietProxy("http://localhost:8787"),
       "/api/chat": quietProxy("http://localhost:8787"),
       "/v1": quietProxy("http://localhost:8787"),
+      "/desktop": {
+        target: "http://localhost:3000",
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   preview: {

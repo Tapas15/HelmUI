@@ -91,6 +91,7 @@
       PGID: ${KDE_PGID:-1000}
       TZ: ${TZ:-UTC}
       KDE_CONTROL_TOKEN: ${KDE_CONTROL_TOKEN:-change-me}
+      SUBFOLDER: /desktop/
     ports:
       - "${KDE_DESKTOP_PORT:-3000}:3000"
       - "${KDE_DESKTOP_HTTPS_PORT:-3001}:3001"

@@ -1,13 +1,28 @@
-﻿# Standalone Debian KDE desktop (browser-accessible via Selkies/Webtop)
-# No Sandbar agent/services - just the desktop you can control with mouse/keyboard.
-
 FROM lscr.io/linuxserver/webtop:debian-kde
 
 # Desktop control dependencies + common utilities
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        curl git wget nano python3 xdotool scrot ffmpeg vlc ca-certificates \
+        curl git wget nano python3 xdotool scrot ffmpeg vlc ca-certificates procps \
     && rm -rf /var/lib/apt/lists/*
+
+# agent-desktop (semantic desktop control via AT-SPI). Pinned release.
+ARG AGENT_DESKTOP_VERSION=1.4.0
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "$arch" in \
+      x86_64|amd64) target="x86_64-unknown-linux-gnu" ;; \
+      aarch64|arm64) target="aarch64-unknown-linux-gnu" ;; \
+      *) echo "unsupported arch: $arch" >&2; exit 1 ;; \
+    esac; \
+    url="https://github.com/vercel-labs/agent-desktop/releases/download/v${AGENT_DESKTOP_VERSION}/agent-desktop-v${AGENT_DESKTOP_VERSION}-${target}.tar.gz"; \
+    tmp="$(mktemp -d)"; \
+    curl -fsSL "$url" -o "$tmp/agent-desktop.tar.gz"; \
+    tar -xzf "$tmp/agent-desktop.tar.gz" -C "$tmp"; \
+    install -m 0755 "$tmp/agent-desktop" /usr/local/bin/agent-desktop; \
+    if [ -f "$tmp/agent-desktop-linux-clipboard-owner" ]; then install -m 0755 "$tmp/agent-desktop-linux-clipboard-owner" /usr/local/bin/agent-desktop-linux-clipboard-owner; fi; \
+    rm -rf "$tmp"; \
+    /usr/local/bin/agent-desktop --version
 
 # Custom control API (installed at build time; started by s6 at container boot)
 COPY debian/control-api.py /usr/local/bin/control-api.py
