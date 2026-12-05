@@ -19,12 +19,15 @@
   - **Current execution status:**
   - **Step 0:** ✅ completed/verified.
   - **Step 1:** ✅ completed and physically signed off (2026-11-29).
-  - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10). Computer runtime/UI: Step 9 implementation pass in progress (user-approved order deviation 2026-12-03); legacy Step 2 computer stubs kept deprecated until Step 9 sign-off.
-  - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Do not treat deferred UI re-verification as complete.
+  - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10). Computer runtime handled by Step 9 (closed).
+  - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Mail/calendar side effects execute only via Step 3-approved action path (wired in Steps 7/8); direct send/mutation blocked.
+  - **Step 6:** ✅ completed and physically signed off (2026-12-05, user-approved deviation: skip 4/5, Composio connector layer, Connections only, dev-session risk accepted). Gmail + Google Calendar connected via Composio.
+  - **Step 7:** ✅ completed and physically signed off (2026-12-05). Minimal Gmail sync/read/drafts; direct send blocked; approved `email.send` executor wired. Live sync evidence: 200 count=20.
+  - **Step 8:** ✅ completed and physically signed off (2026-12-05). Minimal Google Calendar sync/read; direct mutation blocked; approved `calendar.create|update|delete` executor wired. Live sync evidence: 200 count=0.
   - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
-  - **Order deviation (explicit, 2026-12-05):** User approved: "skip Step 4/5 for now and start Step 6" and "Yes, Composio, Connections only, accept dev-session risk" (recommended path confirmed). We will do **Step 6 Connections only** first (Composio connector layer for Gmail + Google Calendar catalog/connect/disconnect/status/capabilities; Helm-owned records/normalized contracts/Step 3 approval+idempotency+audit boundary; no raw Composio end-user search; no Step 7/8 mail/calendar data APIs; no Memory CRUD). Step 1 Google Sign-In for app access is deferred by user; connections will be owned by current dev-session auth for now (accepted risk). Step 4 remains next in plan order after this deviation is closed.
-  - **Steps remaining:** 5 (Steps 4,5,10,11,12) — Step 6/7/8 closed by explicit deviation + user sign-off.
-  - **Repo state:** local uncommitted Step 3 closeout + review fix + Step 9 implementation/verification/sign-off closeout (2026-12-03).
+  - **Next step (plan order):** **Step 4 - Ideas** (`Plan_Backend.md` §4). Step 5 follows.
+  - **Steps remaining:** 5 (Steps 4,5,10,11,12).
+  - **Repo state (2026-12-05):** Step 6/7/8 code+docs signed off; Composio v3 execute fix applied (`/tools/execute` + `user_id`/`connected_account_id`). Local env files contain secrets and must not be committed.
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
 - **Safety/process:** Never commit/push without explicit user request; ask before commit/push. No overlapping work - check plan/steps/trackers before implementing; record dependencies vs duplicates. Mark ✅ only when completed and verified.
@@ -39,7 +42,7 @@
 
 > **Status:** planning decision record only; no implementation started. Any step-order deviation still requires explicit user confirmation before execution (per rules).
 
-- **Current repo reality:** no agentic skill/tool registry (web has local `agent.ts` only), no Temporal deps/refs, no LangGraph, no real connectors/providers (Step 6/7/8 not implemented; Step 3 action execution deferred as `outcome_unknown` for mail/calendar). CopilotKit runtime exists beside custom `/v1/chat/runs`; avoid two orchestration systems (prefer keeping v1 contracts, use internal engine behind them).
+- **Current repo reality (updated 2026-12-05):** Steps 6/7/8 Composio connector + Gmail/Calendar sync slices are implemented/signed off (minimal). Step 3 approval gate remains required for external side effects; approved mail/calendar actions now execute via Composio executor path. No agentic skill/tool registry yet (Step 11), no Temporal/LangGraph runtime yet (11/12), CopilotKit runtime exists beside custom `/v1/chat/runs` (avoid two orchestration systems).
 - **Connectors (where):** **Step 6** owns connector framework (Google OAuth start/callback, token vault/refresh, scopes/capabilities, health/disconnect, normalized provider interface). **Step 7/8** implement Mail/Calendar providers on that framework. **Step 12** owns secret handling, CSRF/session hardening, redaction, rate limits, observability. Do not hardcode provider logic in chat/UI routes.
 - **Agentic skills (where):** **Step 11** owns backend Skill/Tool Registry. A “skill” is a product capability manifest bound to one/more tools (`id`, input/output schema, risk level, required scopes/connection, approval_required, idempotency key policy, audit/receipt). Skills call plain domain services from Steps 6/7/8/10; side effects go through Step 3 Action approve/deny + hash/expiry + idempotency + audit. Step 6 Memory is agent context, not a skill registry.
 - **LangGraph (where):** **Step 11 primary runtime** for agent orchestration/state machine (plan -> tool select -> validate -> policy/approval gate -> execute -> wait/resume -> summarize), behind existing Step 2 `/v1/chat/runs` SSE and Step 3 task lifecycle (`running/waiting_approval|input/completed/failed/cancelled`) with task events/audit. **Step 12** adds durable checkpointer/replay/observability. Do not embed LangGraph inside Step 6/7/8/10 CRUD/domain services.
@@ -173,19 +176,20 @@
 
 ## ✅ Step 3 - Activity / Tasks / Approvals (Plan_Backend.md §3)
 
-- **Completed:** Step 3 closed by explicit user decision on 2026-11-29 to move to Step 4; user stated activity step UI will be redesigned later.
+- **Completed:** Step 3 closed by explicit user decision on 2026-11-29 to move to next work; user stated activity step UI will be redesigned later.
 - **Verified 2026-11-29:** DB migration `0002_step3_activity_tasks_actions.sql` applied. Owner-scoped activity/actions/tasks/agent-status/workspace-summary APIs implemented. `payload_api/step3/test_step3.py` 19/19 PASS. `pnpm --filter @helm/api typecheck/build` PASS. `pnpm --filter @helm/web typecheck` PASS. P3-01/02/03 physically passed earlier. Review-sheet decision error surfaced (store rethrow + Details inline error).
-- **Deferred by explicit user decision (not silent completion):** P3-04/05/06/07 physical UI redesign/re-verification deferred; user will redesign activity/task UI flows later. Mail/calendar external execution remains deferred to Steps 7/8; approvals record explicit `outcome_unknown`.
+- **Deferred by explicit user decision (not silent completion):** P3-04/05/06/07 physical UI redesign/re-verification deferred; user will redesign activity/task UI flows later.
 - ✅ Activity feed - `GET /v1/activity` backend/store/UI wired.
 - ✅ Action proposals/approve/deny/audit - idempotency + hash + expiry + audit; P3-01/02/03 physical PASS.
 - ✅ Task lifecycle - create/list/detail/events/input/cancel; backend smoke PASS; UI redesign pass applied, physical re-verification deferred by user decision.
-- ✅ Workspace summary/agent status - Step 3 counts/state wired; P3-07 physical verification deferred by user decision.
+- ✅ Workspace summary/agent status - Step 3 counts/state wired.
+- ✅ External side effects gated: direct mail send/calendar mutation blocked in Steps 7/8; approved `email.send` / `calendar.create|update|delete` execute via Composio executor with explicit outcomes.
 
-## ❌ Step 4 - Ideas (plan_backend.md §4)
-- ❌ Ideas list/refresh/accept/dismiss
+## ❌ Step 4 - Ideas (Plan_Backend.md §4) — next
+- ❌ Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept.
 
-## ❌ Step 5 - Goals (plan_backend.md §5)
-- ❌ Goals CRUD + milestone toggle/status transitions
+## ❌ Step 5 - Goals (Plan_Backend.md §5)
+- ❌ Goals CRUD + milestone toggle/status transitions (`/v1/goals...`).
 
 ## ✅ Step 6 - Apps / Connections (Connections-only, Composio) (Plan_Backend.md §6)
 
@@ -244,38 +248,59 @@
 - ✅ Approved action executor wired for `calendar.create|update|delete` (Composio; explicit outcome when not configured)
 - ✅ Additive schema/migration: `calendar_events_cache` (`0006_step7_8_mail_calendar.sql`)
 
-## [~] Step 9 - Browser / Agent Computer (Plan_Backend.md §9) — automated verification done; physical sign-off pending (2026-12-03)
+## ✅ Step 9 - Browser / Agent Computer (Plan_Backend.md §9) — completed and physically signed off (2026-12-03)
 
-- **Status:** [~] Automated verification done; awaiting explicit physical sign-off. User approved Step 9 pass before Step 4 (2026-12-03). Contract decisions: keep v1 session paths; add DELETE+SSE (`/v1/browser/sessions/:id`, `/v1/computer/sessions/:id`, `.../:id/stream`); keep legacy Step 2 computer stubs deprecated, not removed. Desktop/computer runtime kept as-is.
-- **Verified 2026-12-03 (automated):** `pnpm --filter @helm/api typecheck/build` PASS; `pnpm --filter @helm/web typecheck` PASS. `python HelmUI/payload_api/step9/test_step9.py --base-url http://localhost:8788` => **23/23 PASS, 0 WARN, 0 FAIL** (temp API on 8788 because 8787 occupied). Smoke covered browser/desktop create/list/detail/owner-scope/control take+return/stream/delete, browser delete idempotent, desktop observe+action(wait, actor=human), browser hydration, legacy `/v1/computer/session`+`/v1/computer/actions` compatibility.
-- **Partially verified / env-dependent:** desktop screenshot endpoint and POST `/close` (DELETE covered) not individually smoke-asserted. Browser-worker/KDE containers were running locally. Reported in trackers.
-- **Remaining for Step 9 completion:** your physical UI sign-off in `approve.md` P9-01..P9-05. After explicit sign-off, close Step 9 across all trackers and return to Step 4.
+**Completed:** Browser/computer session APIs (list/create/detail/control/observe/screenshot/close/delete/stream) and frontend wiring. User approved order deviation (Step 9 before Step 4) and physically signed off 2026-12-03.
 
-## ❌ Step 10 - Files / Documents (plan_backend.md §10)
-- ❌ Files list/detail/content/fields/upload/import/fill with signed/authorized access
+**Verified 2026-12-03:**
+- `pnpm --filter @helm/api typecheck/build` PASS; `pnpm --filter @helm/web typecheck` PASS.
+- `python payload_api/step9/test_step9.py --base-url http://localhost:8788` => 23/23 PASS, 0 WARN, 0 FAIL (temp API on 8788 because 8787 occupied).
+- Covered: browser/desktop create/list/detail/owner-scope/control take+return/stream/delete, browser delete idempotent, desktop observe+action(wait), browser hydration, legacy `/v1/computer/session` + `/v1/computer/actions` compatibility.
+- User physical sign-off PASS (`approve.md` P9-01..P9-05).
 
-## ❌ Step 11 - Agent Tools -> Backend Capability Mapping (plan_backend.md §11)
-- ❌ Backend tool registry, schema validation, policy gate, approval/receipt integration
+**Deferred / notes:** desktop screenshot endpoint and POST `/close` not individually smoke-asserted (DELETE/stream covered). Legacy Step 2 computer stubs retained deprecated.
 
-## ❌ Step 12 - Cross-Cutting Backend Requirements (plan_backend.md §12)
-- ❌ Auth/session hardening
+- ✅ GET/POST `/v1/browser/sessions`, GET/POST/DELETE/stream/action endpoints
+- ✅ GET/POST `/v1/computer/sessions`, GET/POST/DELETE/stream/action endpoints
+- ✅ GET `/v1/browsers/:id` hydration
+- ✅ Frontend session UI wired
+
+## ❌ Step 10 - Files / Documents (Plan_Backend.md §10)
+- ❌ Files list/detail/content/fields/upload/import/fill with signed/authorized access; real object storage/signed URLs; thread attachment persistence.
+
+## ❌ Step 11 - Agent Tools -> Backend Capability Mapping (Plan_Backend.md §11)
+- ❌ Backend tool registry, schema validation, policy gate, approval/receipt integration; orchestration behind existing v1 contracts.
+
+## ❌ Step 12 - Cross-Cutting Backend Requirements (Plan_Backend.md §12)
+- ❌ Auth/session hardening (real Google Sign-In for Helm app access; dev-session dev-only/prod-disabled)
 - ❌ Persistence replaces localStorage as source of truth
 - ❌ Realtime + replay
-- ❌ Action safety/idempotency/audit
+- ❌ Action safety/idempotency/audit (extend to real external side effects)
 - ❌ Object storage + signed URLs
-- ❌ Workers/jobs
+- ❌ Workers/jobs / durable execution (Temporal or DB-backed outbox fallback)
 - ❌ Search/indexing
 - ❌ Permissions/privacy/redaction
 - ❌ Observability/metrics/traces/rate limits
 
+## Future steps (planned / remaining)
+- **Step 4 (next):** Ideas - list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped idea records and task creation on accept.
+- **Step 5:** Goals - CRUD, milestone toggle/status transitions (`/v1/goals...`).
+- **Step 10:** Files/Documents - real object storage/download/import/fill, thread attachment persistence, safe metadata/ACL.
+- **Step 11:** Agent Orchestration/Skills - backend skill/tool registry; orchestration behind existing `/v1/chat/runs` + Step 3 task lifecycle; policy/approval gates.
+- **Step 12:** Cross-cutting hardening - real Google Sign-In/session hardening, CSRF/rate limits/idempotency/jobs/observability, durable worker/Temporal for approved side effects and sync.
 
+## Known follow-ups / risks
+- Step 1 Google Sign-In for Helm app access is deferred; current dev-session auth owns connections (accepted risk, user confirmed).
+- Composio Gmail/Calendar tool/action slugs and v3 execute payloads may vary by tenant/API version; routes include fallbacks but live verification needed when switching accounts/providers.
+- Mail sync stores fetched messages and dedupes by provider message id; UI is minimal and does not cover full Gmail thread semantics.
+- Calendar sync stores events by provider event id; range/query UX and create/update/delete approval UI flows are not fully built.
+- Approved external side effects (email send/calendar mutations) are wired via Step 3 executor but need live end-to-end approval execution tests with connected Composio accounts.
+- Do not commit `.env`/`apps/api/.env` (contain secrets).
 
+## 2026-12-05 Step 6-8 closeout (signed off)
+- **User confirmation:** "successfully connected composio" / Steps 6-8 completed (2026-12-05). Also confirmed: skip Step 4/5, start Step 6, Composio connector layer, Connections only, dev-session risk accepted.
+- **Delivered:** Step 6 Composio connections (catalog/start/callback/disconnect, Helm-owned records), Step 7 Mail sync/read/drafts with direct send blocked, Step 8 Calendar sync/read with direct mutation blocked, Step 3-approved executor path for `email.send` and `calendar.create|update|delete`.
+- **Evidence:** Step 6 smoke 7 PASS (`:8791`) + live Gmail/Calendar connected (`externalAccountId` present). Step 7 smoke 6 PASS (`:8793`) + live `POST /v1/mail/sync` 200 count=20. Step 8 smoke 4 PASS (`:8793`) + live `POST /v1/calendar/sync` 200 count=0.
+- **Fix during live verification:** switched Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id` (old `/actions/.../execute` returned 404).
+- **Trackers updated:** `implement.md`, `steps.md`, `test.md`, `approve.md`, `book-apr.md`, `working_api.md`, `doces-apis-.md`.
 
-## 2026-12-05 Step 6 (Connections-only, Composio) � pre-work started (no implementation yet)
-
-- **User confirmation recorded:** "Approved: skip Step 4/5 for now and start Step 6" + "Composio as connector layer" + "Connections only" + "accept dev-session risk".
-- **Scope locked for this slice:** Gmail + Google Calendar connector catalog/connect/disconnect/status/capabilities via Composio; Helm-owned connection records/normalized contracts and Step 3 approval/idempotency/audit boundary preserved. No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session ownership risk accepted).
-- **Pre-work done (docs only):** updated `Docs/implement.md` status + deviation record; added Step 6 execution checklist to `Docs/steps.md`; added S6 advance targets to `Docs/test.md`; added Step 6 planned rows/placeholders to `Docs/book-apr.md`, `Docs/working_api.md`, `Docs/doces-apis-.md`; replaced `payload_api/step6/test_step6.py` placeholder with runnable skeleton.
-- **Next:** inspect existing API/web code for connections touchpoints, confirm Composio env/config contract, then implement only Step 6 Connections-only slice (schema/routes/service/UI), run static checks + smoke, record evidence, request physical sign-off.
-- **2026-12-05 Step 6 (Connections-only, Composio) - implementation progress (not signed off):** Added API/web connector foundation (env vars, `connections`+`connection_auth_states` migration applied, catalog/service/route, Apps UI Connect/Disconnect/search). Evidence: `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS (applied `0004_step6_connections.sql`; fixed BOM in migration/journal). `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => **7 PASS, 0 FAIL, 0 SKIP** (dev session; catalog 3 items incl gmail/calendar/computer; list shape; start connect without Composio key returns explicit 503 `composio_not_configured`; unsupported provider 400; missing delete 404). Manual negatives: callback `?state=bogus` -> 400 `invalid_state`; two-dev-session owner-scope cross-user delete -> 404 and owner row preserved; owner disconnect -> 200 then repeat -> 200 (idempotent). Remaining: live Composio redirect/callback with real env+Google consent, physical UI sign-off P6-01..P6-05.
-- **Remaining for Step 6 close:** owner-scope negative smoke, disconnect smoke, callback invalid-state smoke, live Composio connect test with real env (`COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID`, `API_PUBLIC_URL`, `APP_WEB_URL`), physical UI sign-off P6-01..05, then tracker close.
