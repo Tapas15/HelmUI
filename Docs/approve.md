@@ -182,3 +182,34 @@ ot_implemented; other card hydration endpoints same stub contract |
 - **Signed off by:** User (chat confirmation)
 - **Date:** 2026-12-03
 - **Notes/issues:** 
+## Step 6 — Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+
+**Status:** [~] In progress (user-approved deviation: skip Step 4/5; Step 6 Connections-only first; Composio connector layer; dev-session ownership risk accepted). No Step 7/8 mail/calendar data APIs. No Memory CRUD.
+
+### A. Assistant-executed checks
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|---|
+| A6-01 | API typecheck/build | PASS | 2026-12-05: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| A6-02 | Web typecheck | ✅ | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS after AppsScreen Connect/Disconnect wiring. |
+| A6-03 | DB migration apply | PASS | 2026-12-05: `pnpm --filter @helm/api db:migrate` applied `0004_step6_connections.sql` (fixed BOM in `_journal.json` and migration SQL). |
+| A6-04 | Catalog/list/start/callback-negative smoke | PASS | 2026-12-05: `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. Manual invalid-state callback -> 400 `invalid_state`. |
+| A6-05 | Owner-scope negative / disconnect behavior | PASS | 2026-12-05 two dev sessions: user B DELETE user A connection -> 404; user A still sees own row. Owner delete -> 200 disconnected; second delete -> 200. |
+| A6-06 | Composio live connect (env-dependent) | BLOCKED | Missing real Composio env/consent in this run. Start-connect returns explicit 503 `composio_not_configured` when env missing (no crash). Needs real `COMPOSIO_API_KEY` + auth config IDs + `API_PUBLIC_URL`/`APP_WEB_URL` + Google consent. |
+
+### B. Physical verification (user)
+
+| ID | What to verify in app | How to verify | Result |
+|---|---|---|---|
+| P6-01 | Apps catalog/search | Open Apps; see Gmail/Google Calendar/Computer catalog; search filters rows | [ ] Pass [ ] Fail |
+| P6-02 | Connect Gmail (Composio) | Click Connect on Gmail; complete Composio/Google consent; return to Apps shows connected/pending status | [ ] Pass [ ] Fail |
+| P6-03 | Connect Google Calendar (Composio) | Click Connect on Google Calendar; complete consent; status updates | [ ] Pass [ ] Fail |
+| P6-04 | Disconnect | Click Disconnect on a connected app; status becomes disconnected after refresh | [ ] Pass [ ] Fail |
+| P6-05 | Error handling | With missing Composio config, Connect shows clear error (no crash/blank screen) | [ ] Pass [ ] Fail |
+
+### C. Sign-off
+- **Assistant automated verification:** [~] Pass (local smoke/owner-scope PASS; live Composio connect pending)
+- **User physical verification:** [ ] Pass
+- **Signed off by:** 
+- **Date:** 
+- **Notes/issues:** Step 1 Google Sign-In deferred by user decision; connections owned by dev-session auth (accepted risk). Composio is connector layer only; no raw Composio user search exposed.

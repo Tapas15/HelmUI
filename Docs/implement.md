@@ -22,8 +22,9 @@
   - **Step 2:** ✅ completed and physically signed off (2026-11-29). Deferred by plan (not blockers): real card hydration (Steps 3/9/10), binary/object storage + thread attach (Step 10). Computer runtime/UI: Step 9 implementation pass in progress (user-approved order deviation 2026-12-03); legacy Step 2 computer stubs kept deprecated until Step 9 sign-off.
   - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Do not treat deferred UI re-verification as complete.
   - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
-  - **Current next step:** **Step 4 — Ideas** (`Plan_Backend.md` §4). ❌ Not started.
-  - **Steps remaining:** 8 (Steps 4–8,10–12).
+  - **Order deviation (explicit, 2026-12-05):** User approved: "skip Step 4/5 for now and start Step 6" and "Yes, Composio, Connections only, accept dev-session risk" (recommended path confirmed). We will do **Step 6 Connections only** first (Composio connector layer for Gmail + Google Calendar catalog/connect/disconnect/status/capabilities; Helm-owned records/normalized contracts/Step 3 approval+idempotency+audit boundary; no raw Composio end-user search; no Step 7/8 mail/calendar data APIs; no Memory CRUD). Step 1 Google Sign-In for app access is deferred by user; connections will be owned by current dev-session auth for now (accepted risk). Step 4 remains next in plan order after this deviation is closed.
+  - **Current active step:** **Step 6 — Apps/Connections (Connections-only slice, Composio)** (`Plan_Backend.md` §6). [~] In progress (pre-work/docs before implementation).
+  - **Steps remaining:** 8 (Steps 4,5,6 remainder,7,8,10,11,12) — sequencing adjusted by explicit deviation.
   - **Repo state:** local uncommitted Step 3 closeout + review fix + Step 9 implementation/verification/sign-off closeout (2026-12-03).
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
@@ -34,6 +35,81 @@
 - **Business model:** User's business decision; codebase may be open-source or closed-source later. Keep architecture flexible and avoid hard-coding distribution assumptions.
 - **Workflows:** Support user/business workflows as first-class product capability (tasks, approvals, automations, integrations, auditability).
 - **Design implication:** Backend APIs must stay portable, secure, multi-device ready, and deployable to cloud environments.
+
+## Architecture placement decisions (recorded 2026-12-05, planning note)
+
+> **Status:** planning decision record only; no implementation started. Any step-order deviation still requires explicit user confirmation before execution (per rules).
+
+- **Current repo reality:** no agentic skill/tool registry (web has local `agent.ts` only), no Temporal deps/refs, no LangGraph, no real connectors/providers (Step 6/7/8 not implemented; Step 3 action execution deferred as `outcome_unknown` for mail/calendar). CopilotKit runtime exists beside custom `/v1/chat/runs`; avoid two orchestration systems (prefer keeping v1 contracts, use internal engine behind them).
+- **Connectors (where):** **Step 6** owns connector framework (Google OAuth start/callback, token vault/refresh, scopes/capabilities, health/disconnect, normalized provider interface). **Step 7/8** implement Mail/Calendar providers on that framework. **Step 12** owns secret handling, CSRF/session hardening, redaction, rate limits, observability. Do not hardcode provider logic in chat/UI routes.
+- **Agentic skills (where):** **Step 11** owns backend Skill/Tool Registry. A “skill” is a product capability manifest bound to one/more tools (`id`, input/output schema, risk level, required scopes/connection, approval_required, idempotency key policy, audit/receipt). Skills call plain domain services from Steps 6/7/8/10; side effects go through Step 3 Action approve/deny + hash/expiry + idempotency + audit. Step 6 Memory is agent context, not a skill registry.
+- **LangGraph (where):** **Step 11 primary runtime** for agent orchestration/state machine (plan -> tool select -> validate -> policy/approval gate -> execute -> wait/resume -> summarize), behind existing Step 2 `/v1/chat/runs` SSE and Step 3 task lifecycle (`running/waiting_approval|input/completed/failed/cancelled`) with task events/audit. **Step 12** adds durable checkpointer/replay/observability. Do not embed LangGraph inside Step 6/7/8/10 CRUD/domain services.
+- **Temporal (where):** **Step 12 job/worker system** for durable/retryable/timed external work (retries, timers, queues, workflow IDs). Candidate workflows: `ExecuteApprovedAction`, `SyncMail`, `SyncCalendar`, `RefreshIdeas`, `ImportOrFillFile`, `RunAgentTask`. LangGraph decides next step; Temporal executes durable work safely. MVP fallback if Temporal deferred: DB-backed jobs/outbox + worker with idempotency keys; keep same interfaces for later Temporal adoption.
+- **Key overlaps/dependencies:** 6 -> 7/8 (real providers need connector OAuth/tokens/scopes). 3 -> 7/8/11 (approved external execution must replace `outcome_unknown` safely). 10 -> 12 (object storage/signed URLs/ACL/PDF jobs; Step 2 deferred binary attach). 7 -> 10 (mail attachment import). 11 -> 6/7/8/10 (stable domain contracts first). 12 cross-cuts all (idempotency/audit/permissions/redaction/rate limits/realtime/workers).
+- **Suggested safe sequencing (if parallel requested):** user proposed doing 6,7,8,10,11 simultaneously — **explicit confirmation required before execution** because this conflicts with one-step-at-a-time rule. If confirmed, do shared contract/foundation slice first (connector/action-exec/file-storage/job-outbox/skill-manifest interfaces), then parallel domain tracks 6+10 and 7+8 (mock providers behind interfaces), then Step 11 registry+LangGraph over stable services, then approved side-effect execution + Temporal/worker durability, then Step 12 hardening closeout.
+
+## Google Sign-In + Composio/Connector plan (recorded 2026-12-05, planning note)
+
+> **Status:** planning record only; no implementation started. User requested plan be written in `implement.md`. This does not change locked rules/order; any order deviation requires explicit confirmation before execution.
+
+### Decision / distinction (important)
+- **App login (Google Sign-In) is NOT the same as Gmail/Calendar connector access.**
+  - **Google Sign-In (app identity):** proves who the user is so they can access Helm. Minimal scopes (`openid email profile`). Creates/links Helm user + app session.
+  - **Gmail/Calendar connection (data access):** grants Helm permission to read/send mail or read/write calendar. Separate consent, offline access, provider scopes, revocable. Owned by Step 6/7/8 connector model.
+- **Composio:** can be used as the **connector/execution layer** for Gmail/Calendar (and future apps) — connected accounts + toolkit actions/tools. Composio is **not** the Helm user-identity source of truth and should not replace app sign-in. Gmail/Calendar remain Google services; Composio is an integration layer to them.
+- **Recommended:** direct Google OIDC/OAuth for **Helm app login** (identity/session). Use Composio (or direct Google APIs) for **Google Workspace connectors** (mail/calendar capabilities). Link records by `userId`; keep consents/scopes separate.
+
+### Step fit (explicit)
+- **Step 1 (App Shell / Identity/Auth slice; touches completed Step 1) — FIRST for outside-user access:** Google Sign-In for Helm app access (identity only: `openid email profile`), OAuth 2.0 Authorization Code + OIDC (server-side, PKCE/state/nonce), real DB sessions, `/v1/auth/google/start|callback`, preserve `/v1/me` contract, logout, gate dev-session to dev-only. This is the correct first auth method for “login with Google to use Helm”. Requires explicit confirmation before implementation because it modifies completed Step 1 auth behavior.
+- **Step 12 (Cross-cutting hardening):** session security, CSRF for cookie-auth mutations, auth/connector rate limits, secret handling, audit events, observability/redaction, durable worker/retry/idempotency for sync/approved executions. Applies alongside Step 1 auth hardening.
+- **Step 6 (Apps/Connections/Memory/Identity) — AFTER app login:** Composio (or direct Google) connector framework for Gmail/Calendar as **data-access connections** (separate from login): connection records, connected-account/OAuth start/callback, scopes/capabilities, health, disconnect, token/reference storage.
+- **Step 7 (Mail):** Gmail provider adapter on Step 6 connector; normalized mail read/thread/draft/import/sync. Send executes only via Step 3 approved action.
+- **Step 8 (Calendar):** Google Calendar provider adapter on Step 6 connector; normalized event read/range/detail/sync. Create/update/delete execute only via Step 3 approved action.
+- **Step 3 (Actions/Approvals, existing gate):** approval/idempotency/hash/expiry/audit gate for external side effects (mail send, calendar write, connector mutations as needed). Remove `outcome_unknown` only when real execution is implemented/verified.
+- **Step 10 (Files/Documents):** only mail-attachment import -> Helm artifact/file/object storage touchpoint.
+- **Step 11 (Agent tools/skills):** expose mail/calendar/connector operations as backend skills/tools with schema/policy/approval/receipt; no direct raw side-effect calls.
+- **Step 2/4/5/9:** no direct ownership; consume only through stable APIs/events if needed.
+
+**Execution order (explicit):** Step 1 app Google Sign-In + Step 12 auth hardening (first) -> Step 6 Composio connector framework -> Step 7/8 Gmail/Calendar -> Step 11 skills/tools. The previously requested “start Step 6 first” deviation is **not safe before Step 1 login** unless explicitly reconfirmed with that risk accepted.
+
+### Best implementation plan
+
+#### A. App Google login (identity/access) — fits Step 1 auth replacement + Step 12 hardening
+1. **Config/env:** add `GOOGLE_AUTH_CLIENT_ID`, `GOOGLE_AUTH_CLIENT_SECRET`, `GOOGLE_AUTH_REDIRECT_URI`, `APP_WEB_URL`, `SESSION_SECRET` (already), secure cookie settings; keep secrets server-side only.
+2. **Data model (DB, additive migration):**
+   - `users`: keep existing; ensure stable `email`, `name`, `avatar_url`, `email_verified`, `status`.
+   - `auth_identities` (or `user_identities`): `id`, `user_id`, `provider` (`google`), `provider_subject` (Google `sub`), `email`, `email_verified`, `created_at`, unique(provider, provider_subject).
+   - `sessions`: replace/extend dev-session scaffold with real sessions (`id/secret hash`, `user_id`, `expires_at`, `created_at`, `last_seen_at`, `ip/user_agent` minimal, `revoked_at`).
+   - `oauth_states` (short-lived): state/nonce/PKCE verifier hash/redirect target/expires_at for CSRF/replay protection.
+3. **Backend endpoints (v1):**
+   - `GET /v1/auth/google/start` → generate state+nonce+PKCE, store short-lived record, redirect to Google OIDC consent (scopes `openid email profile`).
+   - `GET /v1/auth/google/callback` → validate state, exchange code server-side, verify ID token (`iss/aud/exp/nonce/sub/email`), upsert user + identity, create session, set HttpOnly/Secure/SameSite cookie, redirect to app.
+   - `GET /v1/me` (existing) → returns authenticated Helm user; 401 when no session.
+   - `POST /v1/auth/logout` (existing) → revoke session cookie/server session.
+   - `POST /v1/auth/dev-session` → keep only behind explicit dev flag (`NODE_ENV=development` + config), disabled in production.
+4. **Session/security:** server-side session store (DB/Redis later), HttpOnly+Secure+SameSite cookies, CSRF protection for cookie-auth mutating routes, rate limit auth endpoints, audit login/logout/security events, no tokens in localStorage.
+5. **Frontend (web first):** login screen/button “Continue with Google” → backend start endpoint; callback returns to app; `store` bootstrap calls `/v1/me`; on 401 show login; logout calls `/v1/auth/logout`. Desktop/mobile (Tauri/Capacitor) use platform-safe deep-link/callback handling (follow-up design when implementing).
+6. **Account policy (confirm before build):** allowlist/invite-only vs any Google account; first user bootstrap/admin; account linking by verified email (only if explicitly allowed).
+
+#### B. Google connector for Gmail/Calendar (data access) — Step 6/7/8
+1. **Step 6 connector framework:** `connections` table (`user_id`, `provider`, `external_account_id`, `status`, `scopes/capabilities`, `health`, `last_sync_at`, `created_at`), encrypted token/reference storage (or Composio connected-account reference), owner-scoped CRUD.
+2. **Composio-backed connect flow:** `POST /v1/connections/google/start` creates Composio auth/connection request for requested capabilities (`gmail`, `calendar`) and returns redirect URL; callback/webhook/poll finalizes Helm connection record. Request minimal scopes per capability; separate consent from login.
+3. **Steps 7/8 providers:** Mail/Calendar services use Helm connection -> provider adapter -> Composio toolkit/action (or direct Google API). Normalize into Helm mail/calendar models; sync jobs via Step 12 worker/Temporal.
+4. **Safety:** no direct send/calendar-write without Step 3 Action approval + idempotency/hash/audit; execute approved actions via worker; log receipts/errors.
+
+#### C. Cross-cutting overlap to handle
+- **Step 1:** already has dev-session; real login replaces it in prod but must preserve `/v1/me` contract shape where possible.
+- **Step 6:** Google OAuth here is for connector scopes, not login. Reuse OAuth utilities carefully but keep separate client/config/records.
+- **Step 12:** session hardening, CSRF, rate limits, audit, secrets, observability.
+- **Step 11:** Gmail/Calendar skills/tools consume Step 7/8 services and Step 6 connection capabilities; never call raw provider side effects without policy/approval.
+
+#### D. Execution order (recommended)
+1. **Step 12-auth slice (or Step 1 hardening slice):** real Google Sign-In + DB sessions + `/v1/me`/logout + dev-session gated. (prerequisite for real multi-user access)
+2. **Step 6:** connector framework + Google/Composio connected account for Gmail/Calendar.
+3. **Steps 7/8:** read/sync + draft/create proposals; approved execution via Step 3+worker.
+4. **Step 11:** register mail/calendar skills/tools over stable services.
+
+*Note:* this touches completed Step 1 and crosses Step 12 concerns; implement only after updating `steps.md`/`test.md` for the chosen step slice and getting explicit confirmation for any order deviation.
 
 ## Status Legend
 - ✅ Completed and verified
@@ -132,9 +208,6 @@
 - **Partially verified / env-dependent:** desktop screenshot endpoint and POST `/close` (DELETE covered) not individually smoke-asserted. Browser-worker/KDE containers were running locally. Reported in trackers.
 - **Remaining for Step 9 completion:** your physical UI sign-off in `approve.md` P9-01..P9-05. After explicit sign-off, close Step 9 across all trackers and return to Step 4.
 
-## ❌ Step 4 - Ideas (plan_backend.md §4)
-- ❌ Ideas list/refresh/accept/dismiss
-
 ## ❌ Step 10 - Files / Documents (plan_backend.md §10)
 - ❌ Files list/detail/content/fields/upload/import/fill with signed/authorized access
 
@@ -155,3 +228,11 @@
 
 
 
+## 2026-12-05 Step 6 (Connections-only, Composio) � pre-work started (no implementation yet)
+
+- **User confirmation recorded:** "Approved: skip Step 4/5 for now and start Step 6" + "Composio as connector layer" + "Connections only" + "accept dev-session risk".
+- **Scope locked for this slice:** Gmail + Google Calendar connector catalog/connect/disconnect/status/capabilities via Composio; Helm-owned connection records/normalized contracts and Step 3 approval/idempotency/audit boundary preserved. No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session ownership risk accepted).
+- **Pre-work done (docs only):** updated `Docs/implement.md` status + deviation record; added Step 6 execution checklist to `Docs/steps.md`; added S6 advance targets to `Docs/test.md`; added Step 6 planned rows/placeholders to `Docs/book-apr.md`, `Docs/working_api.md`, `Docs/doces-apis-.md`; replaced `payload_api/step6/test_step6.py` placeholder with runnable skeleton.
+- **Next:** inspect existing API/web code for connections touchpoints, confirm Composio env/config contract, then implement only Step 6 Connections-only slice (schema/routes/service/UI), run static checks + smoke, record evidence, request physical sign-off.
+- **2026-12-05 Step 6 (Connections-only, Composio) - implementation progress (not signed off):** Added API/web connector foundation (env vars, `connections`+`connection_auth_states` migration applied, catalog/service/route, Apps UI Connect/Disconnect/search). Evidence: `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS (applied `0004_step6_connections.sql`; fixed BOM in migration/journal). `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => **7 PASS, 0 FAIL, 0 SKIP** (dev session; catalog 3 items incl gmail/calendar/computer; list shape; start connect without Composio key returns explicit 503 `composio_not_configured`; unsupported provider 400; missing delete 404). Manual negatives: callback `?state=bogus` -> 400 `invalid_state`; two-dev-session owner-scope cross-user delete -> 404 and owner row preserved; owner disconnect -> 200 then repeat -> 200 (idempotent). Remaining: live Composio redirect/callback with real env+Google consent, physical UI sign-off P6-01..P6-05.
+- **Remaining for Step 6 close:** owner-scope negative smoke, disconnect smoke, callback invalid-state smoke, live Composio connect test with real env (`COMPOSIO_API_KEY`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID`, `API_PUBLIC_URL`, `APP_WEB_URL`), physical UI sign-off P6-01..05, then tracker close.

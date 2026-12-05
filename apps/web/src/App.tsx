@@ -170,7 +170,7 @@ export default function AppShell() {
           </span>
         </div>
       </div>}
-      <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
+      <div className="side-foot"><div className="grow small">{workspace.profile.name}</div><Btn small onClick={() => { window.location.href = '/v1/auth/google/start?next=' + encodeURIComponent(window.location.pathname + window.location.search); }}>Sign in with Google</Btn>{bell}</div>
     </aside>
 
     <main className="main">
@@ -183,6 +183,7 @@ export default function AppShell() {
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
+            <Btn small onClick={() => { window.location.href = '/v1/auth/google/start?next=' + encodeURIComponent(window.location.pathname + window.location.search); }}>Sign in with Google</Btn>
             {!device.isDesktop && bell}
           </div>
           {themeOpen && themeAnchor === 'topbar' && <div className="theme-popover" role="dialog" aria-label="Appearance">

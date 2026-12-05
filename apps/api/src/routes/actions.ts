@@ -7,6 +7,7 @@ import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
+import { executeApprovedAction } from "../lib/executors.js";
 
 export const actionsRouter = Router();
 
@@ -209,16 +210,26 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       return res.json({ action: actionDto(updated!) });
     }
 
-    // Approve: no external executor in Step 3 for mail/calendar side effects; record safe deferred outcome.
-    const deferred = ["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind);
-    const status = deferred ? "outcome_unknown" : "succeeded";
-    const result = deferred
-      ? "Approved and recorded. External execution is deferred until the owning domain step (Mail/Calendar) is connected; no external side effect was claimed."
-      : "Approved.";
-    await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: null }).where(eq(actions.id, id));
-    await recordAudit({ actionId: id, userId, event: "approved", idempotencyKey, requestHash: action.hash, detail: { deferred } });
-    await recordAudit({ actionId: id, userId, event: status, idempotencyKey: idempotencyKey ? `${idempotencyKey}:${status}` : null, requestHash: action.hash, detail: { result } });
-    await recordActivity(userId, { title: `Approved: ${action.title}`, detail: result, status, actionId: id });
+    // Approve: execute mail/calendar via connector when configured; otherwise record explicit safe outcome.
+    let status: "succeeded" | "outcome_unknown" | "failed" = "succeeded";
+    let result = "Approved.";
+    let execMeta: Record<string, unknown> = {};
+    if (["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind)) {
+      try {
+        const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+        status = out.status;
+        result = out.result;
+        execMeta = out.metadata || {};
+      } catch (e: any) {
+        status = "failed";
+        result = e?.message || "Approved but execution failed.";
+        execMeta = { code: e?.code, retryable: e?.retryable };
+      }
+    }
+    await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: status === "failed" ? result : null }).where(eq(actions.id, id));
+    await recordAudit({ actionId: id, userId, event: "approved", idempotencyKey, requestHash: action.hash, detail: { execution: status, ...execMeta } });
+    await recordAudit({ actionId: id, userId, event: status, idempotencyKey: idempotencyKey ? `${idempotencyKey}:${status}` : null, requestHash: action.hash, detail: { result, ...execMeta } });
+    await recordActivity(userId, { title: `${status === "succeeded" ? "Approved" : status === "outcome_unknown" ? "Approved (needs setup)" : "Approval failed"}: ${action.title}`, detail: result, status, actionId: id, metadata: execMeta });
     const [updated] = await getDb().select().from(actions).where(eq(actions.id, id)).limit(1);
     return res.json({ action: actionDto(updated!) });
   } catch (err) { next(err); }

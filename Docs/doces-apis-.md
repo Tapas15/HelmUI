@@ -558,3 +558,46 @@
 | ✅ | GET | `/v1/browser/sessions/:id/stream`, `/v1/computer/sessions/:id/stream` | SSE session stream | same | PASS 2026-12-03 (200 text/event-stream snapshot) |
 | ✅ | GET | `/v1/browsers/:id` | Browser card hydration | `routes/hydration.ts` | PASS 2026-12-03 |
 | ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated, retained) | `routes/computer.ts` | Step 2 smoke 2026-11-29; Step 9 compatibility check pending |
+
+---
+
+## Step 6 - Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+
+> **Status:** in progress (local smoke passed; live Composio/UI sign-off pending). **Scope:** Connections only (Gmail + Google Calendar) via Composio connector layer. No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred.
+
+### `GET /v1/connections/catalog`
+- **Auth:** required (session cookie)
+- **Purpose:** Return Helm-supported connector catalog (not raw Composio search) with per-user connection status/capabilities.
+- **Query:** `query` (optional string)
+- **Response (200):** `{ items: Array<{ provider, name, description, category, capabilities, auth, connection: Connection|null, connected: boolean, configured: boolean }> }`
+- **Evidence (2026-12-05):** local smoke 200, 3 items including `google-gmail`, `google-calendar`, `computer`.
+
+### `GET /v1/connections`
+- **Auth:** required
+- **Purpose:** List owner-scoped Helm connection records.
+- **Response (200):** `{ connections: Connection[] }`
+- **Evidence:** 2026-12-05 smoke 200 list shape.
+
+### `POST /v1/connections/:provider/start`
+- **Auth:** required
+- **Purpose:** Start Composio connect flow for supported provider (`google-gmail`/`google-calendar`); `computer` returns local connected state.
+- **Response (200):** `{ connection, redirectUrl, state? }` (redirectUrl null for local `computer`)
+- **Errors:** 400 `unsupported_provider`; 503 `composio_not_configured` / `connection_not_configured` when env missing.
+- **Evidence:** 2026-12-05 smoke: Gmail start without Composio env -> 503 `composio_not_configured`.
+
+### `GET /v1/connections/:provider/callback`
+- **Auth:** state-based (no session required; validates stored one-time state + ownership/provider/expiry)
+- **Purpose:** Finalize Composio callback and upsert Helm connection status, then redirect to `/apps?connected=...&status=...`.
+- **Errors:** 400 `invalid_state` (missing/invalid/used/expired/mismatch)
+- **Evidence:** 2026-12-05 manual negative: `?state=bogus` -> 400 `invalid_state`. Live Composio finalize pending.
+
+### `DELETE /v1/connections/:id`
+- **Auth:** required
+- **Purpose:** Disconnect owner-scoped connection (local status/metadata update; Composio revoke can be added later).
+- **Response (200):** `{ connection }` (status `disconnected`)
+- **Errors:** 404 `not_found` for missing/cross-user id.
+- **Evidence:** 2026-12-05 smoke/manual: missing id 404; owner delete 200 disconnected; second delete 200; cross-user delete 404.
+
+### Notes / risks
+- Current risk accepted by user: Composio `user_id` uses Helm local/dev user IDs (Step 1 Google Sign-In deferred).
+- No Step 7/8 mail/calendar data APIs, sync, send, or event CRUD implemented.

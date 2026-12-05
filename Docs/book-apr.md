@@ -101,3 +101,20 @@
 | GET | /v1/computer/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
 | GET | /v1/browsers/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Real hydration from rowser_sessions; replaces Step 2 501 stub behavior. |
 | GET/POST | /v1/computer/session + POST /v1/computer/actions | ✅ Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
+## Step 6 — Connections (Composio connector layer, Connections only) (2026-12-05, in progress)
+
+**Goal (active):** Apps screen shows Helm-supported connections and users can connect/disconnect Gmail + Google Calendar via Composio. Persist normalized Helm connection records (owner-scoped). No Step 7/8 mail/calendar data APIs/sync/send/event CRUD in this step.
+
+**Contracts (implemented):** `GET /v1/connections/catalog?query=`, `GET /v1/connections`, `POST /v1/connections/:provider/start`, `GET /v1/connections/:provider/callback?state=...`, `DELETE /v1/connections/:id`.
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| C6-SCHEMA | connections schema/migration | PASS | `0004_step6_connections.sql` + `connection_auth_states`/`connections` schema added; migration applied after BOM fix in `_journal.json` and migration SQL. |
+| C6-CATALOG | catalog list/search | PASS | 2026-12-05 smoke (`http://localhost:8791`): catalog returns 3 items including `google-gmail`, `google-calendar`, `computer`. |
+| C6-LIST | connections list owner-scoped | [~] | 2026-12-05 smoke: GET `/v1/connections` 200 with `connections` array shape. Two-user owner-scope negative pending. |
+| C6-START | connect start (Composio) | [~] | 2026-12-05 smoke (no Composio auth-config env): POST `/v1/connections/google-gmail/start` -> 503 `{"error":{"code":"composio_not_configured",...}}` (explicit, no crash). Live redirect pending real Composio env. |
+| C6-CALLBACK | callback finalize/state validation | [~] | 2026-12-05 manual negative: GET `/v1/connections/google-gmail/callback?state=bogus` -> 400 `invalid_state`. Live Composio success callback/record finalize pending real env. |
+| C6-DISCONNECT | disconnect/delete | [~] | 2026-12-05 smoke: DELETE `/v1/connections/conn_does_not_exist` -> 404. Owned-row delete/idempotent pending. |
+| C6-UI | Apps UI wired to backend | [~] | `apps/web/src/AgentScreens.tsx` Apps screen now loads catalog + connections and uses real Connect/Disconnect/start callback handling; web typecheck PASS. Physical sign-off pending. |
+| C6-BUILD | Static checks | PASS | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| C6-SMOKE | Step 6 payload smoke | PASS | 2026-12-05: `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL, 0 SKIP. |

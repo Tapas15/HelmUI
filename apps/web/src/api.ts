@@ -75,6 +75,37 @@ export type DesktopActionDto = {
 };
 export type DesktopWorkflowDto = { id?: string; name?: string; status?: string; video?: boolean; [k: string]: unknown };
 
+export type ConnectionDto = {
+  id: string;
+  provider: string;
+  displayName: string;
+  status: string;
+  externalAccountId?: string | null;
+  accountLabel?: string | null;
+  scopes?: string[];
+  capabilities?: string[];
+  health?: Record<string, unknown>;
+  lastSyncAt?: string | null;
+  lastError?: string | null;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+};
+export type ConnectionCatalogItemDto = {
+  provider: string;
+  name: string;
+  kind: 'connector' | 'local';
+  auth: 'composio' | 'none';
+  capabilities: string[];
+  description: string;
+  connection: ConnectionDto | null;
+  connected: boolean;
+  configured: boolean;
+};
+
+export type MailDto = { id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; snippet?: string; date: string; unread: boolean; label: string; attachments: any[]; provider?: string; providerMessageId?: string | null };
+export type CalendarEventDto = { id: string; calendarId: string; title: string; start: string; end: string; allDay: boolean; timeZone: string; location: string; description: string; attendees: string[]; provider?: string; providerEventId?: string | null };
+
 export async function streamChatRun(
   body: { threadId: string; prompt: string; computeMode?: "browser" | "desktop" },
   handlers: {

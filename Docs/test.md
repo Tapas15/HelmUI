@@ -147,3 +147,19 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 
 
 
+## Step 6 - Apps / Connections (Connections-only, Composio) — advance targets (2026-12-05)
+
+> **Scope (approved deviation):** Connections only. Composio connector layer for Gmail + Google Calendar (Helm-supported catalog). No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google login deferred; dev-session ownership risk accepted.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S6-01 | Connections schema migration | migration apply / DB inspect | Additive `connections` (and any state table) created with owner/provider indexes/constraints; no destructive changes | ? | 2026-12-05: `pnpm --filter @helm/api db:migrate` applied `0004_step6_connections.sql` (fixed BOM in journal/sql once). |
+| S6-02 | Catalog list | `GET /v1/connections/catalog` | Returns Helm-supported apps (`google-gmail`,`google-calendar`, local computer entry as applicable) with connection status/capabilities; supports `query` filter; no raw Composio catalog passthrough | ? | 2026-12-05: `payload_api/step6/test_step6.py --base-url http://localhost:8791` PASS (status=200 count=3; providers include gmail/calendar/computer). |
+| S6-03 | Connections list owner-scoped | `GET /v1/connections` | Only current user's connections returned; empty/list shape stable | [~] | 2026-12-05: smoke PASS (status=200 list shape). Owner-scope negative still pending. |
+| S6-04 | Start connect (Composio) | `POST /v1/connections/google-gmail/start` | Auth required; validates supported provider; returns redirect URL/connect intent or explicit not_configured when Composio env missing; creates pending state | [~] | 2026-12-05: smoke PASS with no Composio key -> explicit 503 `composio_not_configured` (no crash). Live redirect flow env-dependent/manual. |
+| S6-05 | Callback finalize | `GET /v1/connections/google-gmail/callback?...` | Validates state/ownership; finalizes Helm connection record (status/capabilities/account label); redirects to Apps; invalid state rejected | [~] | 2026-12-05: manual negative PASS on 8791 -> invalid state returns 400 `{"error":{"code":"invalid_state","message":"Invalid connection state","retryable":false}}`. Live Composio callback/manual verification pending env/consent flow. |
+| S6-06 | Disconnect | `DELETE /v1/connections/:id` | Owner-scoped; disconnects/marks disconnected; idempotent/clear response; no cross-user delete | [~] | 2026-12-05: smoke PASS missing id -> 404. Owned-row delete/idempotent still pending. |
+| S6-07 | Owner-scope negative | User B reads/deletes User A connection | 404/not found; no data leak | [ ] | Pending (needs two-user session flow). |
+| S6-08 | Frontend Apps UI | UI smoke | Search filters catalog; Connect starts flow; Connected/Disconnect states reflect backend; no hardcoded connected Gmail/Calendar | [~] | 2026-12-05: web typecheck PASS; `AppsScreen` wired to catalog + Connect/Disconnect + callback status params. Physical UI sign-off pending. |
+| S6-09 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ? | 2026-12-05: API typecheck/build PASS; web typecheck PASS. |
+| S6-10 | Step 6 payload smoke | `python payload_api/step6/test_step6.py --base-url http://localhost:8787` | All runnable checks pass; env-dependent Composio checks explicitly reported | ? | 2026-12-05: **7 PASS, 0 FAIL, 0 SKIP** against temp API `http://localhost:8791` (dev session; catalog list/count; gmail+calendar present; connections list shape; start connect explicit `composio_not_configured`; unsupported provider 400; delete missing 404). Manual callback invalid-state negative PASS (400). Live Composio flow/owner-scope/UI sign-off still pending. |

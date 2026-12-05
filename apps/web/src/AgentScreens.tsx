@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
@@ -199,14 +199,17 @@ const loadOrgSettings = (profile: { name: string; email: string }): OrgSettings 
 };
 const slugOk = (s: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 const autonomyMeta: Record<OrgSettings['autonomy'], { label: string; boundary: string }> = {
-  L1: { label: 'L1 — Suggest only', boundary: 'Agent can suggest actions and drafts. No tool execution or external side effects without explicit human action per step.' },
-  L2: { label: 'L2 — Approve sensitive actions', boundary: 'Agent can read/search/plan. Sensitive actions (email, calendar, payments, external writes) require human approval before execution.' },
-  L3: { label: 'L3 — Auto-run low risk', boundary: 'Agent may auto-run low-risk read/organize tasks. Sensitive/external side effects still require approval policies below.' },
-  L4: { label: 'L4 — Broad autonomy (guardrailed)', boundary: 'Agent may execute within configured policy boundaries. Sensitive actions still require approval when policy marks them required; all actions audited.' },
+  L1: { label: 'L1 â€” Suggest only', boundary: 'Agent can suggest actions and drafts. No tool execution or external side effects without explicit human action per step.' },
+  L2: { label: 'L2 â€” Approve sensitive actions', boundary: 'Agent can read/search/plan. Sensitive actions (email, calendar, payments, external writes) require human approval before execution.' },
+  L3: { label: 'L3 â€” Auto-run low risk', boundary: 'Agent may auto-run low-risk read/organize tasks. Sensitive/external side effects still require approval policies below.' },
+  L4: { label: 'L4 â€” Broad autonomy (guardrailed)', boundary: 'Agent may execute within configured policy boundaries. Sensitive actions still require approval when policy marks them required; all actions audited.' },
 };
 function hashAudit(input: string) {
   let h = 2166136261; for (let i = 0; i < input.length; i++) { h ^= input.charCodeAt(i); h = Math.imul(h, 16777619); } return 'h' + (h >>> 0).toString(16).padStart(8, '0');
 }
+
+const CONNECTION_ICON: Record<string, any> = { 'google-gmail': Mail, 'google-calendar': CalendarDays, computer: Monitor };
+const CONNECTION_COLOR: Record<string, string> = { 'google-gmail': '#ea5b4d', 'google-calendar': '#4285f4', computer: '#1987cf' };
 
 export function AppsScreen() {
   const { workspace, agent, navigate, open, notify } = useStore();
@@ -221,10 +224,66 @@ export function AppsScreen() {
   const [auditQuery, setAuditQuery] = useState('');
   const [auditStatus, setAuditStatus] = useState('all');
   const [auditKind, setAuditKind] = useState('all');
+  const [catalog, setCatalog] = useState<ConnectionCatalogItemDto[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
+  const [busyProvider, setBusyProvider] = useState<string | null>(null);
 
   useEffect(() => { const loaded = loadOrgSettings(workspace.profile); setSettings(loaded); setDraft(loaded); }, [workspace.profile.email, workspace.profile.name]);
 
-  const rows = [{id:'gmail',name:'Gmail',icon:Mail,color:'#ea5b4d',connected:true,account:workspace.profile.email || 'Connected account'},{id:'calendar',name:'Google Calendar',icon:CalendarDays,color:'#4285f4',connected:true,account:workspace.profile.email || 'Connected account'},{id:'computer',name:'Computer',icon:Monitor,color:'#1987cf',connected:true,account:'Local runtime'}].filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
+  const loadConnections = async (q = query) => {
+    setConnectionsLoading(true);
+    try {
+      const res = await api.get<{ items: ConnectionCatalogItemDto[] }>(`/v1/connections/catalog${q.trim() ? `?query=${encodeURIComponent(q.trim())}` : ''}`);
+      setCatalog(Array.isArray(res.items) ? res.items : []);
+    } catch (err: any) {
+      console.error(err);
+      notify(`Connections unavailable: ${err?.message || 'request failed'}`);
+      setCatalog([]);
+    } finally { setConnectionsLoading(false); }
+  };
+
+  useEffect(() => { if (tab === 'apps') void loadConnections(query); }, [tab]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const status = params.get('status');
+    if (connected) {
+      notify(status === 'connected' ? `${connected} connected.` : `${connected} connection ${status || 'updated'}.`);
+      params.delete('connected'); params.delete('status');
+      const url = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', url);
+      void loadConnections('');
+    }
+  }, []);
+
+  const rows = catalog.filter(r => r.name.toLowerCase().includes(query.toLowerCase()) || r.provider.toLowerCase().includes(query.toLowerCase()));
+
+  const connectProvider = async (provider: string) => {
+    setBusyProvider(provider);
+    try {
+      const res = await api.post<{ redirectUrl?: string | null; connection?: any }>(`/v1/connections/${encodeURIComponent(provider)}/start`, {});
+      if (res?.redirectUrl) { window.location.href = res.redirectUrl; return; }
+      notify(`${provider} connection updated.`);
+      await loadConnections(query);
+    } catch (err: any) {
+      console.error(err);
+      notify(`Connect failed: ${err?.message || 'request failed'}`);
+    } finally { setBusyProvider(null); }
+  };
+
+  const disconnectProvider = async (item: ConnectionCatalogItemDto) => {
+    if (!item.connection?.id) return;
+    setBusyProvider(item.provider);
+    try {
+      await api.delete(`/v1/connections/${encodeURIComponent(item.connection.id)}`);
+      notify(`${item.name} disconnected.`);
+      await loadConnections(query);
+    } catch (err: any) {
+      console.error(err);
+      notify(`Disconnect failed: ${err?.message || 'request failed'}`);
+    } finally { setBusyProvider(null); }
+  };
 
   const saveSettings = () => {
     const e: Record<string, string> = {};
@@ -276,8 +335,37 @@ export function AppsScreen() {
     </div>
 
     {tab === 'apps' && <>
-      <Field label="Search apps" value={query} onChange={(e:any)=>setQuery(e.target.value)} placeholder="Search connectors" />
-      <div style={{display:'flex',flexDirection:'column',gap:8}}><div className="small" style={{marginLeft:12}}>Connected</div><div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>{rows.map((r,i)=><button key={r.id} onClick={()=> r.id==='computer' ? navigate('computer') : undefined} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,border:0,borderBottom:i<rows.length-1?'1px solid var(--line)':'none',background:'none',textAlign:'left'}}><div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><r.icon size={20} color={r.color}/></div><div style={{flex:1}}><div>{r.name}</div><div className="small">{r.account}</div></div><Chip tone="accent">Connected</Chip><ChevronRight size={18} color="var(--faint)"/></button>)}</div></div>
+      <div className="row" style={{gap:8, alignItems:'flex-end'}}>
+        <div style={{flex:1}}><Field label="Search apps" value={query} onChange={(e:any)=>{ setQuery(e.target.value); }} placeholder="Search connectors" /></div>
+        <Btn small onClick={()=>void loadConnections(query)} disabled={connectionsLoading}>{connectionsLoading ? 'Loading...' : 'Refresh'}</Btn>
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:8}}>
+        <div className="small" style={{marginLeft:12}}>Apps & connectors</div>
+        <div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>
+          {rows.map((r,i)=>{
+            const Icon = CONNECTION_ICON[r.provider] || Grid2x2Plus;
+            const color = CONNECTION_COLOR[r.provider] || '#1987cf';
+            const connected = Boolean(r.connected || r.connection?.status === 'connected');
+            const pending = r.connection?.status === 'pending' || busyProvider === r.provider;
+            const canConnect = r.kind === 'connector';
+            return <div key={r.provider} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,padding:'10px 0',borderBottom:i<rows.length-1?'1px solid var(--line)':'none'}}>
+              <div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><Icon size={20} color={color}/></div>
+              <div style={{flex:1,minWidth:0}}>
+                <div>{r.name}</div>
+                <div className="small" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.connection?.accountLabel || r.description || (r.provider === 'computer' ? 'Local runtime' : 'Not connected')}</div>
+                {r.connection?.lastError && <div className="small" style={{color:'var(--danger, #b42318)'}}>{String(r.connection.lastError)}</div>}
+              </div>
+              {connected ? <Chip tone="accent">Connected</Chip> : r.connection?.status === 'pending' ? <Chip>Pending</Chip> : <Chip>Not connected</Chip>}
+              {canConnect ? (connected
+                ? <Btn small onClick={()=>void disconnectProvider(r)} disabled={pending}>Disconnect</Btn>
+                : <Btn small primary onClick={()=>void connectProvider(r.provider)} disabled={pending || !r.configured}>{pending ? 'Connecting...' : 'Connect'}</Btn>
+              ) : <Btn small onClick={()=>navigate('computer')}>Open</Btn>}
+            </div>;
+          })}
+          {!rows.length && <div style={{padding:'14px 0'}} className="small">{connectionsLoading ? 'Loading connectors...' : 'No apps match this search.'}</div>}
+        </div>
+        <div className="small" style={{marginLeft:12}}>Composio connector layer: Helm owns connection records, status, and approval/audit boundaries. Gmail/Calendar data APIs come in Steps 7/8.</div>
+      </div>
       <div style={{fontWeight:600}}>On your computer</div>
       <Card style={{padding:'3px 20px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
     </>}
@@ -352,7 +440,7 @@ export function AppsScreen() {
         <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
           <div style={{fontWeight:600,marginBottom:8}}>Active sessions</div>
           <div style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:14,background:'var(--surface-2)'}}>
-            <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><div style={{fontWeight:500}}>Current session</div><div className="small">This device · signed in as {workspace.profile.email || 'current user'}</div></div><Chip tone="accent">Active</Chip></div>
+            <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><div style={{fontWeight:500}}>Current session</div><div className="small">This device Â· signed in as {workspace.profile.email || 'current user'}</div></div><Chip tone="accent">Active</Chip></div>
           </div>
           <div className="small" style={{marginTop:8}}>Session listing/revocation backend not implemented.</div>
         </div>
@@ -401,7 +489,7 @@ export function AppsScreen() {
               <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'flex-start'}}>
                 <div style={{minWidth:0,flex:1}}>
                   <div style={{fontWeight:600}}>{r.task}</div>
-                  <div className="small">{fmtDate(r.ts)} · {new Date(r.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} · agent: {r.agent} · {r.kind}</div>
+                  <div className="small">{fmtDate(r.ts)} Â· {new Date(r.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} Â· agent: {r.agent} Â· {r.kind}</div>
                 </div>
                 <div className="row" style={{gap:6,flexWrap:'wrap'}}>
                   <Chip tone={approvalTone as any}>{approvalLabel}</Chip>
@@ -409,10 +497,10 @@ export function AppsScreen() {
                 </div>
               </div>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginTop:10}}>
-                <div><div className="small" style={{fontWeight:600}}>Execution steps / detail</div><div className="small">{r.steps || '—'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Result</div><div className="small">{r.result || '—'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Failure details</div><div className="small" style={{color:r.failure?'var(--danger,#b42318)':'inherit'}}>{r.failure || '—'}</div></div>
-                <div><div className="small" style={{fontWeight:600}}>Integrity</div><div className="small" title="Client-computed integrity indicator; server-side tamper-resistant ledger not implemented.">{integrity} · record {r.id}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Execution steps / detail</div><div className="small">{r.steps || 'â€”'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Result</div><div className="small">{r.result || 'â€”'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Failure details</div><div className="small" style={{color:r.failure?'var(--danger,#b42318)':'inherit'}}>{r.failure || 'â€”'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Integrity</div><div className="small" title="Client-computed integrity indicator; server-side tamper-resistant ledger not implemented.">{integrity} Â· record {r.id}</div></div>
               </div>
             </div>;
           })}
@@ -421,4 +509,5 @@ export function AppsScreen() {
     </>}
   </div>;
 }
+
 

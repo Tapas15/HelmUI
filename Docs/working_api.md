@@ -104,72 +104,15 @@
 | [ ] | PATCH | `/v1/goals/:id/milestones/:milestoneId` | Toggle milestone | Plan §5 |
 | [ ] | PATCH | `/v1/goals/:id` | Update goal/status | Plan §5 |
 
-## Step 6 - Apps / Connections / Memory / Identity (planned)
+## Step 6 - Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+
+> **Approved deviation (2026-12-05):** Skip Step 4/5 for now; start Step 6. Composio connector layer. Connections only (Gmail + Google Calendar). No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred; dev-session ownership risk accepted.
 
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
-| [ ] | GET | `/v1/connections` | List connections | Plan §6 |
-| [ ] | POST | `/v1/connections/google/oauth/start` | Start OAuth | Plan §6 |
-| [ ] | GET | `/v1/connections/google/oauth/callback` | OAuth callback | Plan §6 |
-| [ ] | DELETE | `/v1/connections/:id` | Disconnect | Plan §6 |
-| [ ] | GET/POST/PATCH/DELETE | `/v1/memories*` | Memory CRUD | Plan §6 |
-| [ ] | GET/PATCH | `/v1/agent/identity` | Identity settings | **Owned by Step 1; Step 6 verifies/reuses only** |
-
-## Step 7 - Mail (planned)
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| [ ] | GET | `/v1/mail` | List/search mail | Plan §7 |
-| [ ] | GET | `/v1/mail/:id` | Mail detail | Plan §7 |
-| [ ] | GET | `/v1/mail/threads/:threadId` | Mail thread | Plan §7 |
-| [ ] | POST/PATCH | `/v1/mail/drafts*` | Draft create/update | Plan §7 |
-| [ ] | POST | `/v1/mail/send` or action flow | Send via approval | No direct external send without approval |
-| [ ] | POST | `/v1/mail/:id/attachments/:attachmentId/import` | Import attachment | Plan §7 |
-
-## Step 8 - Calendar (planned)
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| [ ] | GET | `/v1/calendar/events` | Range query | Plan §8 |
-| [ ] | GET | `/v1/calendar/events/:id` | Event detail | Plan §8 |
-| [ ] | POST/PATCH/DELETE | calendar action flow | Create/update/delete via approval | Plan §8 |
-
-## Step 9 - Browser / Agent Computer (✅ completed and physically signed off 2026-12-03)
-
-> User approved Step 9 before Step 4 and physically signed off 2026-12-03. Contract: keep v1 session paths, add DELETE + SSE stream. Legacy Step 2 `/v1/computer/session` and `/v1/computer/actions` kept deprecated.
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| ✅ | GET/POST | `/v1/browser/sessions`, `/v1/computer/sessions` | List/create sessions | Step 9 smoke 2026-12-03 PASS (23/23). |
-| ✅ | GET | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Session detail | Step 9 smoke 2026-12-03 PASS; owner-scope 404 PASS. |
-| ✅ | POST | `.../navigate|input|action|control|close` | Session control/actions | 2026-12-03 smoke: browser control take/return, navigate, input click/wait PASS; desktop action(wait, actor=human) PASS. `/close` retained; DELETE covered. |
-| [~] | GET | `.../read|observe|screenshot` | Read/screenshot/observe | 2026-12-03 smoke: browser read+screenshot PASS; desktop observe PASS; desktop screenshot not smoke-asserted. |
-| ✅ | DELETE | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Delete/close contract | Step 9 smoke 2026-12-03 PASS; browser second delete idempotent/closed PASS. |
-| ✅ | GET | `/v1/browser/sessions/:id/stream`, `/v1/computer/sessions/:id/stream` | SSE session stream | Step 9 smoke 2026-12-03 PASS (200 text/event-stream, snapshot event). |
-| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | Step 9 smoke 2026-12-03 PASS. |
-| ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated) | Kept for compatibility; Step 2 sign-off preserved |
-
-## Step 10 - Files / Documents (planned)
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| [ ] | GET | `/v1/files` | List files | Plan §10 |
-| [ ] | GET | `/v1/files/:id` | File metadata | Plan §10 |
-| [ ] | GET | `/v1/files/:id/content` | File content/signed access | Plan §10 |
-| [ ] | POST | `/v1/files/upload` | Upload | Plan §10 |
-| [ ] | POST | `/v1/files/:id/fill` | Fill file/create artifact | Plan §10 |
-
-## Step 11 - Agent Tools -> Backend Capability Mapping (planned)
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| [ ] | Internal/tool registry | n/a | Tool schema validation/policy gate | Plan §11; expose APIs as needed |
-
-## Step 12 - Cross-Cutting Backend Requirements (planned)
-
-| Status | Method | Path | Purpose | Notes / Evidence |
-|---|---|---|---|---|
-| [ ] | Cross-cutting | n/a | Auth hardening, idempotency, audit, object storage, jobs, search, observability, rate limits | Plan §12 |
-
-
-
+| ✅ | GET | `/v1/connections/catalog` | Helm-supported connector catalog + per-user status | 2026-12-05 smoke (`http://localhost:8791`): 200, 3 items (`google-gmail`,`google-calendar`,`computer`), query filter supported. No raw Composio catalog passthrough. |
+| ✅ | GET | `/v1/connections` | List owner-scoped connections | 2026-12-05 smoke: 200 `connections` array shape. Two-user owner-scope negative covered by delete test (404 cross-user). |
+| [~] | POST | `/v1/connections/:provider/start` | Start Composio connect flow (redirect/intent) | 2026-12-05 smoke (no Composio auth-config env): 503 `composio_not_configured` explicit. Live redirect requires real Composio env + Google consent. Local `computer` start returns connected record. |
+| [~] | GET | `/v1/connections/:provider/callback` | Finalize connection callback | 2026-12-05 manual negative: invalid state -> 400 `invalid_state`. Live Composio finalize pending real env. |
+| [~] | DELETE | `/v1/connections/:id` | Disconnect connection | 2026-12-05 smoke: missing id 404; owner delete 200 disconnected; second delete 200 (idempotent status update); cross-user delete 404. |
+| [ ] | POST | `/v1/connections/:id/refresh` | Refresh connection status/capabilities (optional) | Not implemented (not required for current Connections-only slice). |

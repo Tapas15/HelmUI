@@ -350,3 +350,55 @@ pnpm --filter @helm/api start
 - [x] Add test.md S9-* cases and approve.md A9*/P9* items with evidence. (2026-12-03; P9 physical sign-off pending)
 - [x] Update book-apr.md, working_api.md, doces-apis-.md Step 9 rows; preserve prior signed-off step entries. (2026-12-03)
 - [x] Update implement.md status/evidence; mark Step 9 complete only after evidence + explicit physical sign-off. (2026-12-03: user sign-off recorded.)
+
+---
+
+## 6. Apps / Connections / Memory / Identity (Plan §6) — [~] Connections-only slice in progress (user-approved deviation 2026-12-05)
+
+**Goal (slice):** Ship a Composio-backed connector foundation for Gmail + Google Calendar in Apps: Helm-owned catalog, owner-scoped connection records/status/capabilities/health, connect/disconnect flow, and frontend Apps UI (search filter + Connect/Disconnect/Connected). Extensible to more Helm-supported apps; no raw Composio end-user search.
+
+> **User confirmations (2026-12-05):** "Approved: skip Step 4/5 for now and start Step 6" + "Composio as connector layer" + "Connections only" + "accept dev-session risk". Step 1 Google Sign-In for Helm app access is deferred; current dev-session auth owns connections (temporary accepted risk). This is an explicit order deviation.
+> **Boundaries (must not cross):** No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. No agent identity changes (Step 1 already owns identity; reuse only). No raw Composio search/list exposed to end users. External side effects (mail send/calendar write) remain gated by Step 3 approval model in future steps; this slice covers connection lifecycle only.
+> **Connector model:** Composio = connector/execution layer; Google = system of record for Gmail/Calendar. Helm stores connection metadata/status/capability mapping and owns API contracts + audit/logging.
+
+### 6.0 Preconditions / pre-work
+- [x] Read `implement.md` rules and current status. (2026-12-05)
+- [x] Confirm deviation/scope recorded in `implement.md`. (2026-12-05)
+- [x] Confirm env/config contract: `COMPOSIO_API_KEY`, `COMPOSIO_BASE_URL`, `COMPOSIO_GMAIL_AUTH_CONFIG_ID`, `COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID`, `APP_WEB_URL`, `API_PUBLIC_URL` documented in `.env.example`; missing config returns explicit 503 (no crash). Real secrets not present in repo.
+- [x] Callback URL strategy: `/v1/connections/:provider/callback?state=...` validates state then redirects to `${APP_WEB_URL}/apps?connected=...&status=...`.
+
+### 6.1 Data model / migration (additive)
+- [x] Additive migration `0004_step6_connections.sql`: `connections` (owner-scoped) + `connection_auth_states` (one-time OAuth state). No destructive changes.
+- [x] Constraints/indexes: unique `(user_id, provider)` on connections; indexes for owner/status/provider; unique state + user/provider/expiry indexes for auth states.
+- [x] No destructive changes to existing signed-off tables.
+
+### 6.2 Backend connection service (Composio adapter)
+- [x] Composio config/env validation (missing key/auth config => explicit 503, not crash).
+- [x] Helm-supported catalog only: `google-gmail`, `google-calendar`, `computer` (local/non-OAuth).
+- [x] Composio adapter: start link + connected-account status fetch/normalize; disconnect marks local record disconnected. Provider mapping isolated in `lib/connectors.ts`.
+- [x] No secrets/tokens/raw auth payload logging.
+
+### 6.3 API endpoints (owner-scoped)
+- [x] `GET /v1/connections/catalog?query=` — Helm-supported apps with per-user status/configured flag.
+- [x] `GET /v1/connections` — owner-scoped connection list.
+- [x] `POST /v1/connections/:provider/start` — validates provider; creates pending state and Composio link (or local computer connect); explicit not-configured error.
+- [x] `GET /v1/connections/:provider/callback` — validates state/expiry/provider/ownership; finalizes status; redirects to Apps.
+- [x] `DELETE /v1/connections/:id` — owner-scoped disconnect; missing/cross-user -> 404; repeated delete returns disconnected row.
+- [ ] `POST /v1/connections/:id/refresh` (optional) — not implemented.
+- [x] Auth required on mutating/list endpoints; owner-scope enforced; standard error envelope.
+
+### 6.4 Frontend Apps UI (existing Apps screen)
+- [x] Replaced hardcoded connected rows with backend catalog + connection state.
+- [x] `Search apps` filters catalog via API query.
+- [x] Per-app Connect / Disconnect / Connected states, loading/error handling, callback return refresh (`/apps?connected=&status=`).
+- [x] Catalog section shows Helm-supported apps (Gmail + Google Calendar + Computer); no raw Composio search.
+- [x] Computer remains local/runtime row (no Composio OAuth).
+
+### 6.5 Verification / docs / sign-off
+- [x] `payload_api/step6/test_step6.py` added with real checks (dev session, catalog, list shape, start-connect explicit not_configured, unsupported provider 400, missing delete 404). 2026-12-05: 7 PASS, 0 FAIL on `http://localhost:8791`.
+- [x] `test.md` S6-* updated with evidence.
+- [x] `approve.md` Step 6 A*/P* updated (A checks mostly PASS/BLOCKED for live Composio; P pending).
+- [x] `book-apr.md`, `working_api.md`, `doces-apis-.md` Step 6 rows updated in place.
+- [ ] Step 6 not complete: live Composio connect/callback with real env still pending + physical UI sign-off P6-01..P6-05 pending. Memory/identity/Step 7/8 remain not complete.
+
+---

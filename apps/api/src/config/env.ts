@@ -19,6 +19,17 @@ const EnvSchema = z.object({
   KDE_CONTROL_URL: z.string().optional(),
   KDE_CONTROL_TOKEN: z.string().optional(),
   DESKTOP_URL: z.string().optional(),
+  COMPOSIO_API_KEY: z.string().optional(),
+  COMPOSIO_BASE_URL: z.string().default("https://backend.composio.dev/api/v3"),
+  COMPOSIO_GMAIL_AUTH_CONFIG_ID: z.string().optional(),
+  COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID: z.string().optional(),
+  APP_WEB_URL: z.string().default("http://localhost:5173"),
+  API_PUBLIC_URL: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_OAUTH_REDIRECT_URL: z.string().optional(),
+  AUTH_COOKIE_NAME: z.string().default("helm_session"),
+  AUTH_COOKIE_SECURE: z.string().optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
