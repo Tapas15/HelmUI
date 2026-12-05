@@ -104,15 +104,35 @@
 | [ ] | PATCH | `/v1/goals/:id/milestones/:milestoneId` | Toggle milestone | Plan §5 |
 | [ ] | PATCH | `/v1/goals/:id` | Update goal/status | Plan §5 |
 
-## Step 6 - Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+## ✅ Step 6 - Apps / Connections (Connections-only, Composio) — signed off (2026-12-05)
 
-> **Approved deviation (2026-12-05):** Skip Step 4/5 for now; start Step 6. Composio connector layer. Connections only (Gmail + Google Calendar). No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred; dev-session ownership risk accepted.
+> **Scope:** Composio connector layer. Connections only (Gmail + Google Calendar + local Computer catalog entry). No raw Composio end-user search. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session risk accepted).
 
 | Status | Method | Path | Purpose | Notes / Evidence |
 |---|---|---|---|---|
-| ✅ | GET | `/v1/connections/catalog` | Helm-supported connector catalog + per-user status | 2026-12-05 smoke (`http://localhost:8791`): 200, 3 items (`google-gmail`,`google-calendar`,`computer`), query filter supported. No raw Composio catalog passthrough. |
-| ✅ | GET | `/v1/connections` | List owner-scoped connections | 2026-12-05 smoke: 200 `connections` array shape. Two-user owner-scope negative covered by delete test (404 cross-user). |
-| [~] | POST | `/v1/connections/:provider/start` | Start Composio connect flow (redirect/intent) | 2026-12-05 smoke (no Composio auth-config env): 503 `composio_not_configured` explicit. Live redirect requires real Composio env + Google consent. Local `computer` start returns connected record. |
-| [~] | GET | `/v1/connections/:provider/callback` | Finalize connection callback | 2026-12-05 manual negative: invalid state -> 400 `invalid_state`. Live Composio finalize pending real env. |
-| [~] | DELETE | `/v1/connections/:id` | Disconnect connection | 2026-12-05 smoke: missing id 404; owner delete 200 disconnected; second delete 200 (idempotent status update); cross-user delete 404. |
-| [ ] | POST | `/v1/connections/:id/refresh` | Refresh connection status/capabilities (optional) | Not implemented (not required for current Connections-only slice). |
+| ✅ | GET | `/v1/connections/catalog` | Helm-supported connector catalog + per-user status | Smoke 200 (gmail/calendar/computer). |
+| ✅ | GET | `/v1/connections` | List owner-scoped connections | Smoke 200; owner-scope negative PASS. |
+| ✅ | POST | `/v1/connections/:provider/start` | Start Composio connect flow (redirect/intent) | Missing config returns explicit 503; live link-create 201 redirect for Gmail+Google Calendar. |
+| ✅ | GET | `/v1/connections/:provider/callback` | Finalize connection callback | Invalid state 400; live callback completed; connections show connected. |
+| ✅ | DELETE | `/v1/connections/:id` | Disconnect connection | Missing/cross-user 404; owner delete 200 then repeat 200. |
+| [ ] | POST | `/v1/connections/:id/refresh` | Refresh connection status/capabilities (optional) | Deferred. |
+
+## ✅ Step 7 - Mail (minimal Composio Gmail) — signed off (2026-12-05)
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/mail` | List mail | Smoke PASS. |
+| ✅ | GET/PATCH | `/v1/mail/:id` | Read/update mail metadata | Implemented; owner-scoped. |
+| ✅ | GET/POST/PATCH | `/v1/mail/drafts...` | Draft persistence | Smoke PASS. |
+| ✅ | POST | `/v1/mail/sync` | Sync Gmail via Composio | Live 200 `ok=true count=20` (connected Gmail). |
+| ✅ | POST | `/v1/mail/send` | Direct send blocked | 409 `approval_required`; approved send uses Step 3 executor. |
+
+## ✅ Step 8 - Calendar (minimal Composio Google Calendar) — signed off (2026-12-05)
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/calendar/events` | List events | Smoke PASS. |
+| ✅ | GET | `/v1/calendar/events/:id` | Event detail | Implemented; owner-scoped. |
+| ✅ | POST | `/v1/calendar/sync` | Sync Google Calendar via Composio | Live 200 `ok=true count=0` (successful call). |
+| ✅ | POST | `/v1/calendar/events` | Direct create blocked | 409 `approval_required`; mutations use Step 3 executor. |
+

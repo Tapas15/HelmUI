@@ -101,20 +101,37 @@
 | GET | /v1/computer/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
 | GET | /v1/browsers/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Real hydration from rowser_sessions; replaces Step 2 501 stub behavior. |
 | GET/POST | /v1/computer/session + POST /v1/computer/actions | ✅ Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
-## Step 6 — Connections (Composio connector layer, Connections only) (2026-12-05, in progress)
+## ✅ Step 6 — Connections (Composio connector layer, Connections only) (2026-12-05)
 
-**Goal (active):** Apps screen shows Helm-supported connections and users can connect/disconnect Gmail + Google Calendar via Composio. Persist normalized Helm connection records (owner-scoped). No Step 7/8 mail/calendar data APIs/sync/send/event CRUD in this step.
-
-**Contracts (implemented):** `GET /v1/connections/catalog?query=`, `GET /v1/connections`, `POST /v1/connections/:provider/start`, `GET /v1/connections/:provider/callback?state=...`, `DELETE /v1/connections/:id`.
+**Status:** Completed and physically signed off by user (2026-12-05).
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| C6-SCHEMA | connections schema/migration | PASS | `0004_step6_connections.sql` + `connection_auth_states`/`connections` schema added; migration applied after BOM fix in `_journal.json` and migration SQL. |
-| C6-CATALOG | catalog list/search | PASS | 2026-12-05 smoke (`http://localhost:8791`): catalog returns 3 items including `google-gmail`, `google-calendar`, `computer`. |
-| C6-LIST | connections list owner-scoped | [~] | 2026-12-05 smoke: GET `/v1/connections` 200 with `connections` array shape. Two-user owner-scope negative pending. |
-| C6-START | connect start (Composio) | [~] | 2026-12-05 smoke (no Composio auth-config env): POST `/v1/connections/google-gmail/start` -> 503 `{"error":{"code":"composio_not_configured",...}}` (explicit, no crash). Live redirect pending real Composio env. |
-| C6-CALLBACK | callback finalize/state validation | [~] | 2026-12-05 manual negative: GET `/v1/connections/google-gmail/callback?state=bogus` -> 400 `invalid_state`. Live Composio success callback/record finalize pending real env. |
-| C6-DISCONNECT | disconnect/delete | [~] | 2026-12-05 smoke: DELETE `/v1/connections/conn_does_not_exist` -> 404. Owned-row delete/idempotent pending. |
-| C6-UI | Apps UI wired to backend | [~] | `apps/web/src/AgentScreens.tsx` Apps screen now loads catalog + connections and uses real Connect/Disconnect/start callback handling; web typecheck PASS. Physical sign-off pending. |
-| C6-BUILD | Static checks | PASS | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
-| C6-SMOKE | Step 6 payload smoke | PASS | 2026-12-05: `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL, 0 SKIP. |
+| C6-SCHEMA | connections schema/migration | PASS | `0004_step6_connections.sql` applied. |
+| C6-CATALOG | catalog list/search | PASS | Smoke: 3 items incl. `google-gmail`, `google-calendar`, `computer`. |
+| C6-LIST | connections list owner-scoped | PASS | List shape PASS; cross-user delete 404. |
+| C6-START | connect start (Composio) | PASS | Explicit 503 when missing config; live link-create 201 redirect for Gmail+Google Calendar. |
+| C6-CALLBACK | callback finalize/state validation | PASS | Invalid state 400; live connect completed; Gmail/Calendar connected with external account IDs. |
+| C6-DISCONNECT | disconnect/delete | PASS | Missing 404; owner disconnect 200 then repeat 200. |
+| C6-UI | Apps UI wired to backend | PASS | User confirmed Composio connected in Apps. |
+| C6-BUILD | Static checks | PASS | API/web typecheck + API build PASS. |
+| C6-SMOKE | Step 6 payload smoke | PASS | `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. |
+
+## ✅ Step 7 — Mail (minimal Composio Gmail) (2026-12-05)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| C7-SCHEMA | mail schema/migration | PASS | `0006_step7_8_mail_calendar.sql` applied. |
+| C7-API | list/drafts/sync/blocked send | PASS | Smoke 6 PASS (`payload_api/step7/test_step7.py`). |
+| C7-LIVE | live Gmail sync | PASS | `POST /v1/mail/sync` => 200 `ok=true count=20`. |
+| C7-SIGNOFF | physical sign-off | PASS | User confirmed Steps 6-8 completed (2026-12-05). |
+
+## ✅ Step 8 — Calendar (minimal Composio Google Calendar) (2026-12-05)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| C8-SCHEMA | calendar schema/migration | PASS | `0006_step7_8_mail_calendar.sql` applied. |
+| C8-API | list/sync/blocked direct mutation | PASS | Smoke 4 PASS (`payload_api/step8/test_step8.py`). |
+| C8-LIVE | live Google Calendar sync | PASS | `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call). |
+| C8-SIGNOFF | physical sign-off | PASS | User confirmed Steps 6-8 completed (2026-12-05). |
+

@@ -3,7 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { getDb } from "../db/client.js";
-import { activityEntries, calendarEventsCache } from "../db/schema.js";
+import { activityEntries, calendarEventsCache, connections } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
@@ -33,15 +33,19 @@ async function composioExecute(userId: string, tool: string, args: Record<string
   if (!key) throw new AppError({ code: "composio_not_configured", message: "COMPOSIO_API_KEY is not configured", status: 503, retryable: false });
   const authConfigId = providerAuthConfigId("google-calendar");
   if (!authConfigId) throw new AppError({ code: "connection_not_configured", message: "COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID is not configured", status: 503, retryable: false, details: { env: "COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID" } });
+  const [conn] = await getDb().select().from(connections).where(and(eq(connections.userId, userId), eq(connections.provider, "google-calendar"))).limit(1);
   const base = env.COMPOSIO_BASE_URL.replace(/\/$/, "");
-  const res = await fetch(`${base}/actions/${encodeURIComponent(tool)}/execute`, {
+  const body: Record<string, unknown> = { user_id: userId, arguments: args };
+  if (conn?.externalAccountId) body.connected_account_id = conn.externalAccountId;
+  const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key },
-    body: JSON.stringify({ entity_id: userId, arguments: args }),
+    body: JSON.stringify(body),
   });
   const text = await res.text();
   let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 500) }; }
   if (!res.ok) throw new AppError({ code: "composio_error", message: data?.error?.message || data?.message || `Composio action failed (${res.status})`, status: 502, retryable: res.status >= 500, details: { status: res.status, tool } });
+  if (data?.successful === false || data?.error) throw new AppError({ code: "composio_tool_failed", message: data?.error?.message || data?.error || "Composio tool execution failed", status: 502, retryable: true, details: { tool } });
   return data;
 }
 

@@ -23,8 +23,7 @@
   - **Step 3:** ✅ closed by user decision (2026-11-29). Backend/API/smoke verified; P3-01/02/03 physically passed earlier; P3-04/05/06/07 physical UI redesign/re-verification explicitly deferred by user ("redesign activity steps later, move to next step"). Do not treat deferred UI re-verification as complete.
   - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
   - **Order deviation (explicit, 2026-12-05):** User approved: "skip Step 4/5 for now and start Step 6" and "Yes, Composio, Connections only, accept dev-session risk" (recommended path confirmed). We will do **Step 6 Connections only** first (Composio connector layer for Gmail + Google Calendar catalog/connect/disconnect/status/capabilities; Helm-owned records/normalized contracts/Step 3 approval+idempotency+audit boundary; no raw Composio end-user search; no Step 7/8 mail/calendar data APIs; no Memory CRUD). Step 1 Google Sign-In for app access is deferred by user; connections will be owned by current dev-session auth for now (accepted risk). Step 4 remains next in plan order after this deviation is closed.
-  - **Current active step:** **Step 6 — Apps/Connections (Connections-only slice, Composio)** (`Plan_Backend.md` §6). [~] In progress (pre-work/docs before implementation).
-  - **Steps remaining:** 8 (Steps 4,5,6 remainder,7,8,10,11,12) — sequencing adjusted by explicit deviation.
+  - **Steps remaining:** 5 (Steps 4,5,10,11,12) — Step 6/7/8 closed by explicit deviation + user sign-off.
   - **Repo state:** local uncommitted Step 3 closeout + review fix + Step 9 implementation/verification/sign-off closeout (2026-12-03).
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
@@ -188,18 +187,62 @@
 ## ❌ Step 5 - Goals (plan_backend.md §5)
 - ❌ Goals CRUD + milestone toggle/status transitions
 
-## ❌ Step 6 - Apps / Connections / Memory / Identity (plan_backend.md §6)
-- ❌ Connections/OAuth/capabilities
-- ❌ Memory CRUD with policy/audit
-- ❌ Agent identity settings persistence (verify/reuse Step 1; do not duplicate)
+## ✅ Step 6 - Apps / Connections (Connections-only, Composio) (Plan_Backend.md §6)
 
-## ❌ Step 7 - Mail (plan_backend.md §7)
-- ❌ Mail read/thread/drafts/import
-- ❌ Send via approval action only
+**Completed:** Connections-only Step 6 slice (user-approved deviation 2026-12-05: skip Step 4/5, Composio connector layer, Connections only, dev-session risk accepted). Helm-owned catalog/connect/disconnect/status/capabilities for Gmail + Google Calendar via Composio; no raw Composio end-user search; no Memory CRUD. Physically signed off by user 2026-12-05 ("successfully connected composio", Step 6/7/8 completed).
 
-## ❌ Step 8 - Calendar (plan_backend.md §8)
-- ❌ Calendar read range/detail
-- ❌ Create/update/delete via approval action
+**Verified 2026-12-05:**
+- `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS.
+- `pnpm --filter @helm/api db:migrate` PASS (`0004_step6_connections.sql`; BOM fix applied to migration/journal during implementation).
+- `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL, 0 SKIP (dev session, catalog 3 items gmail/calendar/computer, list shape, start-connect explicit `composio_not_configured` when env missing, unsupported provider 400, missing delete 404).
+- Manual negatives: invalid callback state -> 400 `invalid_state`; two-dev-session owner-scope cross-user delete -> 404 and owner row preserved; owner disconnect -> 200 then repeat -> 200.
+- Live Composio: API key + Gmail/Google Calendar auth config IDs verified in same Composio project; link-create API returned 201 redirect for both providers; user confirmed Gmail+Google Calendar connected in Apps. Running API check: `google-gmail status=connected externalAccountId present`, `google-calendar status=connected externalAccountId present`.
+
+**Deferred by plan (not Step 6 blockers):** Step 1 Google Sign-In (connections currently owned by dev-session auth, accepted risk); Step 7/8 full product UX beyond sync/connect smoke; Memory/identity breadth beyond existing Step 1 identity; optional `/v1/connections/:id/refresh`; Composio remote revoke on disconnect.
+
+- ✅ `GET /v1/connections/catalog?query=` (Helm-supported catalog; no raw Composio catalog passthrough)
+- ✅ `GET /v1/connections` (owner-scoped)
+- ✅ `POST /v1/connections/:provider/start` (Composio link / local computer connect; explicit config errors)
+- ✅ `GET /v1/connections/:provider/callback?state=...` (state/expiry/provider/ownership validation; redirect to Apps)
+- ✅ `DELETE /v1/connections/:id` (owner-scoped disconnect; idempotent status)
+- ✅ Additive schema/migration: `connections`, `connection_auth_states`
+- ✅ Apps UI wired (catalog/search/connect/disconnect/status/callback params)
+
+## ✅ Step 7 - Mail (Plan_Backend.md §7)
+
+**Completed:** Minimal Composio-backed mail slice on Step 6 connections (user-approved Step 6-8 deviation). Mail sync/read/draft persistence via Helm APIs; direct send blocked and send side effect requires Step 3 approved action path. Physically signed off by user 2026-12-05.
+
+**Verified 2026-12-05:**
+- `python payload_api/step7/test_step7.py --base-url http://localhost:8793` => 6 PASS, 0 FAIL, 0 SKIP (dev session, mail list, draft create/patch, direct send blocked 409 `approval_required`, sync explicit not-configured when env missing).
+- Live (after Composio connected): `POST /v1/mail/sync` => 200 `{"ok":true,"count":20}` via running API.
+- Code fix applied during live verification: Composio execution switched from `/actions/{tool}/execute` to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id` (fixed 404). `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS.
+
+**Deferred by plan (not Step 7 blockers):** Rich mail UI polish/threading, attachment workflows beyond existing file flows, full Gmail coverage, production token/session hardening (Step 12), broader automated live-provider assertions.
+
+- ✅ `GET /v1/mail` (owner-scoped list/filter)
+- ✅ `GET /v1/mail/:id` / `PATCH /v1/mail/:id`
+- ✅ `GET/POST/PATCH /v1/mail/drafts...` (Helm-owned draft persistence)
+- ✅ `POST /v1/mail/sync` (Composio Gmail fetch; explicit config/connect errors)
+- ✅ `POST /v1/mail/send` blocked (`409 approval_required`) — send only through approved Step 3 action execution
+- ✅ Additive schema/migration: `mail_drafts`, `mail_messages` (`0006_step7_8_mail_calendar.sql`)
+
+## ✅ Step 8 - Calendar (Plan_Backend.md §8)
+
+**Completed:** Minimal Composio-backed calendar slice on Step 6 connections (user-approved Step 6-8 deviation). Event sync/read via Helm APIs; direct create/mutation blocked and calendar side effects require Step 3 approved action path. Physically signed off by user 2026-12-05.
+
+**Verified 2026-12-05:**
+- `python payload_api/step8/test_step8.py --base-url http://localhost:8793` => 4 PASS, 0 FAIL, 0 SKIP (dev session, events list, direct create blocked 409 `approval_required`, sync explicit not-configured when env missing).
+- Live (after Composio connected): `POST /v1/calendar/sync` => 200 `{"ok":true,"count":0}` (sync succeeded; no events returned by provider in tested range).
+- Same Composio v3 execute fix as Step 7 (`/tools/execute/{tool}`, `user_id`, `connected_account_id`). `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS.
+
+**Deferred by plan (not Step 8 blockers):** Rich calendar UI/range controls polish, event create/update/delete UX wiring beyond action approval path, recurrence/full Google Calendar coverage, broader live-provider assertions.
+
+- ✅ `GET /v1/calendar/events?from=&to=` (owner-scoped)
+- ✅ `GET /v1/calendar/events/:id`
+- ✅ `POST /v1/calendar/sync` (Composio Google Calendar fetch; explicit config/connect errors)
+- ✅ `POST /v1/calendar/events` blocked (`409 approval_required`) — mutations only through approved Step 3 action execution
+- ✅ Approved action executor wired for `calendar.create|update|delete` (Composio; explicit outcome when not configured)
+- ✅ Additive schema/migration: `calendar_events_cache` (`0006_step7_8_mail_calendar.sql`)
 
 ## [~] Step 9 - Browser / Agent Computer (Plan_Backend.md §9) — automated verification done; physical sign-off pending (2026-12-03)
 

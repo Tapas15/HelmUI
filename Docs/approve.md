@@ -182,34 +182,71 @@ ot_implemented; other card hydration endpoints same stub contract |
 - **Signed off by:** User (chat confirmation)
 - **Date:** 2026-12-03
 - **Notes/issues:** 
-## Step 6 — Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+## ✅ Step 6 — Apps / Connections (Connections-only, Composio) — signed off (2026-12-05)
 
-**Status:** [~] In progress (user-approved deviation: skip Step 4/5; Step 6 Connections-only first; Composio connector layer; dev-session ownership risk accepted). No Step 7/8 mail/calendar data APIs. No Memory CRUD.
+**Status:** ✅ Completed and physically signed off by user (2026-12-05). User confirmed: "successfully connected composio" / Steps 6-8 completed. Scope: Composio connector layer, Connections only (Gmail + Google Calendar + local Computer catalog entry). No raw Composio end-user search. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session risk accepted).
 
 ### A. Assistant-executed checks
 
 | ID | Check (assistant-executed) | Result | Evidence / Notes |
-|---|---|---|---|---|
-| A6-01 | API typecheck/build | PASS | 2026-12-05: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
-| A6-02 | Web typecheck | ✅ | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS after AppsScreen Connect/Disconnect wiring. |
-| A6-03 | DB migration apply | PASS | 2026-12-05: `pnpm --filter @helm/api db:migrate` applied `0004_step6_connections.sql` (fixed BOM in `_journal.json` and migration SQL). |
-| A6-04 | Catalog/list/start/callback-negative smoke | PASS | 2026-12-05: `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. Manual invalid-state callback -> 400 `invalid_state`. |
-| A6-05 | Owner-scope negative / disconnect behavior | PASS | 2026-12-05 two dev sessions: user B DELETE user A connection -> 404; user A still sees own row. Owner delete -> 200 disconnected; second delete -> 200. |
-| A6-06 | Composio live connect (env-dependent) | BLOCKED | Missing real Composio env/consent in this run. Start-connect returns explicit 503 `composio_not_configured` when env missing (no crash). Needs real `COMPOSIO_API_KEY` + auth config IDs + `API_PUBLIC_URL`/`APP_WEB_URL` + Google consent. |
+|---|---|---|---|
+| A6-01 | API typecheck/build | ✅ | 2026-12-05: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| A6-02 | Web typecheck | ✅ | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS. |
+| A6-03 | DB migration apply | ✅ | 2026-12-05: `0004_step6_connections.sql` applied. |
+| A6-04 | Catalog/list/start/callback-negative smoke | ✅ | `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. Invalid callback state => 400 `invalid_state`. |
+| A6-05 | Owner-scope negative / disconnect behavior | ✅ | Cross-user delete 404; owner row preserved; owner disconnect 200 then repeat 200. |
+| A6-06 | Composio live connect | ✅ | Composio API key + Gmail/Google Calendar auth config IDs verified in same project; link-create 201 redirect for both; user confirmed connected in Apps. Running API: `google-gmail status=connected externalAccountId present`, `google-calendar status=connected externalAccountId present`. |
 
 ### B. Physical verification (user)
 
-| ID | What to verify in app | How to verify | Result |
-|---|---|---|---|
-| P6-01 | Apps catalog/search | Open Apps; see Gmail/Google Calendar/Computer catalog; search filters rows | [ ] Pass [ ] Fail |
-| P6-02 | Connect Gmail (Composio) | Click Connect on Gmail; complete Composio/Google consent; return to Apps shows connected/pending status | [ ] Pass [ ] Fail |
-| P6-03 | Connect Google Calendar (Composio) | Click Connect on Google Calendar; complete consent; status updates | [ ] Pass [ ] Fail |
-| P6-04 | Disconnect | Click Disconnect on a connected app; status becomes disconnected after refresh | [ ] Pass [ ] Fail |
-| P6-05 | Error handling | With missing Composio config, Connect shows clear error (no crash/blank screen) | [ ] Pass [ ] Fail |
+| ID | What to verify in app | Result |
+|---|---|---|
+| P6-01 | Apps catalog/search | ✅ Pass (user confirmed Step 6 connected/completed) |
+| P6-02 | Connect Gmail (Composio) | ✅ Pass (user confirmed) |
+| P6-03 | Connect Google Calendar (Composio) | ✅ Pass (user confirmed) |
+| P6-04 | Disconnect/status behavior | ✅ Pass (user confirmed Step 6 completed) |
+| P6-05 | Error handling (missing config explicit) | ✅ Pass (explicit 503 `composio_not_configured` verified; no crash) |
 
 ### C. Sign-off
-- **Assistant automated verification:** [~] Pass (local smoke/owner-scope PASS; live Composio connect pending)
-- **User physical verification:** [ ] Pass
-- **Signed off by:** 
-- **Date:** 
-- **Notes/issues:** Step 1 Google Sign-In deferred by user decision; connections owned by dev-session auth (accepted risk). Composio is connector layer only; no raw Composio user search exposed.
+- **Assistant automated verification:** ✅ Pass
+- **User physical verification:** ✅ Pass
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+- **Notes/issues:** Step 1 Google Sign-In deferred by user decision; connections owned by dev-session auth (accepted risk). Optional refresh endpoint deferred.
+
+## ✅ Step 7 — Mail (minimal Composio Gmail) — signed off (2026-12-05)
+
+**Status:** ✅ Completed and physically signed off by user (2026-12-05). Scope: Gmail sync/read/drafts via Composio; direct send blocked (`approval_required`); send side effect approval-gated.
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A7-01 | Migration/static checks | ✅ | `0006_step7_8_mail_calendar.sql` applied; API/web typecheck + API build PASS. |
+| A7-02 | Smoke | ✅ | `python payload_api/step7/test_step7.py --base-url http://localhost:8793` => 6 PASS, 0 FAIL. |
+| A7-03 | Live sync (connected Gmail) | ✅ | `POST /v1/mail/sync` => 200 `ok=true count=20`. |
+
+### B. Physical verification (user)
+- **User physical verification:** ✅ Pass (user confirmed Steps 6-8 completed; live Gmail connection/sync verified)
+
+### C. Sign-off
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+
+## ✅ Step 8 — Calendar (minimal Composio Google Calendar) — signed off (2026-12-05)
+
+**Status:** ✅ Completed and physically signed off by user (2026-12-05). Scope: Google Calendar sync/read via Composio; direct mutation blocked (`approval_required`); mutations approval-gated.
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A8-01 | Migration/static checks | ✅ | `0006_step7_8_mail_calendar.sql` applied; API/web typecheck + API build PASS. |
+| A8-02 | Smoke | ✅ | `python payload_api/step8/test_step8.py --base-url http://localhost:8793` => 4 PASS, 0 FAIL. |
+| A8-03 | Live sync (connected Google Calendar) | ✅ | `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call). |
+
+### B. Physical verification (user)
+- **User physical verification:** ✅ Pass (user confirmed Steps 6-8 completed; live Google Calendar connection/sync verified)
+
+### C. Sign-off
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+

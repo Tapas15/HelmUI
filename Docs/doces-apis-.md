@@ -561,43 +561,33 @@
 
 ---
 
-## Step 6 - Apps / Connections (Connections-only, Composio) — [~] in progress (2026-12-05)
+## ✅ Step 6 - Apps / Connections (Connections-only, Composio) — signed off (2026-12-05)
 
-> **Status:** in progress (local smoke passed; live Composio/UI sign-off pending). **Scope:** Connections only (Gmail + Google Calendar) via Composio connector layer. No raw Composio end-user search. No Step 7/8 mail/calendar data APIs/sync/send/event CRUD. No Memory CRUD. Step 1 Google Sign-In deferred.
+**Scope:** Composio connector layer for Gmail + Google Calendar (Helm-supported catalog). No raw Composio end-user search. No Memory CRUD.
 
-### `GET /v1/connections/catalog`
-- **Auth:** required (session cookie)
-- **Purpose:** Return Helm-supported connector catalog (not raw Composio search) with per-user connection status/capabilities.
-- **Query:** `query` (optional string)
-- **Response (200):** `{ items: Array<{ provider, name, description, category, capabilities, auth, connection: Connection|null, connected: boolean, configured: boolean }> }`
-- **Evidence (2026-12-05):** local smoke 200, 3 items including `google-gmail`, `google-calendar`, `computer`.
+- `GET /v1/connections/catalog?query=` — catalog + per-user status (`configured/connected/connection`).
+- `GET /v1/connections` — owner-scoped connection rows.
+- `POST /v1/connections/:provider/start` — Composio link redirect (or local computer connect); explicit 503 when not configured.
+- `GET /v1/connections/:provider/callback?state=...` — validates state/expiry/provider/ownership; finalizes status; redirects to Apps.
+- `DELETE /v1/connections/:id` — owner-scoped disconnect; idempotent.
 
-### `GET /v1/connections`
-- **Auth:** required
-- **Purpose:** List owner-scoped Helm connection records.
-- **Response (200):** `{ connections: Connection[] }`
-- **Evidence:** 2026-12-05 smoke 200 list shape.
+Evidence: smoke 7 PASS (`payload_api/step6/test_step6.py`, 2026-12-05). Live Composio connect confirmed by user; running API showed Gmail/Calendar connected with external account IDs.
 
-### `POST /v1/connections/:provider/start`
-- **Auth:** required
-- **Purpose:** Start Composio connect flow for supported provider (`google-gmail`/`google-calendar`); `computer` returns local connected state.
-- **Response (200):** `{ connection, redirectUrl, state? }` (redirectUrl null for local `computer`)
-- **Errors:** 400 `unsupported_provider`; 503 `composio_not_configured` / `connection_not_configured` when env missing.
-- **Evidence:** 2026-12-05 smoke: Gmail start without Composio env -> 503 `composio_not_configured`.
+## ✅ Step 7 - Mail (minimal Composio Gmail) — signed off (2026-12-05)
 
-### `GET /v1/connections/:provider/callback`
-- **Auth:** state-based (no session required; validates stored one-time state + ownership/provider/expiry)
-- **Purpose:** Finalize Composio callback and upsert Helm connection status, then redirect to `/apps?connected=...&status=...`.
-- **Errors:** 400 `invalid_state` (missing/invalid/used/expired/mismatch)
-- **Evidence:** 2026-12-05 manual negative: `?state=bogus` -> 400 `invalid_state`. Live Composio finalize pending.
+- `GET /v1/mail`, `GET /v1/mail/:id`, `PATCH /v1/mail/:id`
+- `GET/POST/PATCH /v1/mail/drafts...`
+- `POST /v1/mail/sync` — Composio Gmail sync (v3 `/tools/execute`, `user_id` + `connected_account_id`)
+- `POST /v1/mail/send` — **409 `approval_required`** (direct send blocked)
 
-### `DELETE /v1/connections/:id`
-- **Auth:** required
-- **Purpose:** Disconnect owner-scoped connection (local status/metadata update; Composio revoke can be added later).
-- **Response (200):** `{ connection }` (status `disconnected`)
-- **Errors:** 404 `not_found` for missing/cross-user id.
-- **Evidence:** 2026-12-05 smoke/manual: missing id 404; owner delete 200 disconnected; second delete 200; cross-user delete 404.
+Evidence: smoke 6 PASS (`payload_api/step7/test_step7.py`). Live sync 200 `count=20`.
 
-### Notes / risks
-- Current risk accepted by user: Composio `user_id` uses Helm local/dev user IDs (Step 1 Google Sign-In deferred).
-- No Step 7/8 mail/calendar data APIs, sync, send, or event CRUD implemented.
+## ✅ Step 8 - Calendar (minimal Composio Google Calendar) — signed off (2026-12-05)
+
+- `GET /v1/calendar/events?from=&to=`, `GET /v1/calendar/events/:id`
+- `POST /v1/calendar/sync` — Composio Google Calendar sync (v3 `/tools/execute`, `user_id` + `connected_account_id`)
+- `POST /v1/calendar/events` — **409 `approval_required`** (direct mutation blocked)
+- Approved Step 3 executor handles `calendar.create|update|delete` (and `email.send`) via Composio.
+
+Evidence: smoke 4 PASS (`payload_api/step8/test_step8.py`). Live sync 200 `count=0` (successful call).
+

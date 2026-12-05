@@ -4,15 +4,17 @@ import { composioConfigured, providerAuthConfigId } from "./connectors.js";
 
 type ActionRow = { id: string; kind: string; data: Record<string, unknown>; title: string };
 
-async function composioExecute(userId: string, tool: string, args: Record<string, unknown>) {
+async function composioExecute(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null) {
   const key = env.COMPOSIO_API_KEY?.trim();
   if (!key) throw new AppError({ code: "composio_not_configured", message: "COMPOSIO_API_KEY is not configured", status: 503, retryable: false });
   const base = env.COMPOSIO_BASE_URL.replace(/\/$/, "");
-  // Composio v3 tool execution. Kept isolated so endpoint can be adjusted if tenant API differs.
+  // Composio v3 tool execution.
+  const body: Record<string, unknown> = { user_id: userId, arguments: args };
+  if (connectedAccountId) body.connected_account_id = connectedAccountId;
   const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key },
-    body: JSON.stringify({ entity_id: userId, arguments: args, connected_account_id: undefined }),
+    body: JSON.stringify(body),
   });
   const text = await res.text();
   let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 800) }; }
