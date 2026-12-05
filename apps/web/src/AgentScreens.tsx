@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, FileText, Globe2, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, Settings2, ShieldCheck, Square, Target, Trash2, Users, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type TaskDto, type TaskEventDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
@@ -154,9 +154,23 @@ export function GoalsScreen() {
 }
 
 export function MemoryScreen() {
-  const { agent, addMemory, updateMemory, forgetMemory } = useStore();
+  const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
   const [memory, setMemory] = useState('');
+  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
   return <div className="stack">
+    <Card style={{display:'flex',flexDirection:'column',gap:12}}>
+      <SectionHeading title="Identity" />
+      <div className="muted">How your agent appears.</div>
+      <div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div>
+      <Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} />
+    </Card>
+    <Card style={{display:'flex',flexDirection:'column',gap:12}}>
+      <SectionHeading title="Personality" />
+      <div className="muted">How your agent communicates.</div>
+      <div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div>
+      <CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} />
+      <Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save</Btn>
+    </Card>
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Memory" />
       <div className="muted">Context you can inspect, correct or forget.</div>
@@ -167,18 +181,244 @@ export function MemoryScreen() {
   </div>;
 }
 
+type OrgSettings = {
+  orgName: string; workspaceSlug: string; autonomy: 'L1' | 'L2' | 'L3' | 'L4';
+  approvalEmail: boolean; approvalCalendar: boolean; approvalPayments: boolean; approvalExternal: boolean; approvalFileWrites: boolean;
+  members: { id: string; name: string; email: string; role: 'Owner' | 'Admin' | 'Member' }[];
+  mandatory2fa: boolean; ssoEnabled: boolean; auditAllActions: boolean; ipAllowlist: string; recoveryEmail: string;
+};
+const ORG_SETTINGS_KEY = 'helm:orgSettings:v1';
+const defaultOrgSettings = (profile: { name: string; email: string }): OrgSettings => ({
+  orgName: 'Helm Workspace', workspaceSlug: 'helm-workspace', autonomy: 'L2',
+  approvalEmail: true, approvalCalendar: true, approvalPayments: true, approvalExternal: true, approvalFileWrites: false,
+  members: [{ id: 'me', name: profile.name || 'User', email: profile.email || '', role: 'Owner' }],
+  mandatory2fa: false, ssoEnabled: false, auditAllActions: true, ipAllowlist: '', recoveryEmail: profile.email || '',
+});
+const loadOrgSettings = (profile: { name: string; email: string }): OrgSettings => {
+  try { const raw = localStorage.getItem(ORG_SETTINGS_KEY); if (!raw) return defaultOrgSettings(profile); return { ...defaultOrgSettings(profile), ...(JSON.parse(raw) as Partial<OrgSettings>) }; } catch { return defaultOrgSettings(profile); }
+};
+const slugOk = (s: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
+const autonomyMeta: Record<OrgSettings['autonomy'], { label: string; boundary: string }> = {
+  L1: { label: 'L1 — Suggest only', boundary: 'Agent can suggest actions and drafts. No tool execution or external side effects without explicit human action per step.' },
+  L2: { label: 'L2 — Approve sensitive actions', boundary: 'Agent can read/search/plan. Sensitive actions (email, calendar, payments, external writes) require human approval before execution.' },
+  L3: { label: 'L3 — Auto-run low risk', boundary: 'Agent may auto-run low-risk read/organize tasks. Sensitive/external side effects still require approval policies below.' },
+  L4: { label: 'L4 — Broad autonomy (guardrailed)', boundary: 'Agent may execute within configured policy boundaries. Sensitive actions still require approval when policy marks them required; all actions audited.' },
+};
+function hashAudit(input: string) {
+  let h = 2166136261; for (let i = 0; i < input.length; i++) { h ^= input.charCodeAt(i); h = Math.imul(h, 16777619); } return 'h' + (h >>> 0).toString(16).padStart(8, '0');
+}
+
 export function AppsScreen() {
-  const { workspace, agent, navigate, open, saveIdentity } = useStore();
-  const [query, setQuery] = useState(''); const [settings, setSettings] = useState(false);
-  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
-    const rows = [{id:'gmail',name:'Gmail',icon:Mail,color:'#ea5b4d',connected:true},{id:'calendar',name:'Google Calendar',icon:CalendarDays,color:'#4285f4',connected:true},{id:'computer',name:'Computer',icon:Monitor,color:'#1987cf',connected:true}].filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
-    return <div className="stack">
+  const { workspace, agent, navigate, open, notify } = useStore();
+  const [tab, setTab] = useState<'apps' | 'settings'>('apps');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'members' | 'security' | 'billing' | 'audit'>('general');
+  const [query, setQuery] = useState('');
+  const [settings, setSettings] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile));
+  const [draft, setDraft] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'Admin' | 'Member'>('Member');
+  const [auditQuery, setAuditQuery] = useState('');
+  const [auditStatus, setAuditStatus] = useState('all');
+  const [auditKind, setAuditKind] = useState('all');
+
+  useEffect(() => { const loaded = loadOrgSettings(workspace.profile); setSettings(loaded); setDraft(loaded); }, [workspace.profile.email, workspace.profile.name]);
+
+  const rows = [{id:'gmail',name:'Gmail',icon:Mail,color:'#ea5b4d',connected:true,account:workspace.profile.email || 'Connected account'},{id:'calendar',name:'Google Calendar',icon:CalendarDays,color:'#4285f4',connected:true,account:workspace.profile.email || 'Connected account'},{id:'computer',name:'Computer',icon:Monitor,color:'#1987cf',connected:true,account:'Local runtime'}].filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
+
+  const saveSettings = () => {
+    const e: Record<string, string> = {};
+    if (!draft.orgName.trim()) e.orgName = 'Organization name is required.';
+    if (!draft.workspaceSlug.trim()) e.workspaceSlug = 'Workspace slug is required.';
+    else if (!slugOk(draft.workspaceSlug.trim())) e.workspaceSlug = 'Use lowercase letters, numbers, and hyphens only.';
+    if (draft.recoveryEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.recoveryEmail)) e.recoveryEmail = 'Enter a valid recovery email.';
+    if (draft.ipAllowlist.trim()) {
+      const bad = draft.ipAllowlist.split(/[\n,]+/).map(s => s.trim()).filter(Boolean).find(v => !/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$|^[a-fA-F0-9:]+(\/\d{1,3})?$/.test(v));
+      if (bad) e.ipAllowlist = `Invalid IP/CIDR: ${bad}`;
+    }
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    const next = { ...draft, orgName: draft.orgName.trim(), workspaceSlug: draft.workspaceSlug.trim(), recoveryEmail: draft.recoveryEmail.trim(), ipAllowlist: draft.ipAllowlist.trim() };
+    try { localStorage.setItem(ORG_SETTINGS_KEY, JSON.stringify(next)); setSettings(next); setDraft(next); notify('Settings saved locally. Backend persistence not implemented yet.'); } catch { notify('Could not save settings locally.'); }
+  };
+
+  const inviteMember = () => {
+    const email = inviteEmail.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setErrors(p => ({ ...p, invite: 'Enter a valid email to invite.' })); return; }
+    setErrors(p => ({ ...p, invite: '' }));
+    notify('Invite not sent. Members/invite backend is not implemented yet.');
+  };
+
+  const auditRows = (workspace.activity || []).map((a: any) => {
+    const action = (workspace.actions || []).find((x: any) => x.id === a.actionId);
+    const task = (agent.tasks || []).find((x: any) => x.id === a.taskId);
+    const approval = action?.status || (a.status === 'approval' ? 'awaiting_review' : a.status === 'needs_approval' ? 'awaiting_review' : 'n/a');
+    const execution = action ? (action.status === 'succeeded' ? 'executed' : action.status === 'awaiting_review' ? 'suggested / pending approval' : action.status === 'denied' ? 'blocked by user' : action.status) : (task ? `task ${task.status}` : 'recorded');
+    const result = action?.result || task?.result || a.detail || '';
+    const failure = action?.error || task?.error || (String(a.status).includes('fail') ? a.detail : '');
+    return {
+      id: a.id, ts: a.date, agent: agent.identity?.name || 'Helm', task: task?.title || action?.title || a.title,
+      steps: a.detail || task?.prompt || '', approval, execution, result, failure, status: a.status || 'info', kind: action ? 'action' : task ? 'task' : 'activity',
+    };
+  });
+  const filteredAudit = auditRows.filter(r => {
+    const q = auditQuery.trim().toLowerCase();
+    if (auditStatus !== 'all' && String(r.status).toLowerCase() !== auditStatus && String(r.approval).toLowerCase() !== auditStatus) return false;
+    if (auditKind !== 'all' && r.kind !== auditKind) return false;
+    if (!q) return true;
+    return [r.id, r.agent, r.task, r.steps, r.approval, r.execution, r.result, r.failure, r.status].join(' ').toLowerCase().includes(q);
+  });
+
+  return <div className="stack">
+    <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+      <Btn small primary={tab==='apps'} onClick={()=>setTab('apps')} icon={Grid2x2Plus}>Apps</Btn>
+      <Btn small primary={tab==='settings'} onClick={()=>setTab('settings')} icon={Settings2}>Settings</Btn>
+    </div>
+
+    {tab === 'apps' && <>
       <Field label="Search apps" value={query} onChange={(e:any)=>setQuery(e.target.value)} placeholder="Search connectors" />
-      <div style={{display:'flex',flexDirection:'column',gap:8}}><div className="small" style={{marginLeft:12}}>Connected</div><div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>{rows.map((r,i)=><button key={r.id} onClick={()=> r.id==='computer' ? navigate('computer') : undefined} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,border:0,borderBottom:i<rows.length-1?'1px solid var(--line)':'none',background:'none',textAlign:'left'}}><div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><r.icon size={20} color={r.color}/></div><div style={{flex:1}}>{r.name}</div><ChevronRight size={18} color="var(--faint)"/></button>)}</div></div>
+      <div style={{display:'flex',flexDirection:'column',gap:8}}><div className="small" style={{marginLeft:12}}>Connected</div><div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>{rows.map((r,i)=><button key={r.id} onClick={()=> r.id==='computer' ? navigate('computer') : undefined} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,border:0,borderBottom:i<rows.length-1?'1px solid var(--line)':'none',background:'none',textAlign:'left'}}><div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><r.icon size={20} color={r.color}/></div><div style={{flex:1}}><div>{r.name}</div><div className="small">{r.account}</div></div><Chip tone="accent">Connected</Chip><ChevronRight size={18} color="var(--faint)"/></button>)}</div></div>
       <div style={{fontWeight:600}}>On your computer</div>
       <Card style={{padding:'3px 20px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
-    <Btn onClick={()=>setSettings(!settings)}>{settings ? 'Close agent settings' : 'Personality & settings'}</Btn>
-    {settings && <Card style={{display:'flex',flexDirection:'column',gap:10}}><SectionHeading title="Your agent" /><div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div><Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} /><div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div><CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} /><Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save preferences</Btn></Card>}
+    </>}
+
+    {tab === 'settings' && <>
+      <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+        {[['general','General',SlidersHorizontal],['members','Members',Users],['security','Security',Shield],['billing','Billing',CreditCard],['audit','Audit Log',ScrollText]].map(([id,label,Icon]:any) => (
+          <button key={id} onClick={()=>setSettingsTab(id)} style={{display:'inline-flex',alignItems:'center',gap:8,padding:'8px 12px',borderRadius:999,border:'1px solid var(--line)',background:settingsTab===id?'var(--surface-2)':'transparent',color:'var(--text)',cursor:'pointer',font:'inherit'}}><Icon size={14}/>{label}</button>
+        ))}
+      </div>
+
+      {settingsTab === 'general' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
+        <SectionHeading title="General" />
+        <div className="muted">Workspace identity and agent autonomy boundaries.</div>
+        <Field label="Organization name" value={draft.orgName} onChange={(e:any)=>setDraft(d=>({...d,orgName:e.target.value}))} placeholder="Helm Workspace" />
+        {errors.orgName && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.orgName}</div>}
+        <Field label="Workspace slug" value={draft.workspaceSlug} onChange={(e:any)=>setDraft(d=>({...d,workspaceSlug:e.target.value}))} placeholder="helm-workspace" />
+        {errors.workspaceSlug && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.workspaceSlug}</div>}
+        <div className="field"><label>Autonomy level</label><div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['L1','L2','L3','L4'] as const).map(level => <Btn key={level} small primary={draft.autonomy===level} onClick={()=>setDraft(d=>({...d,autonomy:level}))}>{level}</Btn>)}</div><div className="small" style={{marginTop:8}}>{autonomyMeta[draft.autonomy].label}</div><div className="muted" style={{marginTop:4}}>{autonomyMeta[draft.autonomy].boundary}</div></div>
+        <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
+          <div style={{fontWeight:600,marginBottom:8}}>Human approval policies (sensitive actions)</div>
+          <div className="small" style={{marginBottom:8}}>Suggested actions are drafts/plans. Approved actions execute only after explicit approval. Automatically executed actions are limited by autonomy/policy (backend enforcement not implemented).</div>
+          <CheckRow label="Require approval before sending email" checked={draft.approvalEmail} onChange={()=>setDraft(d=>({...d,approvalEmail:!d.approvalEmail}))} />
+          <CheckRow label="Require approval before calendar changes" checked={draft.approvalCalendar} onChange={()=>setDraft(d=>({...d,approvalCalendar:!d.approvalCalendar}))} />
+          <CheckRow label="Require approval before payments/purchases" checked={draft.approvalPayments} onChange={()=>setDraft(d=>({...d,approvalPayments:!d.approvalPayments}))} />
+          <CheckRow label="Require approval before external/shared side effects" checked={draft.approvalExternal} onChange={()=>setDraft(d=>({...d,approvalExternal:!d.approvalExternal}))} />
+          <CheckRow label="Require approval before file writes/deletes" checked={draft.approvalFileWrites} onChange={()=>setDraft(d=>({...d,approvalFileWrites:!d.approvalFileWrites}))} />
+        </div>
+        <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
+          <Btn primary onClick={saveSettings}>Save changes</Btn>
+          <span className="small">Saved locally in this browser. Server-side settings backend not implemented.</span>
+        </div>
+      </Card>}
+
+      {settingsTab === 'members' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
+        <SectionHeading title="Members" />
+        <div className="muted">Manage workspace access and roles.</div>
+        <div style={{display:'flex',flexDirection:'column',gap:0,border:'1px solid var(--line)',borderRadius:16,overflow:'hidden'}}>
+          {(draft.members || []).map((m, i) => <div key={m.id} style={{display:'flex',gap:12,alignItems:'center',padding:'12px 14px',borderBottom:i < draft.members.length-1 ? '1px solid var(--line)' : 'none',flexWrap:'wrap'}}>
+            <div style={{width:32,height:32,borderRadius:999,background:'var(--surface-2)',display:'flex',alignItems:'center',justifyContent:'center'}}><Users size={16} color="var(--muted)"/></div>
+            <div style={{flex:1,minWidth:160}}><div style={{fontWeight:500}}>{m.name}</div><div className="small">{m.email || 'No email'}</div></div>
+            <Chip>{m.role}</Chip>
+          </div>)}
+        </div>
+        <div style={{paddingTop:8,borderTop:'1px solid var(--line)',display:'flex',flexDirection:'column',gap:10}}>
+          <div style={{fontWeight:600}}>Invite member</div>
+          <Field label="Email" value={inviteEmail} onChange={(e:any)=>setInviteEmail(e.target.value)} placeholder="person@company.com" />
+          <div className="field"><label>Role</label><div className="row" style={{gap:8}}>{(['Admin','Member'] as const).map(r => <Btn key={r} small primary={inviteRole===r} onClick={()=>setInviteRole(r)}>{r}</Btn>)}</div></div>
+          {errors.invite && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.invite}</div>}
+          <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}><Btn onClick={inviteMember} icon={UserPlus}>Invite member</Btn><span className="small">Backend not implemented: invite is not sent.</span></div>
+        </div>
+        <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
+          <div style={{fontWeight:600,marginBottom:8}}>Role-based permissions</div>
+          <div style={{display:'grid',gridTemplateColumns:'minmax(140px,1.6fr) repeat(3,minmax(70px,1fr))',gap:'8px 10px',alignItems:'center'}} className="small">
+            <div style={{fontWeight:600}}>Permission</div><div style={{fontWeight:600}}>Owner</div><div style={{fontWeight:600}}>Admin</div><div style={{fontWeight:600}}>Member</div>
+            {[['Manage workspace settings','Yes','Yes','No'],['Manage members & roles','Yes','Yes','No'],['Manage billing','Yes','No','No'],['Configure security policies','Yes','Yes','No'],['View audit log','Yes','Yes','Limited'],['Run/use agent','Yes','Yes','Yes']].map(([perm,o,a,m]) => <div key={String(perm)} style={{display:'contents'}}><div>{perm}</div><div>{o}</div><div>{a}</div><div>{m}</div></div>)}
+          </div>
+          <div className="small" style={{marginTop:8}}>Permission enforcement backend not implemented; shown as policy design.</div>
+        </div>
+      </Card>}
+
+      {settingsTab === 'security' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
+        <SectionHeading title="Security" />
+        <div className="muted">Authentication, audit, and access controls.</div>
+        <CheckRow label="Mandatory 2FA for members" checked={draft.mandatory2fa} onChange={()=>setDraft(d=>({...d,mandatory2fa:!d.mandatory2fa}))} />
+        <CheckRow label="Enable SSO (SAML/OIDC)" checked={draft.ssoEnabled} onChange={()=>setDraft(d=>({...d,ssoEnabled:!d.ssoEnabled}))} />
+        <CheckRow label="Audit all agent actions" checked={draft.auditAllActions} onChange={()=>setDraft(d=>({...d,auditAllActions:!d.auditAllActions}))} />
+        <Field label="IP allowlist (one IP/CIDR per line)" textarea value={draft.ipAllowlist} onChange={(e:any)=>setDraft(d=>({...d,ipAllowlist:e.target.value}))} placeholder={"203.0.113.10\n203.0.113.0/24"} />
+        {errors.ipAllowlist && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.ipAllowlist}</div>}
+        <Field label="Recovery email" value={draft.recoveryEmail} onChange={(e:any)=>setDraft(d=>({...d,recoveryEmail:e.target.value}))} placeholder="admin@company.com" />
+        {errors.recoveryEmail && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.recoveryEmail}</div>}
+        <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
+          <div style={{fontWeight:600,marginBottom:8}}>Active sessions</div>
+          <div style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:14,background:'var(--surface-2)'}}>
+            <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><div style={{fontWeight:500}}>Current session</div><div className="small">This device · signed in as {workspace.profile.email || 'current user'}</div></div><Chip tone="accent">Active</Chip></div>
+          </div>
+          <div className="small" style={{marginTop:8}}>Session listing/revocation backend not implemented.</div>
+        </div>
+        <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
+          <div style={{fontWeight:600,marginBottom:8}}>Recovery options</div>
+          <div className="muted">Recovery email is saved in local settings draft. Account recovery/2FA recovery backend not implemented.</div>
+        </div>
+        <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
+          <Btn primary onClick={saveSettings}>Save changes</Btn>
+          <span className="small">Local draft only. 2FA/SSO/IP allowlist/session enforcement backend not implemented.</span>
+        </div>
+      </Card>}
+
+      {settingsTab === 'billing' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
+        <SectionHeading title="Billing" />
+        <div className="muted">Usage, model costs, and execution consumption.</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+          {[{label:'Usage tracking',value:'Unavailable',detail:'Backend metering not implemented.'},{label:'API / model costs',value:'Unavailable',detail:'Cost ledger backend not implemented.'},{label:'Execution consumption',value:`${(agent.tasks||[]).length} local task records`,detail:'Local task count only; not billing-grade.'}].map(item => <div key={item.label} style={{padding:'14px',border:'1px solid var(--line)',borderRadius:16,background:'var(--surface-2)'}}><div className="small">{item.label}</div><div style={{fontWeight:700,fontSize:20,marginTop:4}}>{item.value}</div><div className="small" style={{marginTop:6}}>{item.detail}</div></div>)}
+        </div>
+        <div style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:14}}>
+          <div style={{fontWeight:600,marginBottom:6}}>What will appear here when connected</div>
+          <div className="small">Token/model usage by run, API cost by provider/model, execution time/compute consumption, limits/alerts, and invoice/export history. Billing backend not implemented.</div>
+        </div>
+      </Card>}
+
+      {settingsTab === 'audit' && <Card style={{display:'flex',flexDirection:'column',gap:14}}>
+        <SectionHeading title="Audit Log" />
+        <div className="muted">Tracks agent actions from available backend activity/action/task records. Server-side tamper-resistant append-only ledger is not implemented; integrity hash below is client-computed for visibility.</div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
+          <Field label="Search" value={auditQuery} onChange={(e:any)=>setAuditQuery(e.target.value)} placeholder="Search agent, task, status, detail" />
+          <div className="field"><label>Status filter</label><select className="input" value={auditStatus} onChange={(e:any)=>setAuditStatus(e.target.value)}><option value="all">All statuses</option><option value="awaiting_review">Awaiting review</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option><option value="denied">Denied</option><option value="running">Running</option><option value="needs_approval">Needs approval</option></select></div>
+          <div className="field"><label>Type filter</label><select className="input" value={auditKind} onChange={(e:any)=>setAuditKind(e.target.value)}><option value="all">All types</option><option value="action">Actions</option><option value="task">Tasks</option><option value="activity">Activity</option></select></div>
+        </div>
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+          <Chip>Suggested: {auditRows.filter(r=>String(r.approval)==='awaiting_review' || String(r.execution).includes('suggested')).length}</Chip>
+          <Chip tone="accent">Approved/Executed: {auditRows.filter(r=>['succeeded','executed'].includes(String(r.approval)) || String(r.execution).includes('executed')).length}</Chip>
+          <Chip>Auto/Other: {auditRows.filter(r=>!['awaiting_review'].includes(String(r.approval)) && !['succeeded','executed'].includes(String(r.approval))).length}</Chip>
+        </div>
+        {!filteredAudit.length && <Empty icon={ScrollText} title="No audit records" detail="No matching activity records were found for the current filters." />}
+        <div style={{display:'flex',flexDirection:'column',gap:10}}>
+          {filteredAudit.map((r) => {
+            const integrity = hashAudit([r.id,r.ts,r.agent,r.task,r.approval,r.execution,r.result,r.failure].join('|'));
+            const approvalTone = (r.approval === 'succeeded' || r.approval === 'approved') ? 'accent' : undefined;
+            const approvalLabel = r.approval === 'n/a' ? `status: ${r.status}` : `approval: ${r.approval}`;
+            return <div key={r.id} style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:16,background:'var(--surface-2)'}}>
+              <div className="row" style={{justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'flex-start'}}>
+                <div style={{minWidth:0,flex:1}}>
+                  <div style={{fontWeight:600}}>{r.task}</div>
+                  <div className="small">{fmtDate(r.ts)} · {new Date(r.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} · agent: {r.agent} · {r.kind}</div>
+                </div>
+                <div className="row" style={{gap:6,flexWrap:'wrap'}}>
+                  <Chip tone={approvalTone as any}>{approvalLabel}</Chip>
+                  <Chip>{r.execution}</Chip>
+                </div>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginTop:10}}>
+                <div><div className="small" style={{fontWeight:600}}>Execution steps / detail</div><div className="small">{r.steps || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Result</div><div className="small">{r.result || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Failure details</div><div className="small" style={{color:r.failure?'var(--danger,#b42318)':'inherit'}}>{r.failure || '—'}</div></div>
+                <div><div className="small" style={{fontWeight:600}}>Integrity</div><div className="small" title="Client-computed integrity indicator; server-side tamper-resistant ledger not implemented.">{integrity} · record {r.id}</div></div>
+              </div>
+            </div>;
+          })}
+        </div>
+      </Card>}
+    </>}
   </div>;
 }
 

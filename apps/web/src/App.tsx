@@ -28,7 +28,7 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
-  memory: { title: 'Memory', subtitle: 'Context you can inspect, correct or forget.', Screen: MemoryScreen },
+  memory: { title: 'Memory', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
   calendar: { title: 'Calendar', subtitle: 'Time for what matters.', Screen: CalendarScreen },
