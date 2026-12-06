@@ -233,7 +233,7 @@ pnpm --filter @helm/api start
 ### 2.6 Attachments
 - [~] `POST /v1/files/upload` - authenticated metadata upload stub returns file metadata ID; binary/object storage deferred to Step 10. (2026-11-29)
 - [ ] `POST /v1/threads/:id/attachments` - owner-scoped; attach existing file/artifact to thread/message context; validate permissions. (deferred; metadata upload exists)
-- [~] Enforce size/type limits and safe metadata; no secrets in logs. (basic validation present; full policy/size/type enforcement pending Step 10)
+- [x] Enforce size/type limits and safe metadata; no secrets in logs. (basic validation present; Step 10 added file route MIME/size/SSRF limits and no-secret logging discipline.) (2026-12-06)
 
 ### 2.7 Computer session endpoints
 - [x] `GET /v1/computer/session` - returns latest session for user. Stub smoke verified 2026-11-29.
@@ -422,6 +422,70 @@ pnpm --filter @helm/api start
 - [x] Same Composio v3 execute fix as Step 7.
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
+
+## ✅ 4. Ideas (Plan §4) — signed off (2026-12-06)
+
+- [x] `ideas` table + `0008_step4_ideas.sql` (applied). (2026-12-06)
+- [x] `GET /v1/ideas`, `POST /v1/ideas/refresh`, `POST /v1/ideas/:id/accept`, `POST /v1/ideas/:id/dismiss`; workspace summary `newIdeas` real. (2026-12-06)
+- [x] Web store/Ideas screen wired to backend. (2026-12-06)
+- [x] Smoke `payload_api/step4/test_step4.py` 11/11 PASS (:8787). (2026-12-06)
+- [x] Signed off by user (chat, 2026-12-06; noted may verify/customize later).
+
+## ✅ 5. Goals (Plan §5) — signed off (2026-12-06)
+
+**Goal:** Real owner-scoped Goals APIs: list/create, milestone toggle, status transitions (active/paused/completed) with validation + activity/notification. Wire web Goals UI to backend.
+
+> **Scope:** Local-first DB-backed goals/milestones. No external integrations. Status transitions validated (`active|paused|completed`).
+> **Dependencies:** Step 1 auth/owner-scope, Step 3 activity/task patterns.
+
+### 5.1 Preconditions / pre-work
+- [x] Step 4 signed off; plan-order next is Step 5. (2026-12-06)
+
+### 5.2 Data model / migration
+- [x] Added `goals` + `goal_milestones` tables + migration `0009_step5_goals.sql` (applied). (2026-12-06)
+
+### 5.3 API endpoints (owner-scoped)
+- [x] `GET /v1/goals` — list goals with milestones. (2026-12-06)
+- [x] `POST /v1/goals` — create goal + milestones. (2026-12-06)
+- [x] `PATCH /v1/goals/:id` — status transition (`active|paused|completed`) with validation; emits activity. (2026-12-06)
+- [x] `PATCH /v1/goals/:id/milestones/:milestoneId` — toggle milestone done; sets/clears completedAt; emits activity. (2026-12-06)
+
+### 5.4 Frontend wiring
+- [x] Web store/Goals screen wired to backend (bootstrap load, create/toggle/status). (2026-12-06)
+
+### 5.5 Verification / docs / sign-off
+- [x] `payload_api/step5/test_step5.py` => 11/11 PASS (:8787). (2026-12-06)
+- [x] Trackers updated. (2026-12-06)
+- [x] Static checks: web typecheck PASS; API `tsc --noEmit` PASS. (2026-12-06)
+- [x] Signed off by user (chat, 2026-12-06).
+
+**Goal:** Real owner-scoped Ideas APIs: list, refresh (generate from local signals), accept (creates task + links provenance), dismiss (stores reason). Wire web Ideas screen to backend.
+
+> **Scope boundary:** Local-first deterministic idea generation from real workspace signals (mail/calendar/files/tasks/goals when present). No external LLM required for refresh; no fake cloud ranking service. `POST /v1/ideas/refresh` returns generated/updated ideas synchronously (accepted job-style response not required for local-first). 
+> **Dependencies:** Step 1 auth/owner-scope, Step 2 threads/messages (done), Step 3 tasks (done), Step 7/8 mail/calendar data (done), Step 10 files (done).
+
+### 4.1 Preconditions / pre-work
+- [x] Step 10 signed off; plan-order next is Step 4. (2026-12-06)
+- [x] Read Plan §4, current ideas UI/store (`IdeasScreen`, store accept/dismiss/refresh), workspace summary (`newIdeas: 0` hardcoded).
+
+### 4.2 Data model / migration
+- [ ] Add `ideas` table (owner-scoped, status/evidence/prompt/task link/dismiss reason/source key) + migration `0008_step4_ideas.sql`.
+
+### 4.3 API endpoints (owner-scoped)
+- [ ] `GET /v1/ideas` — list ideas (default active/new; include dismissed/accepted via query as needed).
+- [ ] `POST /v1/ideas/refresh` — generate ideas from local signals (mail/calendar/files/tasks); upsert by source key; return ideas/count.
+- [ ] `POST /v1/ideas/:id/accept` — mark accepted, create linked task, return idea+task.
+- [ ] `POST /v1/ideas/:id/dismiss` — store dismissal reason/status.
+- [ ] Update `/v1/workspace/summary` `newIdeas` to real count.
+
+### 4.4 Frontend wiring
+- [ ] Load ideas from backend; wire refresh/accept/dismiss to APIs; keep UI honest.
+
+### 4.5 Verification / docs / sign-off
+- [ ] Add `payload_api/step4/test_step4.py` smoke checks.
+- [ ] Update `test.md` S4-*, `book-apr.md`, `working_api.md`, `doces-apis-.md`, `approve.md` A4/P4.
+- [ ] Static checks: API/web typecheck/build.
+- [x] Record evidence; obtain explicit physical sign-off before marking Step 4 ✅. (2026-12-06: smoke 11/11 PASS on :8787; user sign-off recorded.)
 
 ## ✅ 10. Files / Documents (Plan §10) — signed off (2026-12-06)
 

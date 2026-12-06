@@ -310,7 +310,7 @@
 
 ## Step 2 - Chat / AI (✅ signed off 2026-11-29)
 
-> **Sign-off:** User physically verified and explicitly signed off on 2026-11-29. Automated checks: API/web typecheck/build, payload smoke 10/10, SSE/cancel smoke. Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10). Computer runtime/UI moved to Step 9 completion pass (in progress 2026-12-03, user-approved order deviation); legacy Step 2 computer stubs kept deprecated.
+> **Sign-off:** User physically verified and explicitly signed off on 2026-11-29. Automated checks: API/web typecheck/build, payload smoke 10/10, SSE/cancel smoke. Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10). Computer runtime/UI completed and signed off in Step 9 (2026-12-03, user-approved order deviation); legacy Step 2 computer stubs kept deprecated.
 
 | Status | Method | Path | Purpose | Used in | Payload test |
 |---|---|---|---|---|---|
@@ -324,7 +324,7 @@
 | ✅ | GET/POST | `/v1/computer/session` | Computer session get/create stub | `apps/api/src/routes/computer.ts`; frontend pending | `payload_api/step2/test_step2.py` pass |
 | ✅ | POST | `/v1/computer/actions` | Computer action stub | `apps/api/src/routes/computer.ts` | `payload_api/step2/test_step2.py` pass |
 | 🧪 | GET | `/v1/tasks/:id` | Task card hydration stub | `apps/api/src/routes/hydration.ts` | `payload_api/step2/test_step2.py` 501 contract pass |
-| ✅ | GET | `/v1/browsers/:id` | Browser card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 9 (2026-12-03 correction: Step 9 implementation pass in progress) |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | `apps/api/src/routes/hydration.ts` | Real hydration implemented/signed off Step 9 (2026-12-03). |
 | ✅ | GET | `/v1/files/:id` | File card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 10 |
 | ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; deferred |
 | ✅ | GET | `/v1/actions/:id` | Action card hydration stub | `apps/api/src/routes/hydration.ts` | 501 contract signed off; real hydration Step 3 |
@@ -400,7 +400,7 @@
 ```
 
 ### GET/POST `/v1/computer/session`, POST `/v1/computer/actions`
-- **Purpose:** Computer session stub endpoints; runtime integration deferred to Step 9 (2026-12-03 correction: Step 9 desktop sessions implemented/in progress; legacy stub retained/deprecated).
+- **Purpose:** Legacy Step 2 computer session stub endpoints (retained/deprecated). Step 9 desktop sessions implemented and signed off (2026-12-03) via `/v1/computer/sessions*`.
 - **Used in:** Backend `apps/api/src/routes/computer.ts`.
 - **Payload test:** `payload_api/step2/test_step2.py`
 - **Status:** ✅ Pass (API smoke stub, 2026-11-29)
@@ -557,7 +557,7 @@
 | ✅ | DELETE | `/v1/browser/sessions/:id`, `/v1/computer/sessions/:id` | Delete/close contract | same | PASS 2026-12-03; browser idempotent PASS |
 | ✅ | GET | `/v1/browser/sessions/:id/stream`, `/v1/computer/sessions/:id/stream` | SSE session stream | same | PASS 2026-12-03 (200 text/event-stream snapshot) |
 | ✅ | GET | `/v1/browsers/:id` | Browser card hydration | `routes/hydration.ts` | PASS 2026-12-03 |
-| ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated, retained) | `routes/computer.ts` | Step 2 smoke 2026-11-29; Step 9 compatibility check pending |
+| ✅ | GET/POST/POST | `/v1/computer/session`, `/v1/computer/actions` | Legacy Step 2 stub (deprecated, retained) | `routes/computer.ts` | Step 2 smoke 2026-11-29; retained for compatibility after Step 9 sign-off (2026-12-03). |
 
 ---
 
@@ -591,6 +591,26 @@ Evidence: smoke 6 PASS (`payload_api/step7/test_step7.py`). Live sync 200 `count
 
 Evidence: smoke 4 PASS (`payload_api/step8/test_step8.py`). Live sync 200 `count=0` (successful call).
 
+
+
+## ✅ Step 5 - Goals (local-first) — signed off (2026-12-06)
+
+| Status | Method | Path | Purpose | Used in | Payload test |
+|---|---|---|---|---|---|
+| ✅ | GET | `/v1/goals` | List goals | `apps/api/src/routes/goals.ts`, web store/Goals screen | `payload_api/step5/test_step5.py` (11/11 PASS, 2026-12-06, :8787) |
+| ✅ | POST | `/v1/goals` | Create goal | same | same |
+| ✅ | PATCH | `/v1/goals/:id` | Status transition | same | same |
+| ✅ | PATCH | `/v1/goals/:id/milestones/:milestoneId` | Toggle milestone | same | same |
+## ✅ Step 4 - Ideas (local-first) — signed off (2026-12-06)
+
+> Scope: local deterministic idea generation from workspace signals (files/tasks/mail/calendar cache/starter fallback). No LLM required for refresh.
+
+| Status | Method | Path | Purpose | Used in | Payload test |
+|---|---|---|---|---|---|
+| ✅ | GET | `/v1/ideas` | List ideas | `apps/api/src/routes/ideas.ts`, web store/Ideas screen | `payload_api/step4/test_step4.py` (11/11 PASS, 2026-12-06, :8787) |
+| ✅ | POST | `/v1/ideas/refresh` | Refresh/generate ideas | same | same |
+| ✅ | POST | `/v1/ideas/:id/accept` | Accept + create linked task | same | same |
+| ✅ | POST | `/v1/ideas/:id/dismiss` | Dismiss with reason | same | same |
 
 ## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
 

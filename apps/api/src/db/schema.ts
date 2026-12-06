@@ -489,6 +489,57 @@ export const files = pgTable("files", {
   userSourceIdx: index("files_user_source_idx").on(table.userId, table.source),
 }));
 
+export const ideas = pgTable("ideas", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  reason: text("reason").notNull().default(""),
+  prompt: text("prompt").notNull().default(""),
+  kind: varchar("kind", { length: 32 }).notNull().default("agent"),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  evidence: jsonb("evidence").$type<Array<Record<string, unknown>>>().notNull().default([]),
+  status: varchar("status", { length: 32 }).notNull().default("new"),
+  taskId: varchar("task_id", { length: 64 }),
+  dismissedReason: text("dismissed_reason"),
+  sourceKey: varchar("source_key", { length: 200 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userStatusCreatedIdx: index("ideas_user_status_created_idx").on(table.userId, table.status, table.createdAt),
+  userSourceKeyIdx: uniqueIndex("ideas_user_source_key_idx").on(table.userId, table.sourceKey),
+}));
+
+export const goals = pgTable("goals", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  description: text("description").notNull().default(""),
+  category: varchar("category", { length: 120 }).notNull().default("Personal"),
+  status: varchar("status", { length: 32 }).notNull().default("active"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userStatusIdx: index("goals_user_status_idx").on(table.userId, table.status),
+  userCreatedIdx: index("goals_user_created_idx").on(table.userId, table.createdAt),
+}));
+
+export const goalMilestones = pgTable("goal_milestones", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  goalId: varchar("goal_id", { length: 64 }).notNull().references(() => goals.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 500 }).notNull(),
+  done: boolean("done").notNull().default(false),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  goalIdx: index("goal_milestones_goal_idx").on(table.goalId),
+  userIdx: index("goal_milestones_user_idx").on(table.userId),
+}));
+
 export const connectionAuthStates = pgTable("connection_auth_states", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),

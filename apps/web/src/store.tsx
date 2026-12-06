@@ -2,7 +2,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
+import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type GoalDto, type IdeaDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -18,11 +18,12 @@ type Ctx = {
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
-  acceptIdea: (id: string) => void; dismissIdea: (id: string) => void; refreshIdeas: () => void;
+  acceptIdea: (id: string) => Promise<void>; dismissIdea: (id: string) => Promise<void>; refreshIdeas: () => Promise<void>;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
+  deleteTask: (id: string) => Promise<void>;
   computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
@@ -57,6 +58,21 @@ function taskFromDto(dto: TaskDto): AgentTask {
     goalId: dto.goalId, milestoneId: dto.milestoneId, plan: (dto.plan || []) as any, evidence: (dto.evidence || []) as any,
     input: dto.input || {}, state: dto.state || {}, createdAt: dto.createdAt, updatedAt: dto.updatedAt, nextRunAt: dto.nextRunAt,
     actionId: dto.actionId, result: dto.result, error: dto.error, question: dto.question, suggestions: dto.suggestions || [], artifactIds: dto.artifactIds || [],
+  };
+}
+
+function ideaFromDto(dto: IdeaDto): Idea {
+  return {
+    id: dto.id,
+    title: dto.title,
+    reason: dto.reason || '',
+    evidence: Array.isArray(dto.evidence) ? dto.evidence as any : [],
+    prompt: dto.prompt || dto.title,
+    kind: ((dto.kind as any) || 'agent'),
+    input: dto.input || {},
+    status: (dto.status as any) || 'new',
+    taskId: dto.taskId,
+    createdAt: dto.createdAt || nowIso(),
   };
 }
 function activityFromDto(dto: ActivityDto): Workspace['activity'][number] {
@@ -118,7 +134,7 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = []) => {
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
     setThemeState(me.preferences?.theme || 'sand');
     setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
@@ -126,6 +142,7 @@ export function Provider({ children }: { children: ReactNode }) {
       identity: { ...a.identity, ...me.identity },
       notifications: notifDtos.map(notificationFromDto) as any,
       tasks: tasks.map(taskFromDto),
+      ideas: ideas.map(ideaFromDto),
     }));
     setThreads(prev => {
       const byId = new Map(prev.map(t => [t.id, t]));
@@ -189,7 +206,7 @@ export function Provider({ children }: { children: ReactNode }) {
         await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
         me = await api.get<MePayload>('/v1/me');
       }
-      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes] = await Promise.all([
+      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
         api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => ({ actions: [] as ActionDto[] })),
@@ -198,8 +215,9 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })),
         api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })),
         api.get<{ files: FileDto[] }>('/v1/files').catch(() => ({ files: [] as FileDto[] })),
+        api.get<{ ideas: IdeaDto[] }>('/v1/ideas?status=active').catch(() => ({ ideas: [] as IdeaDto[] })),
       ]);
-      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || []);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || []);
       backendUnavailableRef.current = false;
       setShellError(undefined);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
@@ -496,14 +514,62 @@ export function Provider({ children }: { children: ReactNode }) {
       setAgent(a => ({ ...a, notifications: a.notifications.map(n => n.id === id ? { ...n, read: true } : n) }));
       void api.patch(`/v1/notifications/${id}/read`, {}).catch((err) => { console.error(err); });
     },
-    createGoal: (input) => setAgent(a => ({ ...a, goals: [{ id: uid('g'), title: input.title, description: input.description, category: input.category, status:'active', createdAt: nowIso(), milestones: input.milestones.filter(Boolean).map(m => ({ id: uid('gm'), title: m, done:false })) }, ...a.goals] })),
-    toggleMilestone: (goalId, milestoneId) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, milestones: g.milestones.map(m => m.id === milestoneId ? { ...m, done: !m.done } : m) } : g) })),
-    setGoalStatus: (goalId, status) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, status } : g) })),
+    createGoal: async (input) => {
+      try {
+        const res = await api.post<{ goal: GoalDto }>('/v1/goals', input);
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: [goal, ...a.goals.filter(g => g.id !== goal.id)] }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to create goal.'); }
+    },
+    toggleMilestone: async (goalId, milestoneId) => {
+      try {
+        const res = await api.patch<{ goal: GoalDto }>(`/v1/goals/${encodeURIComponent(goalId)}/milestones/${encodeURIComponent(milestoneId)}`, {});
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? goal : g) }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to update milestone.'); }
+    },
+    setGoalStatus: async (goalId, status) => {
+      try {
+        const res = await api.patch<{ goal: GoalDto }>(`/v1/goals/${encodeURIComponent(goalId)}`, { status });
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? goal : g) }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to update goal.'); }
+    },
     createMonitor: (input) => { const task = createTaskRecord({ title: `Monitor: ${input.title}`, prompt: `Watch ${input.url}`, kind: 'monitor' }); setAgent(a => ({ ...a, monitors: [{ id: uid('mon'), taskId: task.id, status: 'active', nextCheckAt: new Date(Date.now() + input.intervalMinutes * 60000).toISOString(), checks: 0, ...input }, ...a.monitors] })); },
     monitorAction: (id, action) => setAgent(a => ({ ...a, monitors: a.monitors.map(m => m.id !== id ? m : action==='pause' ? { ...m, status:'paused' } : action==='resume' ? { ...m, status:'active' } : action==='stop' ? { ...m, status:'stopped' } : { ...m, checks: m.checks+1, lastCheckedAt: nowIso(), lastValue: 'Checked successfully', nextCheckAt: new Date(Date.now()+m.intervalMinutes*60000).toISOString() }) })),
-    acceptIdea: (id) => { const idea = agent.ideas.find(i=>i.id===id); if (!idea) return; void value.delegateTask({ title: idea.title, prompt: idea.prompt, kind: idea.kind }).then((task) => { setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'accepted', taskId: task.id } : i) })); setDetail({ type:'task', taskId: task.id }); }); },
-    dismissIdea: (id) => setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'dismissed' } : i) })),
-    refreshIdeas: () => notify('Looking for new ideas from your connected sources.'),
+    acceptIdea: async (id) => {
+      try {
+        const res = await api.post<{ idea: IdeaDto; task?: any }>(`/v1/ideas/${encodeURIComponent(id)}/accept`, {});
+        const idea = ideaFromDto(res.idea);
+        const task = res.task ? taskFromDto(res.task as TaskDto) : null;
+        setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id === id ? idea : i), tasks: task ? [task, ...a.tasks.filter(t => t.id !== task.id)] : a.tasks }));
+        if (task?.id) setDetail({ type: 'task', taskId: task.id });
+        void bootstrapShell();
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to accept idea.');
+      }
+    },
+    dismissIdea: async (id) => {
+      try {
+        const res = await api.post<{ idea: IdeaDto }>(`/v1/ideas/${encodeURIComponent(id)}/dismiss`, {});
+        const idea = ideaFromDto(res.idea);
+        setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id === id ? idea : i) }));
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to dismiss idea.');
+      }
+    },
+    refreshIdeas: async () => {
+      try {
+        const res = await api.post<{ ideas: IdeaDto[]; created?: number; updated?: number }>('/v1/ideas/refresh', {});
+        setAgent(a => ({ ...a, ideas: (res.ideas || []).map(ideaFromDto) }));
+        notify(`Ideas refreshed (${(res.ideas || []).length}).`);
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to refresh ideas.');
+      }
+    },
     createAction: async (kind, data, title) => {
       try {
         const res = await api.post<{ action: ActionDto }>('/v1/actions', { title, kind, data });
@@ -583,6 +649,11 @@ export function Provider({ children }: { children: ReactNode }) {
       setWorkspace(w => ({ ...w, files: w.files.map(f => f.id === id ? file : f) }));
       setDetail(d => (d?.type === 'file' && d.file.id === id) ? { type: 'file', file } : d);
       return file;
+    },
+    deleteTask: async (id: string) => {
+      await api.delete<{ ok: boolean }>(`/v1/tasks/${encodeURIComponent(id)}`);
+      setAgent(a => ({ ...a, tasks: (a.tasks || []).filter(t => t.id !== id), notifications: (a.notifications || []).filter(n => n.taskId !== id) }));
+      setDetail(d => (d?.type === 'task' && d.taskId === id) ? undefined : d);
     },
     computeMode: computeModeByThread[threadId] || 'browser',
     setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),

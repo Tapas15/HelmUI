@@ -152,7 +152,7 @@ ot_implemented; other card hydration endpoints same stub contract |
 
 ## Step 9 — Browser / Agent Computer (advance verification, 2026-12-03)
 
-**Status:** [~] In progress (user-approved order deviation before Step 4). Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed.
+**Status:** ✅ Signed off (2026-12-03, user-approved order deviation before Step 4). Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed.
 
 ### A. Assistant-executed checks
 
@@ -160,10 +160,10 @@ ot_implemented; other card hydration endpoints same stub contract |
 |---|---|---|---|
 | A9-01 | API typecheck/build | ✅ | 2026-12-03: `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build` PASS. |
 | A9-02 | Web typecheck | ✅ | 2026-12-03: `pnpm --filter @helm/web typecheck` PASS. |
-| A9-03 | Step 9 payload smoke | ⏳ | payload_api/step9/test_step9.py |
+| A9-03 | Step 9 payload smoke | ✅ | `python payload_api/step9/test_step9.py --base-url http://localhost:8788` => 28/28 PASS (2026-12-03). |
 | A9-04 | Browser session contract smoke | ✅ | 2026-12-03: create/list/detail/owner-scope/control take+return/navigate/read/screenshot/input click+wait/stream/delete/idempotent PASS. |
 | A9-05 | Desktop/computer session contract smoke | ✅ | 2026-12-03: create/list/detail/owner-scope/control take+return/stream/observe/action(wait)/delete PASS; KDE desktop container running. |
-| A9-06 | Legacy stub compatibility | ⏳ | /v1/computer/session, /v1/computer/actions still respond; deprecated note |
+| A9-06 | Legacy stub compatibility | ✅ | `/v1/computer/session`, `/v1/computer/actions` still respond; deprecated/retained for compatibility (Step 2 smoke 2026-11-29, Step 9 contract uses `/v1/computer/sessions*`). |
 | A9-07 | Owner-scope negative checks | ✅ | 2026-12-03: browser/desktop detail cross-user returned 404 in smoke. |
 
 ### B. Physical verification (user)
@@ -250,6 +250,50 @@ ot_implemented; other card hydration endpoints same stub contract |
 - **Signed off by:** User (chat confirmation)
 - **Date:** 2026-12-05
 
+
+
+## ✅ Step 5 — Goals (local-first) — signed off (2026-12-06)
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A5-01 | API/web static checks | ✅ | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS. |
+| A5-02 | Migration/DB readiness | ✅ | `0009_step5_goals.sql` applied; goals tables created. |
+| A5-03 | Step 5 payload smoke | ✅ | `python payload_api/step5/test_step5.py --base-url http://localhost:8787` => 11/11 PASS. |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P5-01 | Create goal in UI | ✅ User sign-off (chat) |
+| P5-02 | Toggle milestone | ✅ User sign-off (chat) |
+| P5-03 | Pause/complete goal | ✅ User sign-off (chat) |
+
+### C. Sign-off
+- **Assistant automated verification:** ✅ Pass (2026-12-06)
+- **User physical verification:** ✅ Signed off by user (chat 2026-12-06)
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
+## ✅ Step 4 — Ideas (local-first) — signed off (2026-12-06)
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A4-01 | API/web static checks | ✅ | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS. |
+| A4-02 | Migration/DB readiness | ✅ | `0008_step4_ideas.sql` applied (BOM fixed); `ideas` table exists. |
+| A4-03 | Step 4 payload smoke | ✅ | `python payload_api/step4/test_step4.py --base-url http://localhost:8787` => 11/11 PASS. |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P4-01 | Ideas screen loads/refreshed ideas | ✅ User sign-off (chat) |
+| P4-02 | Accept idea creates/opens linked task | ✅ User sign-off (chat) |
+| P4-03 | Dismiss idea removes it | ✅ User sign-off (chat) |
+
+### C. Sign-off
+- **Assistant automated verification:** ✅ Pass (2026-12-06)
+- **User physical verification:** ✅ Signed off by user (chat 2026-12-06; user noted may verify/customize later)
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
 
 ## ✅ Step 10 — Files / Documents (local-first) — signed off (2026-12-06)
 

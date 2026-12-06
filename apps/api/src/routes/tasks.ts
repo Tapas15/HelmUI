@@ -186,3 +186,13 @@ tasksRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
     res.json({ task: taskDto(updated!) });
   } catch (err) { next(err); }
 });
+
+tasksRouter.delete("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const task = await getOwnedTask(userId, String(req.params.id));
+    await getDb().delete(tasks).where(and(eq(tasks.id, task.id), eq(tasks.userId, userId)));
+    await addActivity(userId, { title: `Deleted task: ${task.title}`, detail: "Task removed from workspace.", status: "deleted", metadata: { taskId: task.id } });
+    res.json({ ok: true, id: task.id });
+  } catch (err) { next(err); }
+});

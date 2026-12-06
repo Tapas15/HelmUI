@@ -56,7 +56,7 @@
 | ✅ | POST | `/v1/chat/messages/:id/choices` | Choice selection persistence | 2026-11-29 verified; frontend `chooseOption` wired; persists selection + updates card selectedId |
 | ✅ | POST | `/v1/files/upload` | Upload attachment metadata stub | 2026-11-29 verified; frontend uploads metadata before chat prompt; binary/object storage deferred to Step 10 |
 | ✅ | GET | `/v1/tasks/:id` | Task card hydration | 2026-11-29 501 `not_implemented` contract verified; signed off as stub contract (real hydration Step 3) |
-| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | 501 stub contract signed off. 2026-12-03 correction: Step 9 implements real hydration from `browser_sessions`; Step 9 sign-off pending. |
+| ✅ | GET | `/v1/browsers/:id` | Browser card hydration | Implemented Step 9 (real hydration from `browser_sessions`); signed off 2026-12-03. |
 | ✅ | GET | `/v1/files/:id` | File card hydration | 501 stub contract signed off (real hydration Step 10) |
 | ✅ | GET | `/v1/artifacts/:id` | Artifact card hydration | 501 stub contract signed off (deferred) |
 | ✅ | GET | `/v1/actions/:id` | Action/review card hydration | 501 stub contract signed off (real hydration Step 3) |
@@ -136,6 +136,24 @@
 | ✅ | POST | `/v1/calendar/sync` | Sync Google Calendar via Composio | Live 200 `ok=true count=0` (successful call). |
 | ✅ | POST | `/v1/calendar/events` | Direct create blocked | 409 `approval_required`; mutations use Step 3 executor. |
 
+
+
+## ✅ Step 5 - Goals (local-first) — signed off (2026-12-06)
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/goals` | List goals | 2026-12-06: `payload_api/step5/test_step5.py` 11/11 PASS on :8787. |
+| ✅ | POST | `/v1/goals` | Create goal + milestones | 2026-12-06: smoke PASS. |
+| ✅ | PATCH | `/v1/goals/:id` | Update goal/status | 2026-12-06: smoke PASS. |
+| ✅ | PATCH | `/v1/goals/:id/milestones/:milestoneId` | Toggle milestone | 2026-12-06: smoke PASS. |
+## ✅ Step 4 - Ideas (local-first) — signed off (2026-12-06)
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/ideas` | List ideas | 2026-12-06: `payload_api/step4/test_step4.py` 11/11 PASS on :8787. Signed off. |
+| ✅ | POST | `/v1/ideas/refresh` | Refresh/generate ideas from local signals | 2026-12-06: smoke PASS. Signed off. |
+| ✅ | POST | `/v1/ideas/:id/accept` | Accept idea, create linked task | 2026-12-06: smoke PASS (task linked). Signed off. |
+| ✅ | POST | `/v1/ideas/:id/dismiss` | Dismiss idea with reason | 2026-12-06: smoke PASS. Signed off. |
 
 ## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
 

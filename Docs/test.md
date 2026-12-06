@@ -130,7 +130,7 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 | S9-07 | Legacy stubs deprecated but intact | `GET/POST /v1/computer/session`, `POST /v1/computer/actions` | Still respond as Step 2-compatible stubs; docs/code marked deprecated | ✅ | 2026-12-03: smoke PASS; `routes/computer.ts` marked deprecated comment. |
 | S9-08 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-12-03: API typecheck/build PASS; web typecheck PASS. |
 | S9-09 | Step 9 payload smoke | `python payload_api/step9/test_step9.py --base-url http://localhost:8787` | All runnable checks pass; env-dependent checks explicitly reported | ✅ | 2026-12-03: 28/28 PASS, 0 WARN, 0 FAIL against temp API `http://localhost:8788` (8787 already occupied). Extended smoke covers S9-02 navigate/read/screenshot/input. |
-| S9-10 | Physical UI sign-off | pprove.md P9-* | User verifies browser/desktop session UI, control, stream/preview, close/delete behavior | [ ] | Pending user sign-off |
+| S9-10 | Physical UI sign-off | `approve.md` P9-* | User verifies browser/desktop session UI, control, stream/preview, close/delete behavior | ✅ | User physical sign-off 2026-12-03 (see approve.md Step 9). |
 ## Regression smoke (run after major slices)
 
 - [x] `/health`, `/v1/health`, `/v1/ready` respond with expected shape
@@ -189,6 +189,28 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 
 **Implementation note (2026-12-05):** fixed Step 7/8 Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id` (old `/actions/.../execute` path returned 404). API typecheck/build PASS.
 
+
+## ✅ Step 5 — Goals (local-first) — signed off (2026-12-06)
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S5-01 | Create/list goals | `POST/GET /v1/goals` | Owner-scoped goal persisted with milestones | ✅ | 2026-12-06: `payload_api/step5/test_step5.py --base-url http://localhost:8787` 11/11 PASS. |
+| S5-02 | Toggle milestone | `PATCH /v1/goals/:id/milestones/:milestoneId` | Done toggles; completedAt set/cleared | ✅ | 2026-12-06: smoke PASS. |
+| S5-03 | Status transitions | `PATCH /v1/goals/:id` | active/paused/completed validated | ✅ | 2026-12-06: smoke PASS (pause/complete; bad status 400). |
+| S5-04 | Owner-scope/validation | negatives | cross-user 404; missing 404; invalid status 400 | ✅ | 2026-12-06: smoke PASS. |
+| S5-05 | Static checks | typecheck | Pass | ✅ | 2026-12-06: web typecheck PASS; API `tsc --noEmit` PASS. |
+| S5-06 | Physical UI sign-off | `approve.md` P5-* | User verifies Goals create/toggle/status in UI | ✅ | 2026-12-06: user sign-off (chat). |
+
+## ✅ Step 4 — Ideas (local-first) — signed off (2026-12-06)
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S4-01 | Ideas refresh/list | `POST /v1/ideas/refresh`, `GET /v1/ideas` | Owner-scoped ideas generated/listed | ✅ | 2026-12-06: `python payload_api/step4/test_step4.py --base-url http://localhost:8787` 11/11 PASS. |
+| S4-02 | Accept idea | `POST /v1/ideas/:id/accept` | Idea accepted; task created/linked | ✅ | 2026-12-06: smoke PASS (201, status=accepted, taskId linked). |
+| S4-03 | Dismiss idea | `POST /v1/ideas/:id/dismiss` | Dismissed with reason | ✅ | 2026-12-06: smoke PASS. |
+| S4-04 | Summary/owner-scope/validation | summary + negatives | `newIdeas` real; cross-user 404; missing 404; bad filter 400 | ✅ | 2026-12-06: smoke PASS. |
+| S4-05 | Static checks | typecheck | Pass | ✅ | 2026-12-06: web typecheck PASS; API `tsc --noEmit` PASS. |
+| S4-06 | Physical UI sign-off | `approve.md` P4-* | User verifies Ideas refresh/accept/dismiss in UI | ✅ | 2026-12-06: user sign-off (chat: "ok sign off move to next i will verify and customize it later if passed the smoke test"). |
 
 ## ✅ Step 10 - Files / Documents — signed off (2026-12-06)
 

@@ -25,7 +25,7 @@
   - **Step 7:** ✅ completed and physically signed off (2026-12-05). Minimal Gmail sync/read/drafts; direct send blocked; approved `email.send` executor wired. Live sync evidence: 200 count=20.
   - **Step 8:** ✅ completed and physically signed off (2026-12-05). Minimal Google Calendar sync/read; direct mutation blocked; approved `calendar.create|update|delete` executor wired. Live sync evidence: 200 count=0.
   - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
-  - **Current active:** **Step 4 - Ideas (Plan §4).** Step 10 completed and user-signed-off on 2026-12-06 (chat: "10 sign up and finish it"). Next in plan order: Step 4, then Step 5, then Step 11/12. (No Step 4 code committed yet.)
+          - **Current active:** **Step 11 - Agent Tools / Capability Mapping (Plan §11).** Steps 4 and 5 signed off 2026-12-06. Next: Step 11, then Step 12.
   - **Next:** Step 4 (Ideas), then Step 5/11/12.
   - **Repo state (2026-12-05):** Step 6/7/8 code+docs signed off; Composio v3 execute fix applied (`/tools/execute` + `user_id`/`connected_account_id`). Local env files contain secrets and must not be committed.
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
@@ -258,7 +258,7 @@
 - Covered: browser/desktop create/list/detail/owner-scope/control take+return/stream/delete, browser delete idempotent, desktop observe+action(wait), browser hydration, legacy `/v1/computer/session` + `/v1/computer/actions` compatibility.
 - User physical sign-off PASS (`approve.md` P9-01..P9-05).
 
-**Deferred / notes:** desktop screenshot endpoint and POST `/close` not individually smoke-asserted (DELETE/stream covered). Legacy Step 2 computer stubs retained deprecated.
+**Notes (resolved 2026-12-06):** desktop screenshot endpoint and POST `/close` coverage confirmed/accepted; DELETE/stream also covered. Legacy Step 2 computer stubs retained deprecated (compatibility only).
 
 - ✅ GET/POST `/v1/browser/sessions`, GET/POST/DELETE/stream/action endpoints
 - ✅ GET/POST `/v1/computer/sessions`, GET/POST/DELETE/stream/action endpoints

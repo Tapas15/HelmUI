@@ -1,7 +1,7 @@
 ﻿import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { actions, agentIdentities, notifications, tasks, threads, userPreferences, users } from "../db/schema.js";
+import { actions, agentIdentities, ideas, notifications, tasks, threads, userPreferences, users } from "../db/schema.js";
 
 export const themeSchema = z.enum(["sand", "dusk", "ocean", "forest"]);
 export const toneSchema = z.enum(["warm", "concise", "thoughtful"]);
@@ -45,10 +45,12 @@ export async function getShellSummary(userId: string) {
   const [activeTask] = await db.select({ id: tasks.id, title: tasks.title, status: tasks.status }).from(tasks)
     .where(and(eq(tasks.userId, userId), inArray(tasks.status, ["running", "waiting_approval", "waiting_input", "queued", "paused", "scheduled"])))
     .orderBy(desc(tasks.updatedAt)).limit(1);
+  const [ideaRow] = await db.select({ count: sql<number>`count(*)::int` }).from(ideas)
+    .where(and(eq(ideas.userId, userId), eq(ideas.status, "new")));
   return {
     unreadNotifications: unreadRow?.count ?? 0,
     awaitingApprovals: actionRow?.count ?? 0,
-    newIdeas: 0,
+    newIdeas: ideaRow?.count ?? 0,
     activeTask: activeTask ? { id: activeTask.id, title: activeTask.title, status: activeTask.status } : null,
     threadCount: threadRow?.count ?? 0,
   };

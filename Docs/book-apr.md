@@ -40,7 +40,7 @@
 | 2 | POST | `/v1/computer/session` | Create computer session | Working (stub, deprecated) | Yes (2026-11-29) | Smoke + user physical sign-off. 2026-12-03 correction: legacy Step 2 stub retained for compatibility; Step 9 desktop sessions use `/v1/computer/sessions*`. |
 | 2 | POST | `/v1/computer/actions` | Queue computer action | Working (stub, deprecated) | Yes (2026-11-29) | Smoke + user physical sign-off. 2026-12-03 correction: legacy Step 2 stub retained for compatibility; Step 9 desktop sessions use `/v1/computer/sessions/:id/action`. |
 | 2 | GET | `/v1/tasks/:id` | Task hydration stub | Working (501 contract) | Yes (2026-11-29) | Contract smoke + user physical sign-off; real hydration deferred to Step 3. |
-| 2 | GET | `/v1/browsers/:id` | Browser hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off. 2026-12-03 correction: Step 9 now implements real `/v1/browsers/:id` hydration from `browser_sessions`; Step 9 verification/sign-off pending. |
+| 2 | GET | `/v1/browsers/:id` | Browser hydration (stub then real) | Working | Yes (2026-11-29 stub; 2026-12-03 real) | Stub contract signed off 2026-11-29. Step 9 real hydration from `browser_sessions`; Step 9 signed off 2026-12-03. |
 | 2 | GET | `/v1/files/:id` | File hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration deferred to Step 10. |
 | 2 | GET | `/v1/artifacts/:id` | Artifact hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; deferred. |
 | 2 | GET | `/v1/actions/:id` | Action hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration implemented in Step 3. |
@@ -135,6 +135,24 @@
 | C8-LIVE | live Google Calendar sync | PASS | `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call). |
 | C8-SIGNOFF | physical sign-off | PASS | User confirmed Steps 6-8 completed (2026-12-05). |
 
+
+
+## ✅ Step 5 - Goals (local-first) — signed off (2026-12-06)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET | `/v1/goals` | ✅ Signed off | 2026-12-06: `payload_api/step5/test_step5.py` 11/11 PASS (:8787) | Owner-scoped list. |
+| POST | `/v1/goals` | ✅ Signed off | 2026-12-06: smoke PASS | Creates goal + milestones. |
+| PATCH | `/v1/goals/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Status transition validated. |
+| PATCH | `/v1/goals/:id/milestones/:milestoneId` | ✅ Signed off | 2026-12-06: smoke PASS | Toggle done. |
+## ✅ Step 4 - Ideas (local-first) — signed off (2026-12-06)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET | `/v1/ideas` | ✅ Signed off | 2026-12-06: `payload_api/step4/test_step4.py` 11/11 PASS (:8787) | Owner-scoped list. |
+| POST | `/v1/ideas/refresh` | ✅ Signed off | 2026-12-06: smoke PASS | Local deterministic signals (mail/calendar/files/tasks/starter). |
+| POST | `/v1/ideas/:id/accept` | ✅ Signed off | 2026-12-06: smoke PASS | Creates linked task. |
+| POST | `/v1/ideas/:id/dismiss` | ✅ Signed off | 2026-12-06: smoke PASS | Stores reason. |
 
 ## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
 

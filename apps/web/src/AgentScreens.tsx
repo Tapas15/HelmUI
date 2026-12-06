@@ -120,10 +120,10 @@ export function NotificationsSheet() {
 }
 
 export function IdeasScreen() {
-  const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore();
-  const ideas = agent.ideas.filter(i => i.status === 'new');
-  return <div className="stack"><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={refreshIdeas}>Find ideas</Btn></div>
-    {ideas.map(idea => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>'</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
+  const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore() as any;
+  const ideas = (agent.ideas || []).filter((i:any) => i.status === 'new');
+  return <div className="stack"><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={()=>void refreshIdeas()}>Find ideas</Btn></div>
+    {ideas.map((idea:any) => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>'</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence || []} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>void acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>void dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
     {!ideas.length && <Empty icon={Lightbulb} title="Room for a good idea" detail="Find ideas from the sources you have granted access to. Each suggestion includes its evidence." />}
   </div>;
 }
@@ -148,20 +148,28 @@ export function GoalsScreen() {
     <div style={{fontWeight:600}}>Create a goal</div>
     {[{name:'Health',icon:Heart},{name:'Relationships',icon:Users},{name:'Finances',icon:CircleDollarSign},{name:'Something else',icon:Target}].map(item => <button key={item.name} className="row" style={{width:'100%',padding:'8px 0',border:0,background:'none',textAlign:'left'}} onClick={()=>{ setCat(item.name); setGoalOpen(true); }}><item.icon size={23} color="var(--muted)"/><span style={{flex:1,color:'var(--muted)'}}>{item.name}</span><Plus size={18} color="var(--muted)"/></button>)}
 
-    {goalOpen && <Sheet title="Create a goal" onClose={()=>setGoalOpen(false)}><Field label="Your goal" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="Build a three-month emergency fund" /><Field label="What does success look like?" textarea value={desc} onChange={(e:any)=>setDesc(e.target.value)} /><Field label="Milestones (one per line)" textarea value={milestones} onChange={(e:any)=>setMilestones(e.target.value)} /><Btn primary disabled={!title.trim()} onClick={()=>{ createGoal({ title, description:desc, category:cat, milestones: milestones.split('\n').map(s=>s.trim()).filter(Boolean) }); setTitle(''); setDesc(''); setMilestones(''); setGoalOpen(false); }}>Create goal</Btn></Sheet>}
+    {goalOpen && <Sheet title="Create a goal" onClose={()=>setGoalOpen(false)}><Field label="Your goal" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="Build a three-month emergency fund" /><Field label="What does success look like?" textarea value={desc} onChange={(e:any)=>setDesc(e.target.value)} /><Field label="Milestones (one per line)" textarea value={milestones} onChange={(e:any)=>setMilestones(e.target.value)} /><Btn primary disabled={!title.trim()} onClick={async ()=>{ await createGoal({ title, description:desc, category:cat, milestones: milestones.split('\n').map(s=>s.trim()).filter(Boolean) }); setTitle(''); setDesc(''); setMilestones(''); setGoalOpen(false); }}>Create goal</Btn></Sheet>}
     {monitorOpen && <Sheet title="Track something" onClose={()=>setMonitorOpen(false)}><Field label="What are you watching?" value={mTitle} onChange={(e:any)=>setMTitle(e.target.value)} /><Field label="Public page URL" value={mUrl} onChange={(e:any)=>setMUrl(e.target.value)} placeholder="https://example.com" /><div className="row" style={{gap:8,flexWrap:'wrap',marginBottom:16}}>{(['change','contains','price_below'] as const).map(c => <Btn key={c} small primary={mCond===c} onClick={()=>setMCond(c)}>{c==='change'?'Page changes':c==='contains'?'Text appears':'Price drops below'}</Btn>)}</div>{mCond!=='change' && <Field label={mCond==='contains'?'Text to look for':'Target price'} value={mVal} onChange={(e:any)=>setMVal(e.target.value)} />}<Field label="Check every (minutes)" value={mInterval} onChange={(e:any)=>setMInterval(e.target.value)} /><Btn primary disabled={!mTitle.trim() || !mUrl.trim()} onClick={()=>{ createMonitor({ title:mTitle, url:mUrl, condition:mCond, value:mVal, intervalMinutes:Number(mInterval)||15 }); setMTitle(''); setMUrl(''); setMVal(''); setMInterval('15'); setMonitorOpen(false); }}>Start tracking</Btn></Sheet>}
   </div>;
 }
 
 export function TasksScreen() {
-  const { agent, workspace, open } = useStore();
+  const { agent, workspace, open, deleteTask, notify } = useStore() as any;
   const [selected, setSelected] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const tasks = [...(agent.tasks || [])].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   const active = tasks.find(t => t.id === selected) || tasks[0] || null;
   const artifacts = (agent.artifacts || []).filter(a => a.taskId === active?.id);
   const files = (workspace.files || []).filter((f: any) => active?.artifactIds?.includes(f.id) || artifacts.some(a => (a as any).fileId === f.id || a.id === f.id));
   const relatedActions = (workspace.actions || []).filter((a: any) => a.id === active?.actionId || (active as any)?.actionId === a.id);
   const relatedNotifications = (agent.notifications || []).filter(n => n.taskId === active?.id);
+  const removeTask = async (id: string) => {
+    if (!window.confirm('Delete this task? This cannot be undone.')) return;
+    setBusyId(id);
+    try { await deleteTask(id); if (selected === id) setSelected(null); }
+    catch (e:any) { notify?.(e?.message || 'Failed to delete task.'); }
+    finally { setBusyId(null); }
+  };
 
   return <div className="stack">
     <div className="between" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -176,14 +184,15 @@ export function TasksScreen() {
         {tasks.map(t => {
           const isActive = active?.id === t.id;
           const count = (agent.artifacts || []).filter(a => a.taskId === t.id).length + ((workspace.files || []).filter((f: any) => t.artifactIds?.includes(f.id)).length);
-          return <button key={t.id} onClick={() => setSelected(t.id)} style={{ width: '100%', textAlign: 'left', padding: '12px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}>
+          return <div key={t.id} onClick={() => setSelected(t.id)} role="button" tabIndex={0} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') setSelected(t.id); }} style={{ width: '100%', textAlign: 'left', padding: '12px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: isActive ? 700 : 500, color: 'var(--text)' }}>{t.title}</div>
               <div className="small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.result || t.prompt}</div>
               <div className="small">{fmtDate(t.updatedAt || t.createdAt)}{count > 0 ? ` · ${count} asset${count === 1 ? '' : 's'}` : ''}</div>
             </div>
             <Chip tint={['succeeded'].includes(t.status) ? 'var(--success-soft)' : ['failed', 'cancelled'].includes(t.status) ? 'var(--danger-soft)' : ['waiting_approval', 'waiting_input'].includes(t.status) ? 'var(--violet-soft)' : 'var(--accent-soft)'}>{statusLabel(t.status)}</Chip>
-          </button>;
+            <button className="chip" title="Delete task" disabled={busyId===t.id} onClick={(e)=>{ e.stopPropagation(); void removeTask(t.id); }} style={{cursor:'pointer',border:'1px solid #f1d2d2',background:'#fff7f7',color:'#a33'}}><Trash2 size={12}/></button>
+          </div>;
         })}
       </Card>
 
@@ -199,6 +208,7 @@ export function TasksScreen() {
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <Btn small primary icon={ArrowRight} onClick={() => open({ type: 'task', taskId: active.id })}>Open task</Btn>
             {active.actionId && <Btn small onClick={() => { const a = (workspace.actions || []).find((x: any) => x.id === active.actionId); if (a) open({ type: 'review', action: a as any }); }}>Open review</Btn>}
+            <Btn small danger icon={Trash2} disabled={busyId===active.id} onClick={()=>void removeTask(active.id)}>Delete task</Btn>
           </div>
         </Card>}
 

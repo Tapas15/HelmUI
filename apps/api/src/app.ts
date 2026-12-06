@@ -29,6 +29,8 @@ import { mailRouter } from "./routes/mail.js";
 import { filesRouter } from "./routes/files.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { hydrationRouter } from "./routes/hydration.js";
+import { ideasRouter } from "./routes/ideas.js";
+import { goalsRouter } from "./routes/goals.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { tasksRouter } from "./routes/tasks.js";
@@ -61,6 +63,8 @@ export function createApp() {
   app.use("/v1/activity", activityRouter);
   app.use("/v1/actions", actionsRouter);
   app.use("/v1/tasks", tasksRouter);
+  app.use("/v1/ideas", ideasRouter);
+  app.use("/v1/goals", goalsRouter);
   app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
   app.use("/v1/notifications", notificationsRouter);
