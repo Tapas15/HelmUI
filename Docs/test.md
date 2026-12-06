@@ -225,3 +225,30 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 | S10-05 | Hydration/delete/folder contract | `payload_api/step10/test_step10.py` | Real hydration; patch folder; delete then 404 | ✅ | 2026-12-06: PASS (hydration 200, patch folder 200, delete 200 then GET 404). |
 | S10-06 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-12-06: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS. |
 | S10-07 | Physical UI sign-off | `approve.md` P10-* | User verifies Files list/detail/upload/fill flows | ✅ | 2026-12-06: user chat sign-off "10 sign up and finish it". Live smoke also confirmed on restarted/running :8787 API. |
+
+## Step 11 - Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+| ID | Test | Result | Evidence |
+|---|---|---|---|
+| S11-01 | Tool manifests listed | ✅ | GET /v1/agent/tools returns 10 manifests with schema/risk/approval. |
+| S11-02 | Read/write tool execution | ✅ | create_goal, list_goals, draft_email, 
+emember, open_screen executed; owner-scoped. |
+| S11-03 | Side effect gated | ✅ | `propose_event` returned `approval_required` and created Step 3 `calendar.create` action (`awaiting_review`); no direct calendar mutation. |
+| S11-04 | Idempotency + receipts | ✅ | same Idempotency-Key replayed same `runId`; `GET /v1/agent/tools/runs/list` returned receipts. |
+| S11-05 | Validation/unknown tool | ✅ | unknown tool => 404. |
+| S11-06 | Build/migrate | ✅ | API typecheck/build PASS; web typecheck PASS; migration `0010_step11_agent_tool_runs` applied. |
+
+Smoke: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
+Chat wiring: Step 11 tool manifests dispatched by `/v1/chat/runs`; deterministic `/tool <name> <json>` and shortcut commands added for real execution without LLM key (API typecheck PASS).
+Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
+
+## Step 12 - Cross-Cutting Hardening (Plan §12) — not started
+
+| ID | Test | Expected | Status |
+|---|---|---|---|
+| S12-01 | Google Sign-In/session hardening | OIDC login + DB session + logout + /v1/me preserved; dev-session gated | ⏳ |
+| S12-02 | CSRF/rate limits/redaction | Mutating cookie routes CSRF-protected; limits enforced; secrets redacted | ⏳ |
+| S12-03 | Durable jobs/outbox | Approved actions/sync/import jobs retry safely with idempotency | ⏳ |
+| S12-04 | Object storage signed URLs/ACL | Upload/download uses storage interface + signed URL/ACL checks | ⏳ |
+| S12-05 | Realtime replay | SSE event IDs/cursor replay/heartbeat verified | ⏳ |
+| S12-06 | Search/indexing/observability | Search endpoints + structured logs/request IDs/metrics smoke | ⏳ |

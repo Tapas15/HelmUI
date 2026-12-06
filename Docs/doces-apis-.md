@@ -630,3 +630,15 @@ Evidence: smoke 4 PASS (`payload_api/step8/test_step8.py`). Live sync 200 `count
 | ✅ | GET | `/v1/files/:id` (hydration) | Real hydration | `apps/api/src/routes/hydration.ts` | same |
 
 Evidence: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS (`0007_step10_files`); `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. User physical sign-off recorded (chat, 2026-12-06).
+
+## Step 11 — Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+| Status | Method | Path | Purpose | Payload test / evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/agent/tools` | List tool manifests (`name,description,risk,requiresApproval,inputSchema`) | `payload_api/step11/test_step11.py` 12/12 PASS |
+| ✅ | GET | `/v1/agent/tools/:name` | Tool manifest detail | smoke PASS |
+| ✅ | POST | `/v1/agent/tools/:name/execute` | Validate/execute tool; owner-scoped; idempotency key replay; persists receipt | smoke PASS (12/12) |
+| ✅ | GET | `/v1/agent/tools/runs/list` | List execution receipts | smoke PASS |
+
+Notes: `propose_event` creates approval-gated Step 3 `calendar.create` action (no direct mutation). `track_website` returns 501 deferred to Step 12. Deterministic registry MVP; no LangGraph/second orchestration.
+Chat wiring (2026-12-06): `/v1/chat/runs` dispatches Step 11 tool manifests to the same executor; deterministic chat commands `/tool <name> <json>` and shortcuts (`create goal: ...`, `list goals/tasks`, `search email: ...`, `remember: ...`, `open <screen>`) execute real tools without LLM key. Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).

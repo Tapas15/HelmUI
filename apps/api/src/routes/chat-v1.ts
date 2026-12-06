@@ -11,6 +11,7 @@ import OpenAI from "openai";
 import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
+import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
 
 export const chatV1Router = Router();
 
@@ -87,6 +88,11 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
   return saved;
 }
 
+const agentToolDefs: any[] = listAgentToolManifests().map((t) => ({
+  type: "function",
+  function: { name: t.name, description: `[Agent tool] ${t.description}${t.requiresApproval ? " (requires approval; creates Step 3 action, no direct side effect)." : ""}`, parameters: t.inputSchema },
+}));
+
 const uiToolDefs: any[] = [
   { type:"function", function:{ name:"show_choice_card", description:"Render interactive choice card in chat.", parameters:{ type:"object", properties:{ title:{type:"string"}, options:{type:"array", items:{type:"object", properties:{id:{type:"string"},label:{type:"string"},description:{type:"string"}}, required:["id","label"]}} }, required:["title","options"] } } },
   { type:"function", function:{ name:"show_form_card", description:"Render a form card for structured user input.", parameters:{ type:"object", properties:{ title:{type:"string"}, submitLabel:{type:"string"}, fields:{type:"array", items:{type:"object", properties:{name:{type:"string"},label:{type:"string"},type:{type:"string",enum:["text","email","number","textarea"]},placeholder:{type:"string"},required:{type:"boolean"}}, required:["name","label"]}} }, required:["title","fields"] } } },
@@ -98,10 +104,18 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
+  ...agentToolDefs,
 ];
 
 async function executeUiTool(name: string, args: any, ctx: { userId: string; threadId: string; computeMode: "browser"|"desktop" }) {
   const cards: any[] = [];
+  // Step 11 agent tool registry (real backend execution / approval-gated side effects)
+  if (registryToolNames.has(name)) {
+    const out = await executeAgentTool({ userId: ctx.userId, name, input: (args && typeof args === 'object') ? args : {} });
+    const actionId = (out as any)?.output?.action?.id || (out as any)?.actionId;
+    if (actionId) cards.push({ type: "review", actionId });
+    return { cards, result: out };
+  }
   if (name === "show_choice_card") cards.push({ type:"ui", card:{ kind:"choice", title:String(args.title||"Choose"), options:Array.isArray(args.options)?args.options.slice(0,8).map((o:any,i:number)=>({id:String(o.id||`opt${i+1}`),label:String(o.label||`Option ${i+1}`),description:o.description?String(o.description):undefined})):[] } });
   else if (name === "show_form_card") cards.push({ type:"ui", card:{ kind:"form", title:String(args.title||"Form"), submitLabel: args.submitLabel?String(args.submitLabel):"Submit", fields:Array.isArray(args.fields)?args.fields.slice(0,12).map((f:any)=>({name:String(f.name||"field"),label:String(f.label||f.name||"Field"),type:["text","email","number","textarea"].includes(f.type)?f.type:"text",placeholder:f.placeholder?String(f.placeholder):undefined,required:!!f.required})):[] } });
   else if (name === "show_buttons_card") cards.push({ type:"ui", card:{ kind:"buttons", title: args.title?String(args.title):undefined, buttons:Array.isArray(args.buttons)?args.buttons.slice(0,8).map((b:any,i:number)=>({id:String(b.id||`btn${i+1}`),label:String(b.label||`Button ${i+1}`),variant:["primary","secondary","danger"].includes(b.variant)?b.variant:"secondary",prompt:b.prompt?String(b.prompt):undefined})):[] } });
@@ -253,6 +267,62 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (wantsStream) sse(res, "message.card", { runId, assistantMessageId, card });
     };
 
+    // Deterministic Step 11 tool execution for explicit chat commands (works even without LLM key).
+    const tryDeterministicTool = async (): Promise<{ handled: boolean; text?: string }> => {
+      const p = body.prompt.trim();
+      const m = p.match(/^\/tool\s+([a-z_]+)\s*([\s\S]*)$/i);
+      let name = "";
+      let input: any = {};
+      if (m) {
+        name = m[1].toLowerCase();
+        const rest = (m[2] || "").trim();
+        if (rest) { try { input = JSON.parse(rest); } catch { return { handled: true, text: `Invalid JSON for /tool ${name}. Use: /tool ${name} {"key":"value"}` }; } }
+      } else {
+        const lower = p.toLowerCase();
+        const goal = p.match(/^(?:create\s+goal|goal)\s*[:\-]\s*(.+)$/i) || p.match(/^create\s+goal\s+(.+)$/i);
+        const remember = p.match(/^remember\s*[:\-]?\s+(.+)$/i);
+        const search = p.match(/^(?:search\s+email|find\s+email)\s*[:\-]?\s+(.+)$/i);
+        const open = p.match(/^open\s+(today|chat|activity|ideas|goals|apps|mail|calendar|computer|files)\s*$/i);
+        if (goal) { name = "create_goal"; input = { title: goal[1].trim() }; }
+        else if (/^(list\s+goals|show\s+goals)$/i.test(lower)) { name = "list_goals"; input = {}; }
+        else if (/^(list\s+tasks|show\s+tasks)$/i.test(lower)) { name = "list_tasks"; input = {}; }
+        else if (search) { name = "search_email"; input = { q: search[1].trim() }; }
+        else if (remember) { const v = remember[1].trim(); const parts = v.split(/\s*[:=]\s*/); input = parts.length > 1 ? { key: parts[0].trim().slice(0,120), value: parts.slice(1).join(":").trim() } : { key: "note", value: v }; name = "remember"; }
+        else if (open) { name = "open_screen"; input = { screen: open[1].toLowerCase() }; }
+      }
+      if (!name) return { handled: false };
+      try {
+        const out: any = await executeAgentTool({ userId, name, input });
+        const actionId = out?.output?.action?.id || out?.actionId;
+        if (actionId) await pushCard({ type: "review", actionId });
+        const summary = out?.status === "approval_required"
+          ? `Executed ${name}. Approval required (action ${actionId}) before any external side effect.`
+          : `Executed ${name}.\n\nResult:\n${JSON.stringify(out.output ?? out, null, 2)}`;
+        return { handled: true, text: summary };
+      } catch (e: any) {
+        return { handled: true, text: `Tool ${name} failed: ${e?.message || String(e)}` };
+      }
+    };
+
+    const deterministic = await tryDeterministicTool();
+    if (deterministic.handled) {
+      const text = deterministic.text || "Done.";
+      full = text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        sse(res, "run.started", { runId, threadId: body.threadId, assistantMessageId });
+        sse(res, "message.delta", { runId, assistantMessageId, delta: text });
+        await finalize("succeeded", text);
+        sse(res, "message.completed", { runId, assistantMessageId, text, cards });
+        sse(res, "run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
+    }
+
     if (!aiConfig.apiKey) {
       const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
       if (wantsStream) {
@@ -302,7 +372,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       .where(and(eq(threadMessages.threadId, body.threadId), eq(threadMessages.userId, userId)))
       .orderBy(desc(threadMessages.createdAt)).limit(20);
     const messages: any[] = [
-      { role: "system", content: "You are Helm assistant. Use UI tools to render interactive components when helpful. For browser/desktop requests, call open_browser_session with the selected compute mode. For desktop control tasks, prefer deterministic agent_desktop semantic actions: open session, then desktop_action type=agent_desktop args=['snapshot','-i','--compact'] to get refs, act on refs (click/type/fill/press), then snapshot/wait to verify. If agent_desktop is unavailable or target is not accessible, fall back to KDE primitives (click/type/key/scroll/move/drag/bash/wait_for/observe). For repeatable flows, use desktop_workflow start/step/stop. For sensitive/external actions (email/calendar/send/delete/update), call create_approval_action; never claim external side effects are done without approval flow. Keep text concise." },
+      { role: "system", content: "You are Helm assistant. Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results." },
       ...history.reverse().filter(m => m.role === "user" || m.role === "assistant").map(m => ({ role: m.role as "user" | "assistant", content: m.text })),
     ];
     const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser"|"desktop";

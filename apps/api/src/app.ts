@@ -16,6 +16,7 @@ import { requestId } from "./middleware/request-id.js";
 import { actionsRouter } from "./routes/actions.js";
 import { activityRouter } from "./routes/activity.js";
 import { agentRouter } from "./routes/agent.js";
+import { agentToolsRouter } from "./routes/agent-tools.js";
 import { authRouter } from "./routes/auth.js";
 import { browserRouter } from "./routes/browser-sessions.js";
 import { chatRouter } from "./routes/chat.js";
@@ -59,6 +60,7 @@ export function createApp() {
   app.use("/v1/auth", authRouter);
   app.use("/api/chat", chatRouter);
   app.use("/v1/me", meRouter);
+  app.use("/v1/agent/tools", agentToolsRouter);
   app.use("/v1/agent", agentRouter);
   app.use("/v1/activity", activityRouter);
   app.use("/v1/actions", actionsRouter);

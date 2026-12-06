@@ -171,3 +171,25 @@
 | ✅ | PATCH | `/v1/files/:id` | Update folder/name metadata | 2026-12-06 smoke PASS |
 | ✅ | DELETE | `/v1/files/:id` | Delete file + bytes | 2026-12-06 smoke PASS (200 then 404) |
 | ✅ | GET | `/v1/files/:id` (hydration) | Real file hydration | 2026-12-06 smoke PASS; replaces Step 2 501 stub |
+
+## ✅ Step 11 - Agent Tools / Capability Mapping (MVP, signed off 2026-12-06)
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | /v1/agent/tools | List agent tool manifests (schema/risk/approval) | 2026-12-06 smoke PASS. |
+| ✅ | GET | /v1/agent/tools/:name | Get one tool manifest | PASS. |
+| ✅ | POST | `/v1/agent/tools/:name/execute` | Validate + execute tool (owner-scoped, idempotent receipt). Side-effecting tools create Step 3 approval action. | PASS; `propose_event` => `approval_required` + `calendar.create` action awaiting review. Chat `/v1/chat/runs` also dispatches Step 11 tools. |
+| ✅ | GET | /v1/agent/tools/runs/list | List owner-scoped tool execution receipts | PASS. |
+
+Notes: deterministic registry (no LangGraph/second orchestration). 	rack_website returns 501 deferred to Step 12.
+
+## Step 12 - Cross-Cutting Hardening (Plan §12) — not started
+
+| Status | Area | Planned |
+|---|---|---|
+| ❌ | Auth/session | Google Sign-In OIDC, DB sessions, logout, dev-session dev-only |
+| ❌ | Security | CSRF, rate limits, redaction, audit hardening |
+| ❌ | Jobs | DB outbox/worker (Temporal adapter later) |
+| ❌ | Storage | S3-compatible storage + signed URLs/ACL |
+| ❌ | Realtime | SSE replay/cursor/heartbeat |
+| ❌ | Search/obs | Search/indexing, structured logs/request IDs/metrics |

@@ -320,3 +320,15 @@ ot_implemented; other card hydration endpoints same stub contract |
 - **Signed off by:** User (chat)
 - **Date:** 2026-12-06
 - **Notes/issues:** Local-first slice only; no S3/signed URL/object-store (Step 12). Old stale :8787 process was replaced during verification.
+
+## Step 11 — Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A11-01 | API/web typecheck + API build | ✅ | pnpm --filter @helm/web typecheck PASS; 
+px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS. |
+| A11-02 | Migration | ✅ | `0010_step11_agent_tool_runs` applied (`pnpm --filter @helm/api db:migrate`). |
+| A11-03 | Smoke | ✅ | python payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS. |
+| P11-01 | Physical sign-off | ✅ Signed off (MVP) | User: "step 11 is wokking sign it off it needs improement i will fix it later includeit ther now move it next step 12 ok" (2026-12-06). |
+
+**Status:** ✅ Signed off (2026-12-06, MVP working). Follow-up improvements deferred by user.

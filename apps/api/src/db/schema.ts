@@ -555,33 +555,22 @@ export const connectionAuthStates = pgTable("connection_auth_states", {
   expiresIdx: index("connection_auth_states_expires_idx").on(table.expiresAt),
 }));
 
-export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
-  task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
-  user: one(users, { fields: [taskEvents.userId], references: [users.id] }),
+export const agentToolRuns = pgTable("agent_tool_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  toolName: varchar("tool_name", { length: 120 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("completed"),
+  risk: varchar("risk", { length: 16 }).notNull().default("low"),
+  requiresApproval: boolean("requires_approval").notNull().default(false),
+  actionId: varchar("action_id", { length: 64 }).references(() => actions.id, { onDelete: "set null" }),
+  inputJson: jsonb("input_json").$type<Record<string, unknown>>().notNull().default({}),
+  outputJson: jsonb("output_json").$type<Record<string, unknown>>().notNull().default({}),
+  error: text("error"),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  requestHash: varchar("request_hash", { length: 128 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("agent_tool_runs_user_created_idx").on(table.userId, table.createdAt),
+  userToolIdx: index("agent_tool_runs_user_tool_idx").on(table.userId, table.toolName),
 }));
 
-export const authAccountsRelations = relations(authAccounts, ({ one }) => ({
-  user: one(users, { fields: [authAccounts.userId], references: [users.id] }),
-}));
-
-
-export const browserSessionsRelations = relations(browserSessions, ({ one, many }) => ({
-  user: one(users, { fields: [browserSessions.userId], references: [users.id] }),
-  thread: one(threads, { fields: [browserSessions.threadId], references: [threads.id] }),
-  events: many(browserSessionEvents),
-}));
-
-export const browserSessionEventsRelations = relations(browserSessionEvents, ({ one }) => ({
-  session: one(browserSessions, { fields: [browserSessionEvents.sessionId], references: [browserSessions.id] }),
-  user: one(users, { fields: [browserSessionEvents.userId], references: [users.id] }),
-}));
-
-export const connectionsRelations = relations(connections, ({ one, many }) => ({
-  user: one(users, { fields: [connections.userId], references: [users.id] }),
-  authStates: many(connectionAuthStates),
-}));
-
-export const connectionAuthStatesRelations = relations(connectionAuthStates, ({ one }) => ({
-  user: one(users, { fields: [connectionAuthStates.userId], references: [users.id] }),
-  connection: one(connections, { fields: [connectionAuthStates.connectionId], references: [connections.id] }),
-}));

@@ -168,3 +168,18 @@
 | PATCH | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Folder/name metadata update. |
 | DELETE | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Deletes DB row + stored bytes. |
 | GET | `/v1/files/:id` (hydration) | ✅ Signed off | 2026-12-06: smoke PASS | Replaces Step 2 501 stub. |
+
+## Step 11 — Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+- Implemented deterministic agent tool registry (not UI/browser tools): manifests + Zod-validated execute + owner scope + idempotent receipts (`agent_tool_runs`).
+- Tools mapped to existing services: 
+ead_email, search_email, draft_email (draft only), create_goal, list_goals, list_tasks, 
+emember (local memory/activity record), open_screen (client action payload).
+- Side-effect safety: `propose_event` creates Step 3 `calendar.create` action (`awaiting_review`) via approval gate; no direct calendar mutation. `track_website` explicit 501 (Step 12).
+- Evidence: API/web typecheck PASS, API build PASS, migration  010_step11_agent_tool_runs PASS, smoke payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS.
+- Sign-off: ✅ user signed off Step 11 MVP 2026-12-06 (working; improvements to fix later).
+
+## Step 12 — Cross-Cutting Hardening (Plan §12) — not started
+
+- Planned: auth/session hardening (real Google Sign-In, CSRF, rate limits), DB outbox/jobs/worker durability, object storage + signed URLs/ACL, realtime replay/cursor, search/indexing, permissions/redaction, observability.
+- Status: pending implementation (next).

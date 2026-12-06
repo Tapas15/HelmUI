@@ -439,7 +439,7 @@ pnpm --filter @helm/api start
 > **Dependencies:** Step 1 auth/owner-scope, Step 3 activity/task patterns.
 
 ### 5.1 Preconditions / pre-work
-- [x] Step 4 signed off; plan-order next is Step 5. (2026-12-06)
+- [x] Step 4 signed off (2026-12-06). Step 5 signed off next (2026-12-06).
 
 ### 5.2 Data model / migration
 - [x] Added `goals` + `goal_milestones` tables + migration `0009_step5_goals.sql` (applied). (2026-12-06)
@@ -501,3 +501,41 @@ pnpm --filter @helm/api start
 - [x] Smoke script `payload_api/step10/test_step10.py` updated (17/17 PASS on :8787, 2026-12-06).
 - [x] Static checks: web typecheck PASS; API typecheck PASS; API build PASS; migration PASS.
 - [x] Signed off by user (chat, 2026-12-06). Deferred: S3/signed URLs/object storage (Step 12), rich PDF field rendering.
+
+## ✅ 11. Agent Tools / Capability Mapping (Plan §11) — signed off (2026-12-06, MVP working; improvements later)
+
+**Goal:** expose agent-callable backend tool capabilities (not UI/browser tools) with schema validation, owner scope, receipts, and approval gating for side effects.
+
+- [x] Added `agent_tool_runs` migration/schema (`0010_step11_agent_tool_runs.sql`, journal idx 10) for execution receipts/idempotency.
+- [x] Added GET /v1/agent/tools and GET /v1/agent/tools/:name (tool manifests: name/description/risk/requiresApproval/inputSchema).
+- [x] Added POST /v1/agent/tools/:name/execute (Zod validation, owner-scoped execution, idempotency key replay, persisted receipt/run).
+- [x] Mapped read/write tools to existing services: 
+ead_email, search_email, draft_email (draft only), create_goal, list_goals, list_tasks, 
+emember (local memory/activity record), open_screen (client action payload).
+- [x] Mapped side-effecting calendar mutation as approval-gated: `propose_event` creates Step 3 `calendar.create` action (`awaiting_review`); no direct calendar mutation.
+- [x] 	rack_website returns explicit 501 
+ot_implemented (needs Step 12 monitor/worker runtime).
+- [x] GET /v1/agent/tools/runs/list returns owner-scoped execution receipts.
+- [x] Mounted router in `apps/api/src/app.ts` (`/v1/agent/tools` before `/v1/agent`).
+
+**Verification (2026-12-06):**
+- API typecheck: 
+px tsc --noEmit --project apps/api/tsconfig.json PASS.
+- API build: pnpm --filter @helm/api build PASS.
+- Web typecheck: pnpm --filter @helm/web typecheck PASS.
+- Migration: pnpm --filter @helm/api db:migrate PASS (applied  010_step11_agent_tool_runs).
+- Smoke: python payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS (dev session, list tools, create_goal, list_goals, draft_email, propose_event approval-required + action awaiting_review, open_screen, remember, idempotent replay, runs list, unknown tool 404).
+
+**Notes / deferred:** No LangGraph/second orchestration runtime added (MVP deterministic registry). 	rack_website deferred to Step 12. Side-effect execution remains Step 3 approval path. Physical UI sign-off pending.
+
+## ❌ 12. Cross-Cutting Hardening (Plan §12) — not started
+
+**Planned slices (execute in order, one slice verified at a time):**
+- [ ] 12.1 Auth/session hardening: real Google Sign-In (OIDC code+PKCE/state/nonce), DB sessions, logout, `/v1/me` contract preserved, dev-session dev-only flag.
+- [ ] 12.2 Security controls: CSRF for cookie-auth mutations, rate limits (auth/connector/action/chat), secret redaction, audit events.
+- [ ] 12.3 Durable jobs: DB outbox/job table + worker for approved action execution, mail/calendar sync, idea refresh, file import/fill; retries + idempotency keys.
+- [ ] 12.4 Storage hardening: S3-compatible object storage interface (local dev adapter + MinIO/S3), signed URLs/ACL.
+- [ ] 12.5 Realtime/replay: SSE event IDs/cursor replay + heartbeat; consistent error envelopes.
+- [ ] 12.6 Search/indexing + permissions/privacy + observability (structured logs/request IDs/metrics/error reporting).
+
+**Precondition:** Step 11 signed off 2026-12-06 (MVP working; improvements later).
