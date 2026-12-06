@@ -179,9 +179,10 @@ emember (local memory/activity record), open_screen (client action payload).
 - Evidence: API/web typecheck PASS, API build PASS, migration  010_step11_agent_tool_runs PASS, smoke payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS.
 - Sign-off: âœ… user signed off Step 11 MVP 2026-12-06 (working; improvements to fix later).
 
-## Step 12 — Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
+## Step 12 — Cross-Cutting Hardening (Plan §12) — ✅ signed off (2026-12-07)
 
 - Implemented: dev-session gate (ALLOW_DEV_SESSION/prod blocked), CSRF middleware for cookie-auth mutating requests, in-memory rate limits (auth/chat/connections/actions/agent-tools), expanded secret redaction, jobs/outbox ( 011_step12_jobs) with enqueue/run-once API and worker dispatch (action/mail/calendar/ideas) + retry/backoff, signed file access URL/token (/v1/files/:id/signed-url + tokenized content access), durable chat run event log ( 012_step12_chat_run_events) with Last-Event-ID replay + DB fallback, browser/desktop SSE IDs + recent event replay, owner-scoped /v1/search, web localStorage source-of-truth removed (settings persisted via preferences API).
 - Evidence: 
 px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS; pnpm --filter @helm/web typecheck PASS; migrations applied ( 011,  012); python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS; python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS.
-- Remaining external sign-off items: live Google OIDC production env/credentials verification; S3 production credentials/adapter selection if S3 is required in target env; physical UI sign-off.
+- Physical sign-off: ✅ user confirmed "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). Remaining production ops (deferred): S3 production credentials/adapter selection if needed; prod env hardening (`ALLOW_DEV_SESSION=false`, HTTPS/secrets).
+

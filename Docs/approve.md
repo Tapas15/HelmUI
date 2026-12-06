@@ -343,6 +343,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | A12-02 | Step 12 smoke | ✅ | python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS (dev-session gate, /v1/me, CSRF cross-site blocked/same-origin allowed, jobs list/enqueue/run-once, search, file signed URL/content, auth required). |
 | A12-03 | Regression Step 11 | ✅ | python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS. |
 | A12-04 | Hardening review | ✅ | CSRF cookie-auth protection; rate limits (auth/chat/connections/actions/agent-tools); secret redaction; owner-scoped search/jobs/files; signed file token access; durable chat run event replay (Last-Event-ID + DB fallback); browser/desktop SSE IDs + recent-event replay; worker dispatch for action/mail/calendar/ideas jobs with retry/backoff; web localStorage source-of-truth removed (settings persisted via preferences API). |
-| P12-01 | Physical sign-off | ⏳ | Pending user physical sign-off. Live Google OIDC production env/credentials and S3 production credentials (if used) still require environment setup. |
+| P12-01 | Physical sign-off | ✅ | User: "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). |
 
 **Status:** ✅ Implementation complete (local MVP+hardening). Pending physical sign-off / external production env verification.
+

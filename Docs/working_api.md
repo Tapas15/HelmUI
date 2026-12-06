@@ -183,7 +183,7 @@
 
 Notes: deterministic registry (no LangGraph/second orchestration). 	rack_website returns 501 deferred to Step 12.
 
-## Step 12 - Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
+## Step 12 - Cross-Cutting Hardening (Plan §12) — ✅ signed off (2026-12-07)
 
 **Preconditions:** Step 11 signed off (2026-12-06). Step 12 code implemented locally.
 
@@ -204,3 +204,4 @@ Notes: deterministic registry (no LangGraph/second orchestration). 	rack_website
 | ✅ | GET | /v1/computer/sessions/:id/stream | SSE IDs + recent event replay on reconnect. |
 
 **Notes:** CSRF/rate-limit/redaction active. Worker supports retry/backoff and worker loop/worker:once. Live Google OIDC prod env/credentials and S3 production credentials require environment setup.
+

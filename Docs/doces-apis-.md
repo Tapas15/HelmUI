@@ -644,7 +644,7 @@ Notes: `propose_event` creates approval-gated Step 3 `calendar.create` action (n
 Chat wiring (2026-12-06): `/v1/chat/runs` dispatches Step 11 tool manifests to the same executor; deterministic chat commands `/tool <name> <json>` and shortcuts (`create goal: ...`, `list goals/tasks`, `search email: ...`, `remember: ...`, `open <screen>`) execute real tools without LLM key. Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
 
 
-## Step 12 — Cross-Cutting Hardening (implementation complete, pending physical sign-off) (2026-12-06)
+## Step 12 — Cross-Cutting Hardening — ✅ signed off (2026-12-07)
 
 - Auth/session: dev-session gated (ALLOW_DEV_SESSION), /v1/me preserved, cookie hardening, CSRF for cookie-auth mutations, Google OIDC scaffold present.
 - Jobs: GET/POST /v1/jobs* + POST /v1/jobs/enqueue + POST /v1/jobs/worker/run-once; worker handles action execution + mail/calendar/ideas refresh with retry/backoff.
@@ -652,3 +652,4 @@ Chat wiring (2026-12-06): `/v1/chat/runs` dispatches Step 11 tool manifests to t
 - Realtime/replay: chat SSE IDs/heartbeat + durable chat_run_events replay (Last-Event-ID/DB fallback); browser/desktop SSE IDs + recent event replay.
 - Search: GET /v1/search?q= owner-scoped keyword search (tasks/messages/files/mail/goals/ideas/activity).
 - Evidence: Step 12 smoke 12/12 PASS on :8799; Step 11 regression 12/12 PASS.
+

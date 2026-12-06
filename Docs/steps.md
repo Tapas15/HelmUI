@@ -528,7 +528,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 
 **Notes / deferred:** No LangGraph/second orchestration runtime added (MVP deterministic registry). 	rack_website deferred to Step 12. Side-effect execution remains Step 3 approval path. Physical UI sign-off pending.
 
-## ✅ 12. Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
+## ✅ 12. Cross-Cutting Hardening (Plan §12) — signed off (2026-12-07)
 
 ### 12.1 Auth/session hardening
 - [x] Dev-session gated: disabled in production; in non-prod requires explicit ALLOW_DEV_SESSION=true (or existing dev mode) and returns 404 when disabled.
@@ -574,4 +574,5 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 - python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS.
 - python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS (regression).
 
-**Sign-off:** implementation complete; physical sign-off pending.
+**Sign-off:** ✅ User physical sign-off recorded ("ok 12 is sign off", 2026-12-07). Google sign-in verified working (2026-12-06).
+
