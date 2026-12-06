@@ -31,7 +31,9 @@ COPY debian/custom-cont-init.d/99-fix-kde-session /custom-cont-init.d/99-fix-kde
 COPY debian/custom-cont-init.d/98-install-tool-memory /custom-cont-init.d/98-install-tool-memory
 COPY Docs/Tool.md /usr/share/kde-control/Tool.md
 COPY debian/tool-memory.py /usr/local/bin/tool-memory
-RUN chmod 0755 /usr/local/bin/control-api.py /custom-services.d/control-api /custom-cont-init.d/99-fix-kde-session /custom-cont-init.d/98-install-tool-memory /usr/local/bin/tool-memory
+# Normalize line endings (Windows checkouts) so s6/init scripts execute in Linux container.
+RUN sed -i 's/\r$//' /usr/local/bin/control-api.py /custom-services.d/control-api /custom-cont-init.d/99-fix-kde-session /custom-cont-init.d/98-install-tool-memory /usr/local/bin/tool-memory /usr/share/kde-control/Tool.md \
+    && chmod 0755 /usr/local/bin/control-api.py /custom-services.d/control-api /custom-cont-init.d/99-fix-kde-session /custom-cont-init.d/98-install-tool-memory /usr/local/bin/tool-memory
 
 # Selkies web desktop (3000/3001) + control API (8080)
 EXPOSE 3000 3001 8080

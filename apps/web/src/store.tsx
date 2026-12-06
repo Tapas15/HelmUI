@@ -12,7 +12,7 @@ type Ctx = {
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
-  setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
+  setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
@@ -128,7 +128,14 @@ export function Provider({ children }: { children: ReactNode }) {
     try {
       const res = await api.get<{ messages: ThreadMessageDto[] }>(`/v1/threads/${tid}/messages`);
       const msgs = (res.messages || []).map(messageFromDto);
-      setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: msgs })));
+      setThreads(ts => withThreadUpdate(ts, tid, t => {
+        // Keep the local welcome greeting when backend has no main-thread messages yet.
+        if (msgs.length === 0 && (t.main || tid === 'main')) {
+          const existing = t.messages?.find(m => m.id === 'a-welcome');
+          return { ...t, messages: [existing || { id: 'a-welcome', role: 'assistant', text: 'Good morning. I can help you plan, work with your apps, and keep track of what matters. What would you like to do?' }] };
+        }
+        return { ...t, messages: msgs };
+      }));
     } catch (err) {
       console.error(err);
     }
@@ -451,6 +458,12 @@ export function Provider({ children }: { children: ReactNode }) {
         setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, archived: false })));
         void api.patch(`/v1/threads/${id}`, { archived: false }).catch((err) => { console.error(err); notify('Failed to restore thread.'); void bootstrapShell(); });
       }
+    },
+    deleteThread: async (id) => {
+      const prev = threadsRef.current;
+      setThreads(ts => ts.filter(t => t.id !== id));
+      try { await api.delete(`/v1/threads/${id}`); }
+      catch (err) { console.error(err); setThreads(prev); notify('Failed to delete thread.'); }
     },
     sendMessage, chooseOption,
     saveIdentity: (patch) => {

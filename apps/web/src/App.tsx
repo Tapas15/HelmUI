@@ -1,34 +1,239 @@
 // @ts-nocheck
-import { Bell, Book, Brain, Check, Grid2x2Plus, Laptop, LayoutDashboard, Lightbulb, Menu, MessagesSquare, Monitor, Palette, Plus, Trophy, X } from 'lucide-react';
+import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
 import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';
 import { ActivityScreen, CalendarScreen, ComputerScreen, FilesScreen, MailScreen } from './Screens';
-import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen } from './AgentScreens';
+import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen, TasksScreen } from './AgentScreens';
 import { Details } from './Details';
 import type { Section } from './types';
 
 const nav: { id: Section; label: string; icon: typeof MessagesSquare }[] = [
   { id: 'chat', label: 'Chat', icon: MessagesSquare },
   { id: 'activity', label: 'Activity', icon: LayoutDashboard },
-  { id: 'ideas', label: 'Ideas', icon: Lightbulb },
-  { id: 'goals', label: 'Goals', icon: Trophy },
-  { id: 'library', label: 'Library', icon: Book },
-  { id: 'apps', label: 'Apps', icon: Grid2x2Plus },
-  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'workflow', label: 'Workflow', icon: Workflow },
+  { id: 'onesphere', label: 'OneSphere', icon: Orbit },
+  { id: 'apps', label: 'Apps / Connectors', icon: Grid2x2Plus },
   { id: 'computer', label: 'Computer', icon: Laptop },
 ];
+
+function WorkflowScreen() {
+  return <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ fontWeight: 600 }}>Workflow</div>
+    <div className="muted">Coming later. This tab is reserved for workflow features.</div>
+  </Card>;
+}
+
+const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
+  { id: 'ideas', label: 'Ideas', icon: Lightbulb },
+  { id: 'goals', label: 'Goals', icon: Trophy },
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+  { id: 'library', label: 'Library', icon: Book },
+  { id: 'memory', label: 'Identity', icon: Brain },
+];
+
+const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
+  { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 're-leads', label: 'Leads & Clients', icon: Users },
+  { id: 're-properties', label: 'Properties', icon: Building2 },
+  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
+  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-workflows', label: 'Workflows', icon: Workflow },
+  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
+  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
+  { id: 're-documents', label: 'Documents', icon: FileStack },
+  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
+];
+
+const personalSectionIds = new Set<Section>(['ideas', 'goals', 'tasks', 'library', 'memory']);
+const professionalSectionIds = new Set<Section>(['re-overview', 're-leads', 're-properties', 're-deals', 're-marketing', 're-workflows', 're-calendar', 're-team', 're-documents', 're-reports']);
+const onesphereSectionIds = new Set<Section>(['onesphere', ...personalSectionIds, ...professionalSectionIds]);
+
+function SectionPanel({ title, body, items }: { title: string; body: string; items: string[] }) {
+  return <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="row" style={{ justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div>
+        <div style={{ fontWeight: 700, fontSize: 16 }}>{title}</div>
+        <div className="muted" style={{ marginTop: 6 }}>{body}</div>
+      </div>
+      <div className="small" style={{ padding: '6px 10px', borderRadius: 999, background: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 700, whiteSpace: 'nowrap' }}>In progress — building this workspace.</div>
+    </div>
+    <div style={{ display: 'grid', gap: 8 }}>
+      {items.map(item => <div key={item} className="row" style={{ gap: 10, alignItems: 'flex-start' }}><span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent)', marginTop: 8, flex: '0 0 auto' }} /><div>{item}</div></div>)}
+    </div>
+  </Card>;
+}
+
+function ReOverviewScreen() {
+  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
+    'New leads and active prospects',
+    'Available properties',
+    'Upcoming property visits',
+    'Pending follow-ups',
+    'Active deals',
+    'AI-generated business insights',
+    'Tasks requiring your attention',
+  ]} />;
+}
+function ReLeadsScreen() {
+  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
+    'Capture leads from connected sources',
+    'Understand buyer budgets and preferences',
+    'Match buyers with properties',
+    'Track communication history',
+    'Prepare personalized follow-ups',
+    'Identify leads that need attention',
+  ]} />;
+}
+function RePropertiesScreen() {
+  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
+    'Property inventory and listings',
+    'Location, pricing, size and amenities',
+    'Owner and agent information',
+    'Property photographs and documents',
+    'Availability and listing status',
+    'Buyer-property matching',
+  ]} />;
+}
+function ReDealsScreen() {
+  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
+    'Deal pipeline',
+    'Buyer and seller negotiations',
+    'Offer preparation',
+    'Deal status tracking',
+    'Commission calculations',
+    'Transaction follow-ups',
+  ]} />;
+}
+function ReMarketingScreen() {
+  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
+    'Property listing descriptions',
+    'Social media content',
+    'Marketing campaigns',
+    'Email and WhatsApp message drafts',
+    'Lead-generation campaigns',
+    'Campaign performance',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
+    'New lead handling — capture, qualify and organize leads',
+    'Buyer-property matching — find suitable properties',
+    'Property listing — prepare content and publish after approval',
+    'Follow-up automation — prepare and schedule follow-ups',
+    'Property visit — coordinate availability and appointments',
+    'Market research — collect and summarize market information',
+    'Deal documentation — prepare document checklists and drafts',
+    'Weekly business report — compile activity and sales performance',
+  ]} />;
+}
+function ReCalendarScreen() {
+  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
+    'Property viewing appointments',
+    'Client meetings',
+    'Follow-up reminders',
+    'Agent availability',
+    'Appointment confirmations',
+  ]} />;
+}
+function ReTeamScreen() {
+  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
+    'Agents and employees',
+    'Property owners',
+    'Developers and brokers',
+    'Assigned responsibilities',
+    'Collaboration and approvals',
+    'Role-based access',
+  ]} />;
+}
+function ReDocumentsScreen() {
+  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
+    'Property documents',
+    'Agreements and contracts',
+    'Client documents',
+    'Marketing assets',
+    'Document extraction and summaries',
+    'Expiry and missing-document alerts',
+  ]} />;
+}
+function ReReportsScreen() {
+  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
+    'Lead conversion',
+    'Sales pipeline',
+    'Revenue and commission',
+    'Marketing expenditure',
+    'Agent performance',
+    'Business expenses',
+  ]} />;
+}
+
+function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => void }) {
+  const mode: 'personal' | 'professional' = professionalSectionIds.has(tab) ? 'professional' : 'personal';
+  const active = (onesphereSectionIds.has(tab) && tab !== 'onesphere') ? tab : 'ideas';
+  const tabs = mode === 'professional' ? professionalTabs : personalTabs;
+  return <div className="stack" style={{ gap: 16 }}>
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+        const selected = mode === m.id;
+        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
+          {m.label}
+        </button>;
+      })}
+    </div>
+    {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+    </Card>}
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      {tabs.map(t => {
+        const Icon = t.icon;
+        const selected = active === t.id;
+        return <button key={t.id} className={`chip ${selected ? 'active' : ''}`} onClick={() => onTab(t.id)} aria-pressed={selected} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'var(--surface)', color: selected ? 'var(--accent)' : 'var(--text)', cursor: 'pointer', fontWeight: 600 }}>
+          <Icon size={15} />{t.label}
+        </button>;
+      })}
+    </div>
+    {active === 'ideas' && <IdeasScreen />}
+    {active === 'goals' && <GoalsScreen />}
+    {active === 'tasks' && <TasksScreen />}
+    {active === 'library' && <FilesScreen />}
+    {active === 'memory' && <MemoryScreen />}
+    {active === 're-overview' && <ReOverviewScreen />}
+    {active === 're-leads' && <ReLeadsScreen />}
+    {active === 're-properties' && <RePropertiesScreen />}
+    {active === 're-deals' && <ReDealsScreen />}
+    {active === 're-marketing' && <ReMarketingScreen />}
+    {active === 're-workflows' && <ReWorkflowsScreen />}
+    {active === 're-calendar' && <ReCalendarScreen />}
+    {active === 're-team' && <ReTeamScreen />}
+    {active === 're-documents' && <ReDocumentsScreen />}
+    {active === 're-reports' && <ReReportsScreen />}
+  </div>;
+}
 
 // Titles and subtitles are the original app's wording.
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
+  workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
+  tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
+  memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
+  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
+  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
+  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
-  memory: { title: 'Memory', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
   calendar: { title: 'Calendar', subtitle: 'Time for what matters.', Screen: CalendarScreen },
@@ -36,7 +241,7 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
 };
 
 export default function AppShell() {
-  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, theme, setTheme, setComputerTab, computeMode, setComputeMode } = useStore();
+  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, deleteThread, theme, setTheme, setComputerTab, computeMode, setComputeMode } = useStore();
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -68,6 +273,7 @@ export default function AppShell() {
   const counts: Partial<Record<Section, number>> = {
     activity: activityCount,
     ideas: ideasCount,
+    onesphere: ideasCount,
   };
 
   useEffect(() => {
@@ -88,6 +294,7 @@ export default function AppShell() {
       if (device.isDesktop) requestAnimationFrame(() => contentRef.current?.scrollTo({ top: contentRef.current.scrollHeight, behavior: 'smooth' }));
       return;
     }
+    if (id === 'onesphere') { navigate('ideas'); return; }
     navigate(id);
   };
   const activeTask = agent.tasks.find(t => t.status === 'waiting_approval' || t.status === 'waiting_input') || agent.tasks.find(t => t.status === 'running');
@@ -98,14 +305,23 @@ export default function AppShell() {
   const modeReady = computeMode === 'desktop' ? desktopConnected : browserConnected;
   const modeLabel = computeMode === 'desktop' ? 'Computer ready' : 'Browser ready';
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
-  const page = pages[section];
+  const onesphereActive = onesphereSectionIds.has(section);
+  const page = onesphereActive ? pages.onesphere : pages[section];
   const isActive = (id: Section) => section === id
     || (id === 'apps' && ['mail', 'calendar', 'connections'].includes(section))
-    || (id === 'library' && section === 'files');
+    || (id === 'library' && section === 'files')
+    || (id === 'onesphere' && onesphereActive);
   const openThread = (id: string) => { setThreadId(id); navigate('chat'); setMenuOpen(false); };
   const threadName = threadId === 'main' ? 'Main chat' : threads.find(t => t.id === threadId)?.name || 'Side chat';
 
   const bell = <IconBtn icon={Bell} label={`Notifications, ${pending} unread or pending`} onClick={() => open({ type: 'notifications' })}>{pending > 0 && <span className="badge-dot" />}</IconBtn>;
+  const computeControls = <div className="compute-controls" style={{display:'flex',gap:8,alignItems:'center',justifyContent:'center',width:'100%',flexWrap:'wrap'}}>
+    <button className="computer-pill" style={{justifyContent:'center',minHeight:34,padding:'6px 14px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />{modeLabel}</span><span className={`dot ${modeReady ? '' : 'off'}`} /></button>
+    <div className="compute-switch" role="group" aria-label="Compute mode" style={{display:'inline-flex',gap:4,padding:3,borderRadius:999,background:'var(--surface-2)',border:'1px solid var(--line)'}}>
+      <button type="button" className={`compute-switch-btn ${computeMode === 'desktop' ? 'active' : ''}`} style={{minHeight:28,padding:'4px 12px',border:0,borderRadius:999,background: computeMode === 'desktop' ? 'var(--surface)' : 'transparent',color: computeMode === 'desktop' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:700,cursor:'pointer',boxShadow: computeMode === 'desktop' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('desktop')}>Computer</button>
+      <button type="button" className={`compute-switch-btn ${computeMode === 'browser' ? 'active' : ''}`} style={{minHeight:28,padding:'4px 12px',border:0,borderRadius:999,background: computeMode === 'browser' ? 'var(--surface)' : 'transparent',color: computeMode === 'browser' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:700,cursor:'pointer',boxShadow: computeMode === 'browser' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('browser')}>Browser</button>
+    </div>
+  </div>;
 
   return <div className="app-shell">
     {/* Sidebar on wide screens: the same destinations and side chats as the original menu */}
@@ -114,6 +330,9 @@ export default function AppShell() {
         <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
+      <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
+        {computeControls}
+      </div>
       <button className="side-link" onClick={() => openTheme('sidebar')} aria-expanded={themeOpen && themeAnchor === 'sidebar'} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme}</span></button>
       {themeOpen && themeAnchor === 'sidebar' && <div className="theme-popover side" role="dialog" aria-label="Appearance">
         <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
@@ -125,13 +344,6 @@ export default function AppShell() {
           </button>)}
         </div>
       </div>}
-      <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
-        <button className="computer-pill" style={{width:'100%',justifyContent:'space-between',minHeight:34,padding:'6px 12px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />{modeLabel}</span><span className={`dot ${modeReady ? '' : 'off'}`} /></button>
-        <div className="compute-switch" role="group" aria-label="Compute mode" style={{display:'flex',gap:4,padding:3,borderRadius:999,background:'var(--surface-2)',border:'1px solid var(--line)'}}>
-          <button type="button" className={`compute-switch-btn ${computeMode === 'desktop' ? 'active' : ''}`} style={{flex:1,minHeight:26,padding:'4px 8px',border:0,borderRadius:999,background: computeMode === 'desktop' ? 'var(--surface)' : 'transparent',color: computeMode === 'desktop' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:600,cursor:'pointer',boxShadow: computeMode === 'desktop' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('desktop')}>Computer</button>
-          <button type="button" className={`compute-switch-btn ${computeMode === 'browser' ? 'active' : ''}`} style={{flex:1,minHeight:26,padding:'4px 8px',border:0,borderRadius:999,background: computeMode === 'browser' ? 'var(--surface)' : 'transparent',color: computeMode === 'browser' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:600,cursor:'pointer',boxShadow: computeMode === 'browser' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('browser')}>Browser</button>
-        </div>
-      </div>
       <nav className="side-nav">{nav.map(item => {
         if (device.isDesktop && item.id === 'computer') {
           return <div key="sidechats" style={{ position: 'relative' }}>
@@ -147,7 +359,7 @@ export default function AppShell() {
                   : <button onClick={() => openThread(t.id)} style={{flex:1,minWidth:0,background:'none',border:0,padding:0,color:'inherit',textAlign:'left',cursor:'pointer'}}><span className="truncate" style={{display:'block'}}>{t.name || 'Untitled'}</span></button>}
                 {renaming === t.id
                   ? <button aria-label="Save rename" title="Save" onClick={() => { renameThread(t.id, renameValue || t.name); setRenaming(null); }} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer'}}><Check size={14} /></button>
-                  : <><button aria-label="Rename side chat" title="Rename" onClick={() => { setRenaming(t.id); setRenameValue(t.name); }} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Rename</button><button aria-label="Delete side chat" title="Delete" onClick={() => archiveThread(t.id, true)} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:14,lineHeight:1}}>−</button></>}
+                  : <><button aria-label="Rename side chat" title="Rename" onClick={() => { setRenaming(t.id); setRenameValue(t.name); }} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Rename</button><button aria-label="Archive side chat" title="Archive" onClick={() => archiveThread(t.id, true)} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Archive</button><button aria-label="Remove side chat" title="Remove" onClick={() => { if (confirm('Remove this conversation permanently?')) void deleteThread(t.id); }} style={{background:'none',border:0,padding:2,color:'var(--danger,#b42318)',cursor:'pointer',fontSize:11}}>Remove</button></>}
               </div>)}
               {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
             </div>}
@@ -186,6 +398,7 @@ export default function AppShell() {
             <Btn small onClick={() => { window.location.href = '/v1/auth/google/start?next=' + encodeURIComponent(window.location.pathname + window.location.search); }}>Sign in with Google</Btn>
             {!device.isDesktop && bell}
           </div>
+          {!device.isDesktop && <div className="topbar-subrow">{computeControls}</div>}
           {themeOpen && themeAnchor === 'topbar' && <div className="theme-popover" role="dialog" aria-label="Appearance">
             <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
             <div className="small muted" style={{marginBottom:12}}>Choose a premium color setting.</div>
@@ -201,10 +414,10 @@ export default function AppShell() {
 
         <div className="content" data-device={device.kind} ref={contentRef}>
           {section === 'chat' && <ChatScreen />}
-          {page && <div className="page-scroll" key={section}>
+          {page && <div className="page-scroll" key={onesphereActive ? 'onesphere' : section}>
             <div className="page-head"><h1 className="page-title">{page.title}</h1><p className="page-subtitle">{page.subtitle}</p></div>
             <AgentStatus />
-            <page.Screen />
+            {onesphereActive ? <OneSphereScreen tab={section} onTab={navigate} /> : (page.Screen ? <page.Screen /> : null)}
           </div>}
         </div>
       </div>
@@ -225,10 +438,10 @@ export default function AppShell() {
           <button style={{ border: 0, background: 'none', textAlign: 'left', fontWeight: threadId === t.id ? 700 : 500, padding: 0 }} onClick={() => openThread(t.id)}>{t.name || 'Untitled conversation'}</button>
           {renaming === t.id
             ? <div className="row"><input className="input" value={renameValue} onChange={e => setRenameValue(e.target.value)} /><Btn small primary onClick={() => { renameThread(t.id, renameValue || t.name); setRenaming(null); }}>Save</Btn></div>
-            : <div className="row"><Btn small onClick={() => { setRenaming(t.id); setRenameValue(t.name); }}>Rename</Btn><Btn small onClick={() => archiveThread(t.id, true)}>Archive</Btn></div>}
+            : <div className="row" style={{gap:6,flexWrap:'wrap'}}><Btn small onClick={() => { setRenaming(t.id); setRenameValue(t.name); }}>Rename</Btn><Btn small onClick={() => archiveThread(t.id, true)}>Archive</Btn><Btn small danger onClick={() => { if (confirm('Remove this conversation permanently?')) void deleteThread(t.id); }}>Remove</Btn></div>}
         </div></Card>)}
         {!activeThreads.length && <div className="muted">Keep a separate topic here. Your main chat is always available.</div>}
-        {!!archived.length && <><div className="h3">Archived</div>{archived.map(t => <Card key={t.id} style={{ padding: 14 }}><div className="between"><div>{t.name}</div><Btn small onClick={() => archiveThread(t.id, false)}>Restore</Btn></div></Card>)}</>}
+        {!!archived.length && <><div className="h3">Archived</div>{archived.slice(0, 30).map(t => <Card key={t.id} style={{ padding: 14 }}><div className="between" style={{gap:8}}><div className="truncate" style={{minWidth:0}}>{t.name || 'Untitled conversation'}</div><div className="row" style={{gap:6,flexWrap:'nowrap'}}><Btn small onClick={() => archiveThread(t.id, false)}>Restore</Btn><Btn small danger onClick={() => { if (confirm('Delete this chat permanently?')) void deleteThread(t.id); }}>Delete</Btn></div></div></Card>)}{archived.length > 30 && <div className="small muted">Showing 30 of {archived.length} archived chats.</div>}</>}
         <div className="divider" />
         <Btn small onClick={() => notify('Workspace refreshed.')}>Refresh workspace</Btn>
       </div>

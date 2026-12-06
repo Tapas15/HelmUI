@@ -29,7 +29,7 @@ export function openDesktopWindow() {
 }
 
 export function DesktopConsole({ compact = false, minimal = false }: { compact?: boolean; minimal?: boolean }) {
-  const { newThread, setThreadId } = useStore();
+  const { newThread, setThreadId, threads } = useStore() as any;
   const [frameKey, setFrameKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -39,6 +39,9 @@ export function DesktopConsole({ compact = false, minimal = false }: { compact?:
   useEffect(() => {
     if (!fullscreen) return;
     const ensure = async () => {
+      // Reuse an existing Computer thread to avoid creating duplicate side chats on each desktop open.
+      const existing = (threads || []).find((t: any) => !t.archived && t.name === 'Computer');
+      if (existing) { setComputerThreadId(existing.id); setThreadId(existing.id); return; }
       if (computerThreadId) { setThreadId(computerThreadId); return; }
       const id = await newThread({ name: 'Computer', select: false });
       if (!id) return;
@@ -103,22 +106,19 @@ export function DesktopConsole({ compact = false, minimal = false }: { compact?:
 }
 
 export function DesktopWindowView() {
-  const { newThread, setThreadId } = useStore() as any;
+  const { setThreadId, threads } = useStore() as any;
   const [frameKey, setFrameKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [computerThreadId, setComputerThreadId] = useState<string | null>('main');
 
   useEffect(() => {
+    // Reuse an existing Computer thread; fall back to main chat instead of creating duplicates.
+    const existing = (threads || []).find((t: any) => !t.archived && t.name === 'Computer');
+    if (existing) { setComputerThreadId(existing.id); setThreadId(existing.id); return; }
+    setComputerThreadId('main');
     setThreadId('main');
-    const ensure = async () => {
-      try {
-        const id = await newThread({ name: 'Computer', select: false });
-        if (id) { setComputerThreadId(id); setThreadId(id); }
-      } catch {}
-    };
-    void ensure();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [(threads || []).map((t: any) => t.id + ':' + t.archived + ':' + t.name).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = setTimeout(() => setLoaded(true), 2500);

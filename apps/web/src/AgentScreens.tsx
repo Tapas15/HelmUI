@@ -153,6 +153,83 @@ export function GoalsScreen() {
   </div>;
 }
 
+export function TasksScreen() {
+  const { agent, workspace, open } = useStore();
+  const [selected, setSelected] = useState<string | null>(null);
+  const tasks = [...(agent.tasks || [])].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  const active = tasks.find(t => t.id === selected) || tasks[0] || null;
+  const artifacts = (agent.artifacts || []).filter(a => a.taskId === active?.id);
+  const files = (workspace.files || []).filter((f: any) => active?.artifactIds?.includes(f.id) || artifacts.some(a => (a as any).fileId === f.id || a.id === f.id));
+  const relatedActions = (workspace.actions || []).filter((a: any) => a.id === active?.actionId || (active as any)?.actionId === a.id);
+  const relatedNotifications = (agent.notifications || []).filter(n => n.taskId === active?.id);
+
+  return <div className="stack">
+    <div className="between" style={{ gap: 10, flexWrap: 'wrap' }}>
+      <div className="small">Tasks and their related assets in one place.</div>
+      <Btn small primary icon={Plus} onClick={() => open({ type: 'delegate' })}>Delegate task</Btn>
+    </div>
+    {!tasks.length && <Empty icon={CheckCheck} title="No tasks yet" detail="Tasks you delegate or run will appear here, along with their related assets." />}
+
+    {tasks.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, alignItems: 'start' }}>
+      <Card style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+        <SectionHeading title="Tasks" />
+        {tasks.map(t => {
+          const isActive = active?.id === t.id;
+          const count = (agent.artifacts || []).filter(a => a.taskId === t.id).length + ((workspace.files || []).filter((f: any) => t.artifactIds?.includes(f.id)).length);
+          return <button key={t.id} onClick={() => setSelected(t.id)} style={{ width: '100%', textAlign: 'left', padding: '12px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: isActive ? 700 : 500, color: 'var(--text)' }}>{t.title}</div>
+              <div className="small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.result || t.prompt}</div>
+              <div className="small">{fmtDate(t.updatedAt || t.createdAt)}{count > 0 ? ` · ${count} asset${count === 1 ? '' : 's'}` : ''}</div>
+            </div>
+            <Chip tint={['succeeded'].includes(t.status) ? 'var(--success-soft)' : ['failed', 'cancelled'].includes(t.status) ? 'var(--danger-soft)' : ['waiting_approval', 'waiting_input'].includes(t.status) ? 'var(--violet-soft)' : 'var(--accent-soft)'}>{statusLabel(t.status)}</Chip>
+          </button>;
+        })}
+      </Card>
+
+      <div className="stack" style={{ gap: 16 }}>
+        {active && <Card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="between" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{active.title}</div>
+            <Chip tint={['succeeded'].includes(active.status) ? 'var(--success-soft)' : ['failed', 'cancelled'].includes(active.status) ? 'var(--danger-soft)' : 'var(--accent-soft)'}>{statusLabel(active.status)}</Chip>
+          </div>
+          <div className="muted">{active.prompt}</div>
+          {active.result && <div><div className="small" style={{ fontWeight: 600 }}>Result</div><div style={{ marginTop: 4 }}>{active.result}</div></div>}
+          {active.error && <div><div className="small" style={{ fontWeight: 600 }}>Error</div><div style={{ marginTop: 4, color: 'var(--danger,#b42318)' }}>{String(active.error)}</div></div>}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Btn small primary icon={ArrowRight} onClick={() => open({ type: 'task', taskId: active.id })}>Open task</Btn>
+            {active.actionId && <Btn small onClick={() => { const a = (workspace.actions || []).find((x: any) => x.id === active.actionId); if (a) open({ type: 'review', action: a as any }); }}>Open review</Btn>}
+          </div>
+        </Card>}
+
+        {active && <Card style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <SectionHeading title="Related assets" />
+          {artifacts.map(a => <div key={a.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
+            <div style={{ fontWeight: 500 }}>{a.title}</div>
+            <div className="muted">{a.summary || statusLabel(a.kind)}</div>
+            <div className="small">{statusLabel(a.kind)} · {fmtDate(a.createdAt)}</div>
+          </div>)}
+          {files.map((f: any) => <button key={f.id} onClick={() => open({ type: 'file', file: f })} style={{ width: '100%', textAlign: 'left', padding: '10px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
+            <FileText size={16} color="var(--accent)" />
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500 }}>{f.name}</div><div className="small">{f.source || 'File'} · {fmtDate(f.createdAt)}</div></div>
+            <ChevronRight size={14} color="var(--muted)" />
+          </button>)}
+          {relatedActions.map((a: any) => <button key={a.id} onClick={() => open({ type: 'review', action: a })} style={{ width: '100%', textAlign: 'left', padding: '10px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
+            <ShieldCheck size={16} color="var(--accent)" />
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500 }}>{a.title}</div><div className="small">Action · {statusLabel(a.status)}</div></div>
+            <ChevronRight size={14} color="var(--muted)" />
+          </button>)}
+          {relatedNotifications.map(n => <div key={n.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
+            <div style={{ fontWeight: 500 }}>{n.title}</div>
+            <div className="small">{n.body}</div>
+          </div>)}
+          {!artifacts.length && !files.length && !relatedActions.length && !relatedNotifications.length && <div className="muted">No related assets for this task yet.</div>}
+        </Card>}
+      </div>
+    </div>}
+  </div>;
+}
+
 export function MemoryScreen() {
   const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
   const [memory, setMemory] = useState('');
