@@ -3,8 +3,8 @@
 Runs **HelmUI stack** (Postgres + API + Web) and the **standalone KDE Computer** container from `kde-computer/README.md` simultaneously.
 
 > The two KDE runtimes are different containers:
-> - `helmui-desktop-1` (optional compose profile) — HelmUI-integrated desktop config
-> - `debian-kde` (standalone, per `kde-computer/README.md`) — independent KDE computer container
+> - `helmui-desktop-1` (optional compose profile) ï¿½ HelmUI-integrated desktop config
+> - `debian-kde` (standalone, per `kde-computer/README.md`) ï¿½ independent KDE computer container
 
 This one-command flow runs HelmUI + the standalone `debian-kde` container with **non-conflicting ports**.
 
@@ -19,10 +19,10 @@ docker compose up -d --build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; d
 ```
 
 ## What it does
-1. `docker compose up -d --build` — builds/starts HelmUI: `postgres`, `api`, `web`
-2. `docker build ... debian-kde` — builds standalone KDE image from `kde-computer/debian-kde.Dockerfile`
-3. `docker rm -f debian-kde` — replaces any existing standalone container
-4. `docker run ... debian-kde` — starts standalone KDE computer with its own name/ports/volume
+1. `docker compose up -d --build` ï¿½ builds/starts HelmUI: `postgres`, `api`, `web`
+2. `docker build ... debian-kde` ï¿½ builds standalone KDE image from `kde-computer/debian-kde.Dockerfile`
+3. `docker rm -f debian-kde` ï¿½ replaces any existing standalone container
+4. `docker run ... debian-kde` ï¿½ starts standalone KDE computer with its own name/ports/volume
 
 ## URLs
 | Service | URL |
@@ -86,3 +86,14 @@ docker compose --profile desktop up -d --build desktop   # optional
 # 4) Run HelmUI (API dev auto-runs DB migrations)
 pnpm dev
 ```
+
+
+
+
+docker compose down -v
+docker compose up -d postgres
+cd apps/api; pnpm db:migrate
+
+
+docker exec -i $(docker compose ps -q postgres) psql -U helm -d helm -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+cd apps/api; pnpm db:migrate
