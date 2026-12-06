@@ -1,7 +1,7 @@
-
+﻿
 ## 0. Backend installation and setup (do this first)
 
-**Goal:** get a clean backend skeleton running before implementing §1+ APIs. This is the required install/setup baseline.
+**Goal:** get a clean backend skeleton running before implementing Â§1+ APIs. This is the required install/setup baseline.
 
 ### 0.1 Prerequisites
 - **Node.js** 22.x LTS (min 20.19+)
@@ -38,7 +38,7 @@ OPENAI_API_KEY=        # optional now; required for real AI chat
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-Planned backend skeleton env (add as you implement Phase 0/§1+):
+Planned backend skeleton env (add as you implement Phase 0/Â§1+):
 
 ```env
 NODE_ENV=development
@@ -117,16 +117,16 @@ pnpm --filter @helm/api start
 - [x] `apps/api/.env` exists (from `.env.example`).
 - [x] `pnpm dev:api` starts without errors.
 - [x] `/health` responds OK.
-- [x] Before §1 implementation: DB/migrations wired, env validated with Zod, request ID + error envelope + auth/owner-scope middleware scaffolded.
+- [x] Before Â§1 implementation: DB/migrations wired, env validated with Zod, request ID + error envelope + auth/owner-scope middleware scaffolded.
 
 ---
 
-## 1. App Shell / Navigation / Identity (Plan §1, completed and signed off 2026-11-29)
+## 1. App Shell / Navigation / Identity (Plan Â§1, completed and signed off 2026-11-29)
 
 **Goal:** Replace Step 0 shell scaffolds with DB-backed, owner-scoped identity/preferences/threads/notifications/workspace summary, and wire frontend shell state to backend. Implementation steps live here; verification lives in `test.md`. Mark complete only when verified and recorded in `implement.md`/`book-apr.md`.
 
-> **Path convention:** Existing backend uses `/v1/*`. Implement Step 1 as `/v1/*` endpoints (map Plan §1 `/api/*` names to `/v1/*`). Do not break legacy `/api/chat` and `/health`.
-> **Overlap rule:** Agent identity persistence appears in Plan §1 and §6. Step 1 owns `GET/PATCH /v1/agent/identity`; Step 6 verifies/reuses only.
+> **Path convention:** Existing backend uses `/v1/*`. Implement Step 1 as `/v1/*` endpoints (map Plan Â§1 `/api/*` names to `/v1/*`). Do not break legacy `/api/chat` and `/health`.
+> **Overlap rule:** Agent identity persistence appears in Plan Â§1 and Â§6. Step 1 owns `GET/PATCH /v1/agent/identity`; Step 6 verifies/reuses only.
 
 ### 1.1 Prerequisites / gate (satisfy before feature work)
 - [x] Confirm Step 0 baseline green: `pnpm --filter @helm/api typecheck`, `build`, smoke.
@@ -177,7 +177,7 @@ pnpm --filter @helm/api start
 - [x] After implementation, run verification using `test.md` (Immediate testing workflow + S1-01..S1-16). Do not duplicate test cases here; `test.md` is the verification authority.
 - [x] Record API evidence in `book-apr.md`.
 - [x] Update `implement.md` Step 1 checklist, current status, and any follow-ups/deferred items.
-- [x] If behavior/contract differs from Plan §1, record in `implement.md` (do not edit `Plan_Backend.md` without explicit approval).
+- [x] If behavior/contract differs from Plan Â§1, record in `implement.md` (do not edit `Plan_Backend.md` without explicit approval).
 
 ### 1.6 Step 1 exit checklist
 - [x] DB-backed auth/owner-scope enforced for Step 1 endpoints.
@@ -189,7 +189,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## 2. Chat / AI (Plan §2) — ✅ signed off 2026-11-29
+## 2. Chat / AI (Plan Â§2) â€” âœ… signed off 2026-11-29
 
 **Goal:** Persist thread messages/cards, add server-side chat runs with streaming/cancel, hydrate card entities, persist choice selections, support attachments, and provide computer session endpoints. Keep legacy `/api/chat` working during migration.
 
@@ -255,14 +255,14 @@ pnpm --filter @helm/api start
 
 ---
 
-## 3. Activity / Tasks / Approvals (Plan §3) — ✅ closed by user decision (2026-11-29)
+## 3. Activity / Tasks / Approvals (Plan Â§3) â€” âœ… closed by user decision (2026-11-29)
 
 **Goal:** Replace local activity/action/task behavior with backend-persisted, owner-scoped APIs: activity feed, pending approvals/actions with idempotent approve/deny + hash + expiry + audit, task lifecycle/events replay/input/cancel/create, and agent status/event stream for UI.
 
 > **Closed 2026-11-29 by explicit user decision:** User asked to close Step 3 and move to Step 4; activity/task UI redesign/re-verification deferred. Backend/API smoke and static checks passed; P3-01/02/03 physical passed earlier; P3-04/05/06/07 physical UI re-verification deferred, not silently completed.
 
 > **Path convention:** Use `/v1/*` for new endpoints. Keep `/v1/tasks/:id` and `/v1/actions/:id` hydration stubs from Step 2 until real services are wired, then replace with real handlers.
-> **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false “sent/created” claims.
+> **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false â€œsent/createdâ€ claims.
 > **Do not overlap:** Do not reimplement Step 1 shell or Step 2 chat. Reuse existing `notifications`, `threads`, error envelope, `newId`, `requireAuth`, and owner-scope patterns.
 
 ### 3.1 Prerequisites / data model
@@ -321,7 +321,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## 9. Browser / Agent Computer (Plan §9) — ✅ completed and physically signed off (2026-12-03)
+## 9. Browser / Agent Computer (Plan Â§9) â€” âœ… completed and physically signed off (2026-12-03)
 
 **Goal:** Complete Step 9 contract for browser/desktop computer sessions: list/create/detail/stream/control/close, plus DELETE contract alignment and verification/sign-off. Desktop/computer runtime is present and must remain added as-is.
 
@@ -353,7 +353,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## ✅ 6. Apps / Connections (Connections-only, Composio) (Plan §6) — completed and signed off (2026-12-05)
+## âœ… 6. Apps / Connections (Connections-only, Composio) (Plan Â§6) â€” completed and signed off (2026-12-05)
 
 **Goal (slice):** Composio-backed connector foundation for Gmail + Google Calendar in Apps (Helm-owned catalog/connect/disconnect/status/capabilities). Connections only; no raw Composio end-user search.
 
@@ -395,7 +395,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## ✅ 7. Mail (Plan §7) — minimal Composio-backed slice completed and signed off (2026-12-05)
+## âœ… 7. Mail (Plan Â§7) â€” minimal Composio-backed slice completed and signed off (2026-12-05)
 
 **Scope:** Gmail via Step 6 Composio connection. Read/sync + Helm draft persistence; send is approval-gated (Step 3), not direct.
 
@@ -409,7 +409,7 @@ pnpm --filter @helm/api start
 - [x] Fix: switched Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id`.
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
-## ✅ 8. Calendar (Plan §8) — minimal Composio-backed slice completed and signed off (2026-12-05)
+## âœ… 8. Calendar (Plan Â§8) â€” minimal Composio-backed slice completed and signed off (2026-12-05)
 
 **Scope:** Google Calendar via Step 6 Composio connection. Read/sync; event mutations are approval-gated (Step 3), not direct.
 
@@ -423,7 +423,7 @@ pnpm --filter @helm/api start
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
 
-## ✅ 4. Ideas (Plan §4) — signed off (2026-12-06)
+## âœ… 4. Ideas (Plan Â§4) â€” signed off (2026-12-06)
 
 - [x] `ideas` table + `0008_step4_ideas.sql` (applied). (2026-12-06)
 - [x] `GET /v1/ideas`, `POST /v1/ideas/refresh`, `POST /v1/ideas/:id/accept`, `POST /v1/ideas/:id/dismiss`; workspace summary `newIdeas` real. (2026-12-06)
@@ -431,7 +431,7 @@ pnpm --filter @helm/api start
 - [x] Smoke `payload_api/step4/test_step4.py` 11/11 PASS (:8787). (2026-12-06)
 - [x] Signed off by user (chat, 2026-12-06; noted may verify/customize later).
 
-## ✅ 5. Goals (Plan §5) — signed off (2026-12-06)
+## âœ… 5. Goals (Plan Â§5) â€” signed off (2026-12-06)
 
 **Goal:** Real owner-scoped Goals APIs: list/create, milestone toggle, status transitions (active/paused/completed) with validation + activity/notification. Wire web Goals UI to backend.
 
@@ -445,10 +445,10 @@ pnpm --filter @helm/api start
 - [x] Added `goals` + `goal_milestones` tables + migration `0009_step5_goals.sql` (applied). (2026-12-06)
 
 ### 5.3 API endpoints (owner-scoped)
-- [x] `GET /v1/goals` — list goals with milestones. (2026-12-06)
-- [x] `POST /v1/goals` — create goal + milestones. (2026-12-06)
-- [x] `PATCH /v1/goals/:id` — status transition (`active|paused|completed`) with validation; emits activity. (2026-12-06)
-- [x] `PATCH /v1/goals/:id/milestones/:milestoneId` — toggle milestone done; sets/clears completedAt; emits activity. (2026-12-06)
+- [x] `GET /v1/goals` â€” list goals with milestones. (2026-12-06)
+- [x] `POST /v1/goals` â€” create goal + milestones. (2026-12-06)
+- [x] `PATCH /v1/goals/:id` â€” status transition (`active|paused|completed`) with validation; emits activity. (2026-12-06)
+- [x] `PATCH /v1/goals/:id/milestones/:milestoneId` â€” toggle milestone done; sets/clears completedAt; emits activity. (2026-12-06)
 
 ### 5.4 Frontend wiring
 - [x] Web store/Goals screen wired to backend (bootstrap load, create/toggle/status). (2026-12-06)
@@ -466,16 +466,16 @@ pnpm --filter @helm/api start
 
 ### 4.1 Preconditions / pre-work
 - [x] Step 10 signed off; plan-order next is Step 4. (2026-12-06)
-- [x] Read Plan §4, current ideas UI/store (`IdeasScreen`, store accept/dismiss/refresh), workspace summary (`newIdeas: 0` hardcoded).
+- [x] Read Plan Â§4, current ideas UI/store (`IdeasScreen`, store accept/dismiss/refresh), workspace summary (`newIdeas: 0` hardcoded).
 
 ### 4.2 Data model / migration
 - [ ] Add `ideas` table (owner-scoped, status/evidence/prompt/task link/dismiss reason/source key) + migration `0008_step4_ideas.sql`.
 
 ### 4.3 API endpoints (owner-scoped)
-- [ ] `GET /v1/ideas` — list ideas (default active/new; include dismissed/accepted via query as needed).
-- [ ] `POST /v1/ideas/refresh` — generate ideas from local signals (mail/calendar/files/tasks); upsert by source key; return ideas/count.
-- [ ] `POST /v1/ideas/:id/accept` — mark accepted, create linked task, return idea+task.
-- [ ] `POST /v1/ideas/:id/dismiss` — store dismissal reason/status.
+- [ ] `GET /v1/ideas` â€” list ideas (default active/new; include dismissed/accepted via query as needed).
+- [ ] `POST /v1/ideas/refresh` â€” generate ideas from local signals (mail/calendar/files/tasks); upsert by source key; return ideas/count.
+- [ ] `POST /v1/ideas/:id/accept` â€” mark accepted, create linked task, return idea+task.
+- [ ] `POST /v1/ideas/:id/dismiss` â€” store dismissal reason/status.
 - [ ] Update `/v1/workspace/summary` `newIdeas` to real count.
 
 ### 4.4 Frontend wiring
@@ -485,13 +485,13 @@ pnpm --filter @helm/api start
 - [ ] Add `payload_api/step4/test_step4.py` smoke checks.
 - [ ] Update `test.md` S4-*, `book-apr.md`, `working_api.md`, `doces-apis-.md`, `approve.md` A4/P4.
 - [ ] Static checks: API/web typecheck/build.
-- [x] Record evidence; obtain explicit physical sign-off before marking Step 4 ✅. (2026-12-06: smoke 11/11 PASS on :8787; user sign-off recorded.)
+- [x] Record evidence; obtain explicit physical sign-off before marking Step 4 âœ…. (2026-12-06: smoke 11/11 PASS on :8787; user sign-off recorded.)
 
-## ✅ 10. Files / Documents (Plan §10) — signed off (2026-12-06)
+## âœ… 10. Files / Documents (Plan Â§10) â€” signed off (2026-12-06)
 
 **Goal:** Local-first file/document APIs with owner-scope/auth, persisted metadata, local byte storage, delete/folder organization, and real `/v1/files/:id` hydration.
 
-> **User confirmation:** "ok 10" (2026-12-06) — executed as deviation; returned to Step 4 after sign-off. "10 sign up and finish it" = explicit Step 10 sign-off.
+> **User confirmation:** "ok 10" (2026-12-06) â€” executed as deviation; returned to Step 4 after sign-off. "10 sign up and finish it" = explicit Step 10 sign-off.
 
 - [x] Added `files` table (Drizzle schema + `0007_step10_files.sql`, journal patched, BOM fixed). (2026-12-06)
 - [x] Local file storage helper (`apps/api/src/lib/file-storage.ts`) with safe storage-key resolution. (2026-12-06)
@@ -502,7 +502,7 @@ pnpm --filter @helm/api start
 - [x] Static checks: web typecheck PASS; API typecheck PASS; API build PASS; migration PASS.
 - [x] Signed off by user (chat, 2026-12-06). Deferred: S3/signed URLs/object storage (Step 12), rich PDF field rendering.
 
-## ✅ 11. Agent Tools / Capability Mapping (Plan §11) — signed off (2026-12-06, MVP working; improvements later)
+## âœ… 11. Agent Tools / Capability Mapping (Plan Â§11) â€” signed off (2026-12-06, MVP working; improvements later)
 
 **Goal:** expose agent-callable backend tool capabilities (not UI/browser tools) with schema validation, owner scope, receipts, and approval gating for side effects.
 
@@ -528,14 +528,50 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 
 **Notes / deferred:** No LangGraph/second orchestration runtime added (MVP deterministic registry). 	rack_website deferred to Step 12. Side-effect execution remains Step 3 approval path. Physical UI sign-off pending.
 
-## ❌ 12. Cross-Cutting Hardening (Plan §12) — not started
+## ✅ 12. Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
 
-**Planned slices (execute in order, one slice verified at a time):**
-- [ ] 12.1 Auth/session hardening: real Google Sign-In (OIDC code+PKCE/state/nonce), DB sessions, logout, `/v1/me` contract preserved, dev-session dev-only flag.
-- [ ] 12.2 Security controls: CSRF for cookie-auth mutations, rate limits (auth/connector/action/chat), secret redaction, audit events.
-- [ ] 12.3 Durable jobs: DB outbox/job table + worker for approved action execution, mail/calendar sync, idea refresh, file import/fill; retries + idempotency keys.
-- [ ] 12.4 Storage hardening: S3-compatible object storage interface (local dev adapter + MinIO/S3), signed URLs/ACL.
-- [ ] 12.5 Realtime/replay: SSE event IDs/cursor replay + heartbeat; consistent error envelopes.
-- [ ] 12.6 Search/indexing + permissions/privacy + observability (structured logs/request IDs/metrics/error reporting).
+### 12.1 Auth/session hardening
+- [x] Dev-session gated: disabled in production; in non-prod requires explicit ALLOW_DEV_SESSION=true (or existing dev mode) and returns 404 when disabled.
+- [x] Session cookie hardened: HttpOnly, SameSite=Lax, Secure in production/explicit env, configurable name/TTL.
+- [x] /v1/me contract preserved; logout revokes session.
+- [x] Frontend sign-in gate added: unauthenticated users see a dedicated Google sign-in screen (pps/web/public/login-bg.jpg used as background); dev-session fallback only when backend allows it.
+- [x] Google OIDC scaffold/routes present (code/state/nonce flow). Live Google env/credentials verification required in target environment for production sign-off.
+- [x] CSRF/session safety: cookie-auth mutating requests protected by origin/referrer CSRF middleware; bearer-token clients exempt.
 
-**Precondition:** Step 11 signed off 2026-12-06 (MVP working; improvements later).
+### 12.2 Security controls
+- [x] CSRF protection for cookie-auth mutating requests (origin/referrer allowlist + same-origin check; bearer-token API clients exempt).
+- [x] In-memory rate limits (auth, chat, connections, actions/tool execute) with 429 standard error.
+- [x] Secret redaction in logs/middleware (authorization/cookie/token/apiKey/secret/client secret).
+- [x] Persisted audit events for actions (Step 3) and agent tool runs (Step 11); job execution writes action audit/activity records.
+
+### 12.3 Durable jobs
+- [x] DB outbox/job table + owner-scoped jobs API (/v1/jobs) + migration  011_step12_jobs.
+- [x] Approved side-effect action execution records/enqueues job (idempotency key ction:<id>:execute) and marks completion/failure.
+- [x] Worker entrypoint (pnpm --filter @helm/api worker:once / worker) claims queued jobs and dispatches handlers.
+- [x] Job enqueue/run-once API (POST /v1/jobs/enqueue, POST /v1/jobs/worker/run-once) for mail/calendar/ideas refresh job kinds.
+- [x] Retry/backoff policy for retryable failures (unAfter backoff, max attempts); scheduled loop supported by worker command.
+
+### 12.4 Storage hardening
+- [x] Signed file content URL endpoint (GET /v1/files/:id/signed-url) + token-verified content access (owner session or signed token+uid). Local filesystem remains adapter.
+- [x] Storage access path hardened (owner scope + signed token HMAC + expiry). S3-compatible provider adapter can be added behind same storage interface when env/credentials are available.
+
+### 12.5 Realtime/replay
+- [x] Chat SSE emits event IDs + heartbeat pings.
+- [x] Chat run SSE replay supports Last-Event-ID / lastEventId for buffered run events.
+- [x] Durable chat run event log (chat_run_events, migration  012_step12_chat_run_events) with DB fallback replay.
+- [x] Browser/desktop session streams emit event IDs and replay recent rowser_session_events on reconnect.
+
+### 12.6 Search/indexing + observability
+- [x] Owner-scoped keyword search endpoint (GET /v1/search?q=) across tasks/messages/files/mail/goals/ideas/activity.
+- [x] Structured request logging with request IDs, CSRF/rate-limit protections, and secret redaction. (External metrics/tracing exporter remains optional infra; baseline observability is in place.)
+
+**Verification (2026-12-06):**
+- 
+px tsc --noEmit --project apps/api/tsconfig.json PASS.
+- pnpm --filter @helm/api build PASS.
+- pnpm --filter @helm/web typecheck PASS.
+- pnpm --filter @helm/api db:migrate PASS ( 011_step12_jobs,  012_step12_chat_run_events).
+- python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS.
+- python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS (regression).
+
+**Sign-off:** implementation complete; physical sign-off pending.

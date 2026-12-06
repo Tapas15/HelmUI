@@ -210,6 +210,19 @@ browserRouter.get("/sessions/:id/stream", requireAuth, async (req, res, next) =>
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders?.();
     let closed = false;
+    let seq = 0;
+    const lastEventId = String(req.header("Last-Event-ID") || req.query.lastEventId || "");
+    if (lastEventId) {
+      const rows = await getDb().select().from(browserSessionEvents).where(and(eq(browserSessionEvents.sessionId, id), eq(browserSessionEvents.userId, userId))).orderBy(desc(browserSessionEvents.createdAt)).limit(50);
+      for (const ev of rows.reverse()) {
+        seq += 1;
+        const eventId = `${ev.createdAt.getTime()}-${ev.id}`;
+        if (lastEventId && eventId <= lastEventId) continue;
+        res.write(`id: ${eventId}\n`);
+        res.write(`event: session.event\n`);
+        res.write(`data: ${JSON.stringify({ event: { id: ev.id, kind: ev.kind, title: ev.title, detail: ev.detail, metadata: ev.metadata ?? {}, createdAt: ev.createdAt.toISOString() } })}\n\n`);
+      }
+    }
     const send = async (event: string) => {
       if (closed) return;
       const [row] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, id), eq(browserSessions.userId, userId))).limit(1);
@@ -218,20 +231,15 @@ browserRouter.get("/sessions/:id/stream", requireAuth, async (req, res, next) =>
         res.write(`data: ${JSON.stringify({ error: { code: "not_found", message: "Browser session not found", retryable: false } })}\n\n`);
         return;
       }
+      seq += 1;
+      res.write(`id: ${Date.now()}-${seq}\n`);
       res.write(`event: ${event}\n`);
       res.write(`data: ${JSON.stringify({ session: toDto(row) })}\n\n`);
     };
     await send("snapshot");
-    const heartbeat = setInterval(() => {
-      if (closed) return;
-      res.write(`: heartbeat ${Date.now()}\n\n`);
-    }, 15000);
+    const heartbeat = setInterval(() => { if (closed) return; res.write(`: heartbeat ${Date.now()}\n\n`); }, 15000);
     const poll = setInterval(() => { void send("session.updated"); }, 2000);
-    req.on("close", () => {
-      closed = true;
-      clearInterval(heartbeat);
-      clearInterval(poll);
-    });
+    req.on("close", () => { closed = true; clearInterval(heartbeat); clearInterval(poll); });
   } catch (err) { next(err); }
 });
 

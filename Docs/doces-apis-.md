@@ -642,3 +642,13 @@ Evidence: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api
 
 Notes: `propose_event` creates approval-gated Step 3 `calendar.create` action (no direct mutation). `track_website` returns 501 deferred to Step 12. Deterministic registry MVP; no LangGraph/second orchestration.
 Chat wiring (2026-12-06): `/v1/chat/runs` dispatches Step 11 tool manifests to the same executor; deterministic chat commands `/tool <name> <json>` and shortcuts (`create goal: ...`, `list goals/tasks`, `search email: ...`, `remember: ...`, `open <screen>`) execute real tools without LLM key. Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
+
+
+## Step 12 — Cross-Cutting Hardening (implementation complete, pending physical sign-off) (2026-12-06)
+
+- Auth/session: dev-session gated (ALLOW_DEV_SESSION), /v1/me preserved, cookie hardening, CSRF for cookie-auth mutations, Google OIDC scaffold present.
+- Jobs: GET/POST /v1/jobs* + POST /v1/jobs/enqueue + POST /v1/jobs/worker/run-once; worker handles action execution + mail/calendar/ideas refresh with retry/backoff.
+- Storage: GET /v1/files/:id/signed-url + tokenized /v1/files/:id/content access (owner or signed token+uid).
+- Realtime/replay: chat SSE IDs/heartbeat + durable chat_run_events replay (Last-Event-ID/DB fallback); browser/desktop SSE IDs + recent event replay.
+- Search: GET /v1/search?q= owner-scoped keyword search (tasks/messages/files/mail/goals/ideas/activity).
+- Evidence: Step 12 smoke 12/12 PASS on :8799; Step 11 regression 12/12 PASS.

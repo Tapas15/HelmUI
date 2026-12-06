@@ -147,8 +147,15 @@ function getSessionTokenFromCookieHeader(header: string | undefined, name: strin
   return undefined;
 }
 
+function devSessionEnabled() {
+  if (env.NODE_ENV === "production") return false;
+  if (env.ALLOW_DEV_SESSION === "true") return true;
+  if (env.ALLOW_DEV_SESSION === "false") return false;
+  return env.NODE_ENV === "development" || env.NODE_ENV === "test";
+}
+
 authRouter.post("/dev-session", (req, res, next) => {
-  if (env.NODE_ENV === "production") {
+  if (!devSessionEnabled()) {
     return next(new AppError({ code: "not_found", message: "Route not found", status: 404, retryable: false }));
   }
   const parsed = devSessionSchema.safeParse(req.body ?? {});

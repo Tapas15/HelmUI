@@ -183,13 +183,24 @@
 
 Notes: deterministic registry (no LangGraph/second orchestration). 	rack_website returns 501 deferred to Step 12.
 
-## Step 12 - Cross-Cutting Hardening (Plan §12) — not started
+## Step 12 - Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
 
-| Status | Area | Planned |
-|---|---|---|
-| ❌ | Auth/session | Google Sign-In OIDC, DB sessions, logout, dev-session dev-only |
-| ❌ | Security | CSRF, rate limits, redaction, audit hardening |
-| ❌ | Jobs | DB outbox/worker (Temporal adapter later) |
-| ❌ | Storage | S3-compatible storage + signed URLs/ACL |
-| ❌ | Realtime | SSE replay/cursor/heartbeat |
-| ❌ | Search/obs | Search/indexing, structured logs/request IDs/metrics |
+**Preconditions:** Step 11 signed off (2026-12-06). Step 12 code implemented locally.
+
+| Status | Method | Path | Notes |
+|---|---|---|---|
+| ✅ | POST | /v1/auth/dev-session | Gated: prod disabled; non-prod requires ALLOW_DEV_SESSION=true (or dev/test). |
+| ✅ | GET | /v1/me | Contract preserved. |
+| ✅ | POST | /v1/chat/runs | CSRF-protected for cookie auth; SSE emits IDs + heartbeat; durable run events persisted. |
+| ✅ | GET | /v1/chat/runs/:runId | SSE replay via Last-Event-ID/lastEventId (buffer + DB fallback). |
+| ✅ | GET | /v1/search?q= | Owner-scoped keyword search across tasks/messages/files/mail/goals/ideas/activity. |
+| ✅ | GET | /v1/jobs | Owner-scoped job list. |
+| ✅ | GET | /v1/jobs/:id | Owner-scoped job detail. |
+| ✅ | POST | /v1/jobs/enqueue | Enqueue mail.sync|calendar.sync|ideas.refresh (owner-scoped). |
+| ✅ | POST | /v1/jobs/worker/run-once | Claims/runs one queued job (owner-scoped trigger for controlled runs). |
+| ✅ | GET | /v1/files/:id/signed-url | Issues signed HMAC token URL (expiry). |
+| ✅ | GET | /v1/files/:id/content | Owner session or signed token+uid access; raw bytes. |
+| ✅ | GET | /v1/browser/sessions/:id/stream | SSE IDs + recent event replay on reconnect. |
+| ✅ | GET | /v1/computer/sessions/:id/stream | SSE IDs + recent event replay on reconnect. |
+
+**Notes:** CSRF/rate-limit/redaction active. Worker supports retry/backoff and worker loop/worker:once. Live Google OIDC prod env/credentials and S3 production credentials require environment setup.

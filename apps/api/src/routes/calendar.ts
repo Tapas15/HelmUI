@@ -8,6 +8,7 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
 import { composioConfigured, providerAuthConfigId } from "../lib/connectors.js";
+import { syncCalendarForUser } from "../lib/sync-jobs.js";
 
 export const calendarRouter = Router();
 
@@ -90,29 +91,12 @@ calendarRouter.get("/events", requireAuth, async (req, res, next) => {
 
 calendarRouter.post("/sync", requireAuth, async (req, res, next) => {
   try {
-    const userId = req.user!.id;
-    if (!composioConfigured() || !providerAuthConfigId("google-calendar")) {
-      throw new AppError({ code: "connection_not_configured", message: "Google Calendar connector is not configured (Composio key/auth config missing)", status: 503, retryable: false });
-    }
-    let result: any;
-    try {
-      result = await composioExecute(userId, "GOOGLECALENDAR_FIND_EVENT", { max_results: 50 });
-    } catch {
-      result = await composioExecute(userId, "GOOGLECALENDAR_EVENTS_LIST", { max_results: 50 });
-    }
-    const items = Array.isArray(result?.data?.items) ? result.data.items
-      : Array.isArray(result?.data?.events) ? result.data.events
-      : Array.isArray(result?.data) ? result.data
-      : Array.isArray(result?.items) ? result.items
-      : [];
-    const mapped = items.map((e: any) => mapEvent(userId, e));
-    for (const row of mapped) {
-      if (!row.providerEventId) continue;
-      await getDb().insert(calendarEventsCache).values(row).onConflictDoNothing();
-    }
-    await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: "Calendar synced", detail: `Fetched ${mapped.length} event(s) from Google Calendar connector.`, status: "info", actionId: null, taskId: null, metadata: { count: mapped.length, provider: "google-calendar" } });
-    res.json({ ok: true, count: mapped.length });
-  } catch (err) { next(err); }
+    const out = await syncCalendarForUser(req.user!.id);
+    res.json(out);
+  } catch (err: any) {
+    if (String(err?.message || "").includes("not configured")) return next(new AppError({ code: "connection_not_configured", message: err.message, status: 503, retryable: false }));
+    next(err);
+  }
 });
 
 calendarRouter.get("/events/:id", requireAuth, async (req, res, next) => {

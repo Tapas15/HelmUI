@@ -240,8 +240,35 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   files: { title: 'Files', subtitle: 'Documents, forms and filled copies.', Screen: FilesScreen },
 };
 
+function SignInScreen() {
+  const { toast, notify } = useStore() as any;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  return (
+    <div style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:24,position:'relative',overflow:'hidden',background:'#efe7db'}}>
+      <img src="/login-bg.jpg" alt="" aria-hidden style={{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',filter:'saturate(0.85) contrast(0.96) brightness(0.92)'}} />
+      <div style={{position:'absolute',inset:0,background:'linear-gradient(180deg, rgba(24,20,16,.18), rgba(24,20,16,.38))'}} />
+      <div style={{position:'relative',width:'min(460px, 100%)',padding:'28px 28px 24px',borderRadius:28,background:'rgba(255,250,242,.88)',backdropFilter:'blur(18px)',boxShadow:'0 24px 80px rgba(20,16,12,.22)',border:'1px solid rgba(255,255,255,.45)'}}>
+        <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:18}}>
+          <Mascot size={56} variant="sky" />
+          <div>
+            <div style={{fontSize:28,lineHeight:'32px',fontWeight:700,color:'#2b241d',letterSpacing:'-0.02em'}}>Helm</div>
+            <div style={{fontSize:14,color:'#6b6258',marginTop:4}}>Your calm workspace for work that matters.</div>
+          </div>
+        </div>
+        <div style={{fontSize:14,lineHeight:'22px',color:'#5f564d',marginBottom:22}}>Sign in to access your chats, tasks, mail, calendar, files, and connected tools.</div>
+        {toast && <div style={{marginBottom:14,padding:'10px 12px',borderRadius:12,background:'rgba(180,35,24,.08)',color:'#8a2d24',fontSize:13,lineHeight:'18px',border:'1px solid rgba(180,35,24,.12)'}}>{toast}</div>}
+        <button onClick={() => { window.location.href = '/v1/auth/google/start?next=' + next; }} style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:12,padding:'14px 18px',borderRadius:16,border:'1px solid #d8d1c7',background:'#fffdf9',color:'#2b241d',fontSize:15,fontWeight:600,cursor:'pointer',boxShadow:'0 2px 8px rgba(20,16,12,.06)'}}>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62Z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.97 10.71A5.41 5.41 0 0 1 3.69 9c0-.59.1-1.16.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33Z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33c.71-2.13 2.69-3.71 5.03-3.71Z"/></svg>
+          Continue with Google
+        </button>
+        <div style={{marginTop:16,fontSize:12,lineHeight:'18px',color:'#7a7268',textAlign:'center'}}>By continuing, you agree to use Helm with your connected account.</div>
+      </div>
+    </div>
+  );
+}
+
 export default function AppShell() {
-  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, deleteThread, theme, setTheme, setComputerTab, computeMode, setComputeMode } = useStore();
+  const { section, navigate, agent, workspace, open, detail, toast, notify, threads, threadId, setThreadId, newThread, renameThread, archiveThread, deleteThread, theme, setTheme, setComputerTab, computeMode, setComputeMode, authRequired, shellReady } = useStore();
   const device = useDevice();
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -322,6 +349,8 @@ export default function AppShell() {
       <button type="button" className={`compute-switch-btn ${computeMode === 'browser' ? 'active' : ''}`} style={{minHeight:28,padding:'4px 12px',border:0,borderRadius:999,background: computeMode === 'browser' ? 'var(--surface)' : 'transparent',color: computeMode === 'browser' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:700,cursor:'pointer',boxShadow: computeMode === 'browser' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('browser')}>Browser</button>
     </div>
   </div>;
+
+  if (authRequired && shellReady) return <SignInScreen />;
 
   return <div className="app-shell">
     {/* Sidebar on wide screens: the same destinations and side chats as the original menu */}

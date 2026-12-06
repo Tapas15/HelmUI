@@ -574,3 +574,67 @@ export const agentToolRuns = pgTable("agent_tool_runs", {
   userToolIdx: index("agent_tool_runs_user_tool_idx").on(table.userId, table.toolName),
 }));
 
+export const chatRunEvents = pgTable("chat_run_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => chatRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  event: varchar("event", { length: 120 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runSeqIdx: index("chat_run_events_run_seq_idx").on(table.runId, table.seq),
+}));
+
+export const jobs = pgTable("jobs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 120 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  result: jsonb("result").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  runAfter: timestamp("run_after", { withTimezone: true }).notNull().defaultNow(),
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
+  lockedBy: varchar("locked_by", { length: 120 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (table) => ({
+  statusRunAfterIdx: index("jobs_status_run_after_idx").on(table.status, table.runAfter),
+  userCreatedIdx: index("jobs_user_created_idx").on(table.userId, table.createdAt),
+}));
+
+export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
+  task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
+  user: one(users, { fields: [taskEvents.userId], references: [users.id] }),
+}));
+
+export const authAccountsRelations = relations(authAccounts, ({ one }) => ({
+  user: one(users, { fields: [authAccounts.userId], references: [users.id] }),
+}));
+
+
+export const browserSessionsRelations = relations(browserSessions, ({ one, many }) => ({
+  user: one(users, { fields: [browserSessions.userId], references: [users.id] }),
+  thread: one(threads, { fields: [browserSessions.threadId], references: [threads.id] }),
+  events: many(browserSessionEvents),
+}));
+
+export const browserSessionEventsRelations = relations(browserSessionEvents, ({ one }) => ({
+  session: one(browserSessions, { fields: [browserSessionEvents.sessionId], references: [browserSessions.id] }),
+  user: one(users, { fields: [browserSessionEvents.userId], references: [users.id] }),
+}));
+
+export const connectionsRelations = relations(connections, ({ one, many }) => ({
+  user: one(users, { fields: [connections.userId], references: [users.id] }),
+  authStates: many(connectionAuthStates),
+}));
+
+export const connectionAuthStatesRelations = relations(connectionAuthStates, ({ one }) => ({
+  user: one(users, { fields: [connectionAuthStates.userId], references: [users.id] }),
+  connection: one(connections, { fields: [connectionAuthStates.connectionId], references: [connections.id] }),
+}));

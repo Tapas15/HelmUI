@@ -30,6 +30,8 @@ const EnvSchema = z.object({
   GOOGLE_OAUTH_REDIRECT_URL: z.string().optional(),
   AUTH_COOKIE_NAME: z.string().default("helm_session"),
   AUTH_COOKIE_SECURE: z.string().optional(),
+  ALLOW_DEV_SESSION: z.enum(["true","false"]).optional(),
+  CSRF_ENFORCE: z.enum(["true","false"]).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

@@ -8,6 +8,7 @@ import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { executeApprovedAction } from "../lib/executors.js";
+import { enqueueJob, completeJob, failJob } from "../lib/jobs.js";
 
 export const actionsRouter = Router();
 
@@ -211,19 +212,26 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     }
 
     // Approve: execute mail/calendar via connector when configured; otherwise record explicit safe outcome.
+    // Step 12: queue durable job record for side effects (executed inline now; worker can replay later).
     let status: "succeeded" | "outcome_unknown" | "failed" = "succeeded";
     let result = "Approved.";
     let execMeta: Record<string, unknown> = {};
-    if (["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind)) {
+    let jobId: string | null = null;
+    const isSideEffect = ["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind);
+    if (isSideEffect) {
+      const job = await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
+      jobId = (job as any).id || null;
       try {
         const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
         status = out.status;
         result = out.result;
-        execMeta = out.metadata || {};
+        execMeta = { ...(out.metadata || {}), jobId };
+        if (jobId) await completeJob(jobId, { status, result, ...execMeta });
       } catch (e: any) {
         status = "failed";
         result = e?.message || "Approved but execution failed.";
-        execMeta = { code: e?.code, retryable: e?.retryable };
+        execMeta = { code: e?.code, retryable: e?.retryable, jobId };
+        if (jobId) await failJob(jobId, String(result), { retry: !!e?.retryable, attempts: 1, maxAttempts: 5 });
       }
     }
     await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: status === "failed" ? result : null }).where(eq(actions.id, id));

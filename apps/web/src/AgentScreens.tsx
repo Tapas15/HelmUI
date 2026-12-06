@@ -281,8 +281,10 @@ const defaultOrgSettings = (profile: { name: string; email: string }): OrgSettin
   members: [{ id: 'me', name: profile.name || 'User', email: profile.email || '', role: 'Owner' }],
   mandatory2fa: false, ssoEnabled: false, auditAllActions: true, ipAllowlist: '', recoveryEmail: profile.email || '',
 });
-const loadOrgSettings = (profile: { name: string; email: string }): OrgSettings => {
-  try { const raw = localStorage.getItem(ORG_SETTINGS_KEY); if (!raw) return defaultOrgSettings(profile); return { ...defaultOrgSettings(profile), ...(JSON.parse(raw) as Partial<OrgSettings>) }; } catch { return defaultOrgSettings(profile); }
+const loadOrgSettings = (profile: { name: string; email: string }, prefs?: any): OrgSettings => {
+  const fromPrefs = prefs?.orgSettings && typeof prefs.orgSettings === 'object' ? prefs.orgSettings : null;
+  if (fromPrefs) return { ...defaultOrgSettings(profile), ...(fromPrefs as Partial<OrgSettings>) };
+  return defaultOrgSettings(profile);
 };
 const slugOk = (s: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 const autonomyMeta: Record<OrgSettings['autonomy'], { label: string; boundary: string }> = {
@@ -303,8 +305,8 @@ export function AppsScreen() {
   const [tab, setTab] = useState<'apps' | 'settings'>('apps');
   const [settingsTab, setSettingsTab] = useState<'general' | 'members' | 'security' | 'billing' | 'audit'>('general');
   const [query, setQuery] = useState('');
-  const [settings, setSettings] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile));
-  const [draft, setDraft] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile));
+  const [settings, setSettings] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile, (workspace as any).preferences));
+  const [draft, setDraft] = useState<OrgSettings>(() => loadOrgSettings(workspace.profile, (workspace as any).preferences));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'Admin' | 'Member'>('Member');
@@ -315,7 +317,7 @@ export function AppsScreen() {
   const [connectionsLoading, setConnectionsLoading] = useState(false);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
 
-  useEffect(() => { const loaded = loadOrgSettings(workspace.profile); setSettings(loaded); setDraft(loaded); }, [workspace.profile.email, workspace.profile.name]);
+  useEffect(() => { const loaded = loadOrgSettings(workspace.profile, (workspace as any).preferences); setSettings(loaded); setDraft(loaded); }, [workspace.profile.email, workspace.profile.name, (workspace as any).preferences]);
 
   const loadConnections = async (q = query) => {
     setConnectionsLoading(true);
@@ -372,7 +374,7 @@ export function AppsScreen() {
     } finally { setBusyProvider(null); }
   };
 
-  const saveSettings = () => {
+  const saveSettings = async () => {
     const e: Record<string, string> = {};
     if (!draft.orgName.trim()) e.orgName = 'Organization name is required.';
     if (!draft.workspaceSlug.trim()) e.workspaceSlug = 'Workspace slug is required.';
@@ -385,7 +387,10 @@ export function AppsScreen() {
     setErrors(e);
     if (Object.keys(e).length) return;
     const next = { ...draft, orgName: draft.orgName.trim(), workspaceSlug: draft.workspaceSlug.trim(), recoveryEmail: draft.recoveryEmail.trim(), ipAllowlist: draft.ipAllowlist.trim() };
-    try { localStorage.setItem(ORG_SETTINGS_KEY, JSON.stringify(next)); setSettings(next); setDraft(next); notify('Settings saved locally. Backend persistence not implemented yet.'); } catch { notify('Could not save settings locally.'); }
+    try {
+      await api.patch('/v1/me/preferences', { orgSettings: next });
+      setSettings(next); setDraft(next); notify('Settings saved.');
+    } catch { notify('Could not save settings.'); }
   };
 
   const inviteMember = () => {

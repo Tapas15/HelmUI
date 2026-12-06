@@ -31,8 +31,8 @@ type Ctx = {
 };
 
 const Store = createContext<Ctx | null>(null);
-const ls = <T,>(k: string, fallback: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
-const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const ls = <T,>(_k: string, fallback: T): T => fallback;
+const save = (_k: string, _v: unknown) => {};
 
 function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id ? fn(t) : t); }
 function makeArtifact(taskId: string, kind: AgentArtifact['kind'], title: string, summary: string, data: Record<string, unknown>): AgentArtifact { return { id: uid('art'), taskId, kind, title, summary, data, createdAt: nowIso() }; }
@@ -119,6 +119,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
+  const [authRequired, setAuthRequired] = useState(false);
   const backendUnavailableRef = useRef(false);
   const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
   const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');
@@ -136,7 +137,7 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
     setThemeState(me.preferences?.theme || 'sand');
-    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
       identity: { ...a.identity, ...me.identity },
@@ -202,10 +203,18 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Dev convenience fallback (keeps existing local flow working). Real Google session is preferred when present.
-        await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
-        me = await api.get<MePayload>('/v1/me');
+        // Step 12: show sign-in screen. Dev-session fallback only when explicitly available.
+        const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
+        if (dev && dev.ok) {
+          me = await api.get<MePayload>('/v1/me');
+        } else {
+          setAuthRequired(true);
+          setShellError(undefined);
+          setShellReady(true);
+          return;
+        }
       }
+      setAuthRequired(false);
       const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
@@ -709,13 +718,14 @@ export function Provider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    shellReady, shellError,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError, computerTab, desktopMinimized]); // eslint-disable-line react-hooks/exhaustive-deps
+    shellReady, shellError, authRequired,
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError, authRequired, computerTab, desktopMinimized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }
 
 export function useStore() { const ctx = useContext(Store); if (!ctx) throw new Error('Store unavailable'); return ctx; }
+
 
 
 

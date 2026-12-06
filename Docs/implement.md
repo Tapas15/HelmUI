@@ -101,16 +101,17 @@
 - **Mapped tools:** `read_email`, `search_email`, `draft_email` (draft only), `create_goal`, `list_goals`, `list_tasks`, `remember` (local memory/activity record), `open_screen` (client action), `propose_event` (creates approval-gated `calendar.create` Step 3 action).
 - **Deferred/follow-up:** `track_website` (501, needs Step 12 worker/monitor). No LangGraph runtime added. User signed off MVP as working; noted improvements to fix later.
 
-## ❌ Step 12 - Cross-Cutting Backend Requirements (Plan_Backend.md §12)
-- ❌ Auth/session hardening (real Google Sign-In for Helm app access; dev-session dev-only/prod-disabled)
-- ❌ Persistence replaces localStorage as source of truth
-- ❌ Realtime + replay
-- ❌ Action safety/idempotency/audit (extend to real external side effects)
-- ❌ Object storage + signed URLs
-- ❌ Workers/jobs / durable execution (Temporal or DB-backed outbox fallback)
-- ❌ Search/indexing
-- ❌ Permissions/privacy/redaction
-- ❌ Observability/metrics/traces/rate limits
+## [~] Step 12 - Cross-Cutting Backend Requirements (Plan_Backend.md §12) — in progress (2026-12-06)
+- [~] Auth/session hardening: dev-session gated (prod disabled; non-prod explicit `ALLOW_DEV_SESSION`), session cookie hardened, `/v1/me` contract preserved. Google OIDC scaffold exists; live-provider verification pending env. Web login gate added (Google sign-in screen at app start).
+- [x] Security controls (MVP): CSRF middleware for cookie-auth mutating requests, in-memory rate limits on auth/chat/connections/actions/agent-tools, expanded log redaction.
+- [~] Persistence replaces localStorage as source of truth (core shell/chat/tasks/actions/goals/files/ideas already API-backed; remaining local-only settings/UI state pending cleanup)
+- [~] Realtime + replay (chat SSE IDs + heartbeat + buffered Last-Event-ID replay snapshot + durable `chat_run_events` DB fallback)
+- [~] Action safety/idempotency/audit (partial: Step 3/11 idempotency+audit exist; global audit/policy hardening pending)
+- [~] Object storage + signed URLs (signed `/v1/files/:id/content` URL/token access added; S3 adapter/ACL policy pending)
+- [~] Workers/jobs / durable execution (DB outbox/jobs table + `/v1/jobs` + enqueue/run-once + worker:once + action execution job records; retry replay/scheduled workers pending)
+- [~] Search/indexing (`GET /v1/search?q=` keyword search across tasks/messages/files/mail/goals/ideas/activity; semantic indexing pending)
+- [~] Permissions/privacy/redaction (partial redaction done)
+- [~] Observability/metrics/traces/rate limits (rate limits + request IDs/log redaction done; metrics/traces pending)
 
 ## Future steps (planned / remaining)
 - **Step 11 (next):** Agent Orchestration/Skills - backend skill/tool registry; orchestration behind existing `/v1/chat/runs` + Step 3 task lifecycle; policy/approval gates.

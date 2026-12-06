@@ -74,3 +74,12 @@ export function validateBody<T>(schema: ZodSchema<T>) {
     next();
   };
 }
+
+export function validateQuery<T>(schema: ZodSchema<T>) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) return next(parsed.error);
+    req.query = parsed.data as any;
+    next();
+  };
+}

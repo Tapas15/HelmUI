@@ -5,6 +5,7 @@ import { getDb } from "../db/client.js";
 import { files } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPublicFile, writeStoredFile } from "../lib/file-storage.js";
+import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 
@@ -96,9 +97,42 @@ filesRouter.get("/:id", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-filesRouter.get("/:id/content", requireAuth, async (req, res, next) => {
+filesRouter.get("/:id/signed-url", requireAuth, async (req, res, next) => {
   try {
-    const row = await getOwnedFile(req.user!.id, String(req.params.id));
+    const userId = req.user!.id;
+    const row = await getOwnedFile(userId, String(req.params.id));
+    const expiresAtMs = Date.now() + 5 * 60 * 1000;
+    const token = signFileAccess(row.id, userId, expiresAtMs);
+    const url = `/v1/files/${encodeURIComponent(row.id)}/content?token=${encodeURIComponent(token)}&uid=${encodeURIComponent(userId)}`;
+    res.json({ url, expiresAt: new Date(expiresAtMs).toISOString() });
+  } catch (err) { next(err); }
+});
+
+filesRouter.get("/:id/content", async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const token = typeof req.query.token === "string" ? req.query.token : undefined;
+    const uid = typeof req.query.uid === "string" ? req.query.uid : undefined;
+    let userId: string | null = null;
+    // auth path
+    const authHeader = req.headers.authorization;
+    const cookieHeader = req.headers.cookie;
+    // try session
+    try {
+      const { getSessionToken } = await import("../middleware/auth.js");
+      const { getSessionUserByToken } = await import("../db/bootstrap.js");
+      const tok = getSessionToken(req as any);
+      if (tok) {
+        const user = await getSessionUserByToken(tok);
+        if (user) userId = user.id;
+      }
+    } catch {}
+    // signed URL path
+    if (!userId && token && uid && verifyFileAccess(id, uid, token)) {
+      userId = uid;
+    }
+    if (!userId) throw new AppError({ code: "unauthorized", message: "Authentication required", status: 401, retryable: false });
+    const row = await getOwnedFile(userId, id);
     const buf = await readStoredFile(row.storageKey);
     res.setHeader("Content-Type", row.mimeType || "application/octet-stream");
     res.setHeader("Content-Length", String(buf.length));

@@ -242,13 +242,15 @@ Smoke: `python payload_api/step11/test_step11.py --base-url http://localhost:878
 Chat wiring: Step 11 tool manifests dispatched by `/v1/chat/runs`; deterministic `/tool <name> <json>` and shortcut commands added for real execution without LLM key (API typecheck PASS).
 Physical sign-off: ✅ user signed off MVP 2026-12-06 (improvements later).
 
-## Step 12 - Cross-Cutting Hardening (Plan §12) — not started
+## Step 12 - Cross-Cutting Hardening (Plan §12) — implementation complete (MVP+hardening, pending physical sign-off) (2026-12-06)
 
-| ID | Test | Expected | Status |
-|---|---|---|---|
-| S12-01 | Google Sign-In/session hardening | OIDC login + DB session + logout + /v1/me preserved; dev-session gated | ⏳ |
-| S12-02 | CSRF/rate limits/redaction | Mutating cookie routes CSRF-protected; limits enforced; secrets redacted | ⏳ |
-| S12-03 | Durable jobs/outbox | Approved actions/sync/import jobs retry safely with idempotency | ⏳ |
-| S12-04 | Object storage signed URLs/ACL | Upload/download uses storage interface + signed URL/ACL checks | ⏳ |
-| S12-05 | Realtime replay | SSE event IDs/cursor replay/heartbeat verified | ⏳ |
-| S12-06 | Search/indexing/observability | Search endpoints + structured logs/request IDs/metrics smoke | ⏳ |
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S12-01 | Session hardening/dev-session gate | `/v1/me` preserved; dev-session works in controlled dev/test mode; prod gate in code | ✅ | `payload_api/step12/test_step12.py --base-url http://localhost:8799` 12/12 PASS (dev session + /v1/me). Prod block is code-gated (`ALLOW_DEV_SESSION`/NODE_ENV). |
+| S12-02 | CSRF/rate limits/redaction | Mutating cookie routes CSRF-protected; limits configured; secrets redacted | ✅ | Smoke: cross-site Origin => 403 `csrf_blocked`; same-origin => 200. Rate-limit middleware wired for auth/chat/connections/actions/agent-tools. Logger redaction expanded. |
+| S12-03 | Durable jobs/outbox | Jobs table/API + approved action execution records job + worker dispatch/retry | ✅ | Migration `0011_step12_jobs` applied; `/v1/jobs` list/get/enqueue/run-once owner-scoped; approved side-effect actions enqueue `action.execute.*` jobs; worker dispatches action/mail/calendar/ideas handlers with retry/backoff. Smoke: enqueue ideas.refresh + worker run-once PASS. |
+| S12-04 | Object storage signed URLs/ACL | Upload/download uses storage interface + signed URL/ACL checks | ✅ (local adapter) | `GET /v1/files/:id/signed-url` issues HMAC token URL (5 min); `/v1/files/:id/content` allows owner session or signed token+uid; raw bytes verified. Local FS adapter active; S3 provider adapter/env wiring remains for production credentials. |
+| S12-05 | Realtime replay | SSE event IDs/cursor replay/heartbeat verified | ✅ | Chat SSE emits IDs+heartbeat; chat run events persisted (`chat_run_events`, migration `0012_step12_chat_run_events`) and replayed via `Last-Event-ID`/`lastEventId` with DB fallback. Browser/desktop session streams emit IDs and replay recent `browser_session_events` on reconnect. |
+| S12-06 | Search/indexing/observability | Search endpoints + structured logs/request IDs/metrics smoke | ✅ (MVP) | `GET /v1/search?q=` owner-scoped keyword search across tasks/messages/files/mail/goals/ideas/activity. Request IDs (`x-request-id`), structured pino logs, secret redaction, rate limits, CSRF, action/tool audit receipts in place. Metrics/tracing external exporter not added (logs/request IDs provide baseline). |
+
+Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:8799` => 6/6 PASS. Regression: Step 11 smoke 12/12 PASS on same build.

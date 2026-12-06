@@ -1,10 +1,10 @@
 ﻿import { Router } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, browserSessionEvents, browserSessions, chatRuns, threadMessages, threads } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { env, aiConfig } from "../config/env.js";
 import OpenAI from "openai";
@@ -22,6 +22,13 @@ const runSchema = z.object({
 }).strict();
 
 const activeRuns = new Map<string, AbortController>();
+const runEventBuffers = new Map<string, Array<{ id: number; event: string; data: unknown }>>();
+function bufferEvent(runId: string, id: number, event: string, data: unknown) {
+  const arr = runEventBuffers.get(runId) || [];
+  arr.push({ id, event, data });
+  if (arr.length > 500) arr.splice(0, arr.length - 500);
+  runEventBuffers.set(runId, arr);
+}
 
 async function assertThread(userId: string, threadId: string) {
   const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, threadId), eq(threads.userId, userId))).limit(1);
@@ -29,7 +36,8 @@ async function assertThread(userId: string, threadId: string) {
   return thread;
 }
 
-function sse(res: import("express").Response, event: string, data: unknown) {
+function sse(res: import("express").Response, event: string, data: unknown, id?: string | number) {
+  if (id !== undefined) res.write(`id: ${id}\n`);
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
 }
@@ -253,10 +261,20 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     activeRuns.set(runId, controller);
     const cards: any[] = [];
     let full = "";
+    let seq = 0;
+    const nextId = () => ++seq;
+    const emit = (event: string, data: unknown) => {
+      const id = nextId();
+      bufferEvent(runId, id, event, data);
+      if (wantsStream) sse(res, event, data, id);
+      void getDb().insert(chatRunEvents).values({ id: newId("crev"), runId, userId, seq: id, event, data: (data ?? {}) as any, createdAt: new Date() }).catch(() => {});
+    };
+    const heartbeat = wantsStream ? setInterval(() => { try { res.write(`: ping\n\n`); } catch {} }, 15000) : null;
     const persistMessageState = async (text: string) => {
       await getDb().update(threadMessages).set({ text, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
     };
     const finalize = async (status: string, text: string, error?: Record<string, unknown> | null) => {
+      if (heartbeat) clearInterval(heartbeat);
       activeRuns.delete(runId);
       await persistMessageState(text);
       await getDb().update(chatRuns).set({ status, error: error ?? null, finishedAt: new Date() }).where(eq(chatRuns.id, runId));
@@ -264,7 +282,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
     const pushCard = async (card: any) => {
       cards.push(card);
       await persistMessageState(full);
-      if (wantsStream) sse(res, "message.card", { runId, assistantMessageId, card });
+      if (wantsStream) emit("message.card", { runId, assistantMessageId, card });
     };
 
     // Deterministic Step 11 tool execution for explicit chat commands (works even without LLM key).
@@ -312,11 +330,11 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
         res.setHeader("Connection", "keep-alive");
-        sse(res, "run.started", { runId, threadId: body.threadId, assistantMessageId });
-        sse(res, "message.delta", { runId, assistantMessageId, delta: text });
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
         await finalize("succeeded", text);
-        sse(res, "message.completed", { runId, assistantMessageId, text, cards });
-        sse(res, "run.completed", { runId, status: "succeeded" });
+        emit("message.completed", { runId, assistantMessageId, text, cards });
+        emit("run.completed", { runId, status: "succeeded" });
         return res.end();
       }
       await finalize("succeeded", text);
@@ -329,7 +347,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
         res.setHeader("Connection", "keep-alive");
-        sse(res, "run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
         let sent = "";
         const chunks = text.match(/[\s\S]{1,24}/g) || [text];
         try {
@@ -340,16 +358,16 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
               throw abortErr;
             }
             sent += delta;
-            sse(res, "message.delta", { runId, assistantMessageId, delta });
+            emit("message.delta", { runId, assistantMessageId, delta });
             await new Promise((resolve) => setTimeout(resolve, 60));
           }
           await finalize("succeeded", text);
-          sse(res, "message.completed", { runId, assistantMessageId, text });
-          sse(res, "run.completed", { runId, status: "succeeded" });
+          emit("message.completed", { runId, assistantMessageId, text });
+          emit("run.completed", { runId, status: "succeeded" });
         } catch (err) {
           if (controllerAborted(err) || controller.signal.aborted) {
             await finalize("cancelled", sent, null);
-            sse(res, "run.cancelled", { runId, status: "cancelled" });
+            emit("run.cancelled", { runId, status: "cancelled" });
             return res.end();
           }
           throw err;
@@ -364,7 +382,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
-      sse(res, "run.started", { runId, threadId: body.threadId, assistantMessageId });
+      emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
     }
 
     const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
@@ -396,13 +414,13 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         continue;
       }
       full = String(msg.content || "");
-      if (full) { await persistMessageState(full); if (wantsStream) sse(res, "message.delta", { runId, assistantMessageId, delta: full }); }
+      if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
       break;
     }
     await finalize("succeeded", full || (cards.length ? "Rendered interactive UI." : "Done."));
     if (wantsStream) {
       sse(res, "message.completed", { runId, assistantMessageId, text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards });
-      sse(res, "run.completed", { runId, status: "succeeded" });
+      emit("run.completed", { runId, status: "succeeded" });
       return res.end();
     }
     return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards } });
@@ -441,7 +459,27 @@ chatV1Router.get("/runs/:runId", requireAuth, async (req, res, next) => {
     const runId = String(req.params.runId);
     const [run] = await getDb().select().from(chatRuns).where(and(eq(chatRuns.id, runId), eq(chatRuns.userId, userId))).limit(1);
     if (!run) return next(new AppError({ code: "not_found", message: "Run not found", status: 404, retryable: false }));
-    res.json({ run });
+    const wantsStream = String(req.headers.accept || "").includes("text/event-stream");
+    if (!wantsStream) return res.json({ run });
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    const lastEventId = Number(req.header("Last-Event-ID") || req.query.lastEventId || 0);
+    let buf = runEventBuffers.get(runId) || [];
+    if (buf.length === 0) {
+      const rows = await getDb().select().from(chatRunEvents).where(and(eq(chatRunEvents.runId, runId), eq(chatRunEvents.userId, userId))).orderBy(asc(chatRunEvents.seq)).limit(1000);
+      buf = rows.map((r) => ({ id: r.seq, event: r.event, data: (r.data ?? {}) as any }));
+    }
+    for (const ev of buf) {
+      if (ev.id > lastEventId) sse(res, ev.event, ev.data, ev.id);
+    }
+    if (["succeeded","failed","cancelled"].includes(String(run.status))) {
+      sse(res, "run.snapshot", { runId, status: run.status }, (buf[buf.length-1]?.id || 0) + 1);
+      return res.end();
+    }
+    res.write(`: ping\n\n`);
+    sse(res, "run.snapshot", { runId, status: run.status }, (buf[buf.length-1]?.id || 0) + 1);
+    return res.end();
   } catch (err) { next(err); }
 });
 

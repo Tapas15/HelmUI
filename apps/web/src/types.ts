@@ -24,7 +24,7 @@ export interface ActionProposal {
 export interface ActivityEntry { id: string; title: string; detail: string; date: string; status: string; actionId?: string; }
 export interface Connection { id: string; name: string; status: 'connected' | 'disconnected' | 'sample' | 'unconfigured' | 'unavailable'; account?: string; capabilities: string[]; }
 export interface Workspace {
-  mode: WorkspaceMode; profile: { name: string; email: string }; mail: Mail[]; events: CalendarEvent[]; files: Artifact[]; browsers: BrowserSession[]; actions: ActionProposal[]; activity: ActivityEntry[]; connections: Connection[];
+  mode: WorkspaceMode; profile: { name: string; email: string }; preferences?: Record<string, unknown>; mail: Mail[]; events: CalendarEvent[]; files: Artifact[]; browsers: BrowserSession[]; actions: ActionProposal[]; activity: ActivityEntry[]; connections: Connection[];
   runtime: { provider: 'sample' | 'model' | 'openbot'; configured: boolean; openbotConfigured: boolean; richThreads?: boolean; threads?: 'intelligence' | 'local' };
 }
 export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_input' | 'scheduled' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
@@ -81,4 +81,5 @@ export type Detail =
   | { type: 'delegate'; goalId?: string; milestoneId?: string }
   | { type: 'notifications' }
   | { type: 'computer' };
+
 

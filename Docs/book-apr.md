@@ -1,4 +1,4 @@
-# Helm Backend API Evidence Log (book-apr.md)
+﻿# Helm Backend API Evidence Log (book-apr.md)
 
 > **Role:** API-level verification/evidence log only. `implement.md` is the single source of truth for rules, memory, progress, and current status. Read `implement.md` first; update this file only with endpoint evidence (status, verification date, notes/issues).
 
@@ -45,23 +45,23 @@
 | 2 | GET | `/v1/artifacts/:id` | Artifact hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; deferred. |
 | 2 | GET | `/v1/actions/:id` | Action hydration stub | Working (501 contract) | Yes (2026-11-29) | Stub contract signed off; real hydration implemented in Step 3. |
 
-## Step 3 - Activity / Tasks / Approvals (✅ closed by user decision 2026-11-29)
+## Step 3 - Activity / Tasks / Approvals (âœ… closed by user decision 2026-11-29)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET | `/v1/activity` | ✅ Automated verified | `payload_api/step3/test_step3.py` 19/19 PASS | P3-01 physical PASS. |
-| GET/POST | `/v1/actions`, `/v1/actions?status=awaiting_review` | ✅ Automated verified | Step 3 payload smoke PASS | Create/list/awaiting filter; hash+expiry+audit. |
-| GET | `/v1/actions/:id` | ✅ Automated verified | Step 3 payload smoke PASS | Owner-scoped detail. |
-| POST | `/v1/actions/:id/approve` | ✅ Automated verified | Step 3 payload smoke PASS | P3-02 physical PASS; deferred `outcome_unknown` for Steps 7/8. |
-| POST | `/v1/actions/:id/deny` | ✅ Automated verified | Step 3 payload smoke PASS | P3-03 physical PASS; idempotent/audited. |
-| GET | `/v1/actions/:id/audit` | ✅ Automated verified | Step 3 payload smoke PASS | Ordered audit trail. |
-| GET/POST | `/v1/tasks` | ✅ Automated verified | Step 3 payload smoke 19/19 PASS | P3-04 physical UI re-verification deferred by explicit user decision. |
-| GET | `/v1/tasks/:id` | ✅ Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
-| GET | `/v1/tasks/:id/events` | ✅ Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
-| POST | `/v1/tasks/:id/input` | ✅ Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
-| POST | `/v1/tasks/:id/cancel` | ✅ Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
-| GET | `/v1/workspace/summary` | ✅ Automated verified | Step 3 payload smoke PASS | P3-07 physical deferred by user decision. |
-| GET | `/v1/agent/status` | ✅ Automated verified | Step 3 payload smoke 19/19 PASS | Derived from persisted task state; no SSE/worker runtime in Step 3. |
+| GET | `/v1/activity` | âœ… Automated verified | `payload_api/step3/test_step3.py` 19/19 PASS | P3-01 physical PASS. |
+| GET/POST | `/v1/actions`, `/v1/actions?status=awaiting_review` | âœ… Automated verified | Step 3 payload smoke PASS | Create/list/awaiting filter; hash+expiry+audit. |
+| GET | `/v1/actions/:id` | âœ… Automated verified | Step 3 payload smoke PASS | Owner-scoped detail. |
+| POST | `/v1/actions/:id/approve` | âœ… Automated verified | Step 3 payload smoke PASS | P3-02 physical PASS; deferred `outcome_unknown` for Steps 7/8. |
+| POST | `/v1/actions/:id/deny` | âœ… Automated verified | Step 3 payload smoke PASS | P3-03 physical PASS; idempotent/audited. |
+| GET | `/v1/actions/:id/audit` | âœ… Automated verified | Step 3 payload smoke PASS | Ordered audit trail. |
+| GET/POST | `/v1/tasks` | âœ… Automated verified | Step 3 payload smoke 19/19 PASS | P3-04 physical UI re-verification deferred by explicit user decision. |
+| GET | `/v1/tasks/:id` | âœ… Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
+| GET | `/v1/tasks/:id/events` | âœ… Automated verified | Step 3 payload smoke PASS | P3-05 physical deferred by user decision. |
+| POST | `/v1/tasks/:id/input` | âœ… Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
+| POST | `/v1/tasks/:id/cancel` | âœ… Automated verified | Step 3 payload smoke PASS | P3-06 physical deferred by user decision. |
+| GET | `/v1/workspace/summary` | âœ… Automated verified | Step 3 payload smoke PASS | P3-07 physical deferred by user decision. |
+| GET | `/v1/agent/status` | âœ… Automated verified | Step 3 payload smoke 19/19 PASS | Derived from persisted task state; no SSE/worker runtime in Step 3. |
 
 **Step 3 close note:** Closed for sequencing by explicit user decision on 2026-11-29; P3-04/05/06/07 UI redesign/re-verification deferred.
 
@@ -81,7 +81,7 @@
   - Idempotency storage, audit/event DB persistence
   - Real OpenAI/CopilotKit runtime verification with API key
 
-## Step 9 - Browser / Agent Computer (✅ completed and physically signed off 2026-12-03)
+## Step 9 - Browser / Agent Computer (âœ… completed and physically signed off 2026-12-03)
 
 > **Sign-off:** User approved Step 9 before Step 4 and physically signed off 2026-12-03. Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed. Contract: keep v1 session paths; add DELETE + SSE stream.
 
@@ -100,8 +100,8 @@
 | DELETE | /v1/computer/sessions/:id | [ ] Planned in this pass |  | Contract gap to close. |
 | GET | /v1/computer/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
 | GET | /v1/browsers/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Real hydration from rowser_sessions; replaces Step 2 501 stub behavior. |
-| GET/POST | /v1/computer/session + POST /v1/computer/actions | ✅ Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
-## ✅ Step 6 — Connections (Composio connector layer, Connections only) (2026-12-05)
+| GET/POST | /v1/computer/session + POST /v1/computer/actions | âœ… Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
+## âœ… Step 6 â€” Connections (Composio connector layer, Connections only) (2026-12-05)
 
 **Status:** Completed and physically signed off by user (2026-12-05).
 
@@ -117,7 +117,7 @@
 | C6-BUILD | Static checks | PASS | API/web typecheck + API build PASS. |
 | C6-SMOKE | Step 6 payload smoke | PASS | `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. |
 
-## ✅ Step 7 — Mail (minimal Composio Gmail) (2026-12-05)
+## âœ… Step 7 â€” Mail (minimal Composio Gmail) (2026-12-05)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -126,7 +126,7 @@
 | C7-LIVE | live Gmail sync | PASS | `POST /v1/mail/sync` => 200 `ok=true count=20`. |
 | C7-SIGNOFF | physical sign-off | PASS | User confirmed Steps 6-8 completed (2026-12-05). |
 
-## ✅ Step 8 — Calendar (minimal Composio Google Calendar) (2026-12-05)
+## âœ… Step 8 â€” Calendar (minimal Composio Google Calendar) (2026-12-05)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -137,39 +137,39 @@
 
 
 
-## ✅ Step 5 - Goals (local-first) — signed off (2026-12-06)
+## âœ… Step 5 - Goals (local-first) â€” signed off (2026-12-06)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET | `/v1/goals` | ✅ Signed off | 2026-12-06: `payload_api/step5/test_step5.py` 11/11 PASS (:8787) | Owner-scoped list. |
-| POST | `/v1/goals` | ✅ Signed off | 2026-12-06: smoke PASS | Creates goal + milestones. |
-| PATCH | `/v1/goals/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Status transition validated. |
-| PATCH | `/v1/goals/:id/milestones/:milestoneId` | ✅ Signed off | 2026-12-06: smoke PASS | Toggle done. |
-## ✅ Step 4 - Ideas (local-first) — signed off (2026-12-06)
+| GET | `/v1/goals` | âœ… Signed off | 2026-12-06: `payload_api/step5/test_step5.py` 11/11 PASS (:8787) | Owner-scoped list. |
+| POST | `/v1/goals` | âœ… Signed off | 2026-12-06: smoke PASS | Creates goal + milestones. |
+| PATCH | `/v1/goals/:id` | âœ… Signed off | 2026-12-06: smoke PASS | Status transition validated. |
+| PATCH | `/v1/goals/:id/milestones/:milestoneId` | âœ… Signed off | 2026-12-06: smoke PASS | Toggle done. |
+## âœ… Step 4 - Ideas (local-first) â€” signed off (2026-12-06)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET | `/v1/ideas` | ✅ Signed off | 2026-12-06: `payload_api/step4/test_step4.py` 11/11 PASS (:8787) | Owner-scoped list. |
-| POST | `/v1/ideas/refresh` | ✅ Signed off | 2026-12-06: smoke PASS | Local deterministic signals (mail/calendar/files/tasks/starter). |
-| POST | `/v1/ideas/:id/accept` | ✅ Signed off | 2026-12-06: smoke PASS | Creates linked task. |
-| POST | `/v1/ideas/:id/dismiss` | ✅ Signed off | 2026-12-06: smoke PASS | Stores reason. |
+| GET | `/v1/ideas` | âœ… Signed off | 2026-12-06: `payload_api/step4/test_step4.py` 11/11 PASS (:8787) | Owner-scoped list. |
+| POST | `/v1/ideas/refresh` | âœ… Signed off | 2026-12-06: smoke PASS | Local deterministic signals (mail/calendar/files/tasks/starter). |
+| POST | `/v1/ideas/:id/accept` | âœ… Signed off | 2026-12-06: smoke PASS | Creates linked task. |
+| POST | `/v1/ideas/:id/dismiss` | âœ… Signed off | 2026-12-06: smoke PASS | Stores reason. |
 
-## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
+## âœ… Step 10 - Files / Documents (local-first) â€” signed off (2026-12-06)
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET | `/v1/files` | ✅ Signed off | 2026-12-06: `payload_api/step10/test_step10.py` 17/17 PASS (:8787) | Owner-scoped list. |
-| GET | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Owner-scoped detail. |
-| GET | `/v1/files/:id/content` | ✅ Signed off | 2026-12-06: smoke PASS | Local authorized bytes. |
-| GET | `/v1/files/:id/fields` | ✅ Signed off | 2026-12-06: smoke PASS | Field metadata. |
-| POST | `/v1/files/upload` | ✅ Signed off | 2026-12-06: smoke PASS | Replaces Step 2 metadata-only stub. |
-| POST | `/v1/files/import` | ✅ Signed off | 2026-12-06: smoke PASS | Local-first import (base64/text/url with SSRF guard). |
-| POST | `/v1/files/:id/fill` | ✅ Signed off | 2026-12-06: smoke PASS | New filled copy; original intact. |
-| PATCH | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Folder/name metadata update. |
-| DELETE | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Deletes DB row + stored bytes. |
-| GET | `/v1/files/:id` (hydration) | ✅ Signed off | 2026-12-06: smoke PASS | Replaces Step 2 501 stub. |
+| GET | `/v1/files` | âœ… Signed off | 2026-12-06: `payload_api/step10/test_step10.py` 17/17 PASS (:8787) | Owner-scoped list. |
+| GET | `/v1/files/:id` | âœ… Signed off | 2026-12-06: smoke PASS | Owner-scoped detail. |
+| GET | `/v1/files/:id/content` | âœ… Signed off | 2026-12-06: smoke PASS | Local authorized bytes. |
+| GET | `/v1/files/:id/fields` | âœ… Signed off | 2026-12-06: smoke PASS | Field metadata. |
+| POST | `/v1/files/upload` | âœ… Signed off | 2026-12-06: smoke PASS | Replaces Step 2 metadata-only stub. |
+| POST | `/v1/files/import` | âœ… Signed off | 2026-12-06: smoke PASS | Local-first import (base64/text/url with SSRF guard). |
+| POST | `/v1/files/:id/fill` | âœ… Signed off | 2026-12-06: smoke PASS | New filled copy; original intact. |
+| PATCH | `/v1/files/:id` | âœ… Signed off | 2026-12-06: smoke PASS | Folder/name metadata update. |
+| DELETE | `/v1/files/:id` | âœ… Signed off | 2026-12-06: smoke PASS | Deletes DB row + stored bytes. |
+| GET | `/v1/files/:id` (hydration) | âœ… Signed off | 2026-12-06: smoke PASS | Replaces Step 2 501 stub. |
 
-## Step 11 — Agent Tools / Capability Mapping (MVP, 2026-12-06)
+## Step 11 â€” Agent Tools / Capability Mapping (MVP, 2026-12-06)
 
 - Implemented deterministic agent tool registry (not UI/browser tools): manifests + Zod-validated execute + owner scope + idempotent receipts (`agent_tool_runs`).
 - Tools mapped to existing services: 
@@ -177,9 +177,11 @@ ead_email, search_email, draft_email (draft only), create_goal, list_goals, list
 emember (local memory/activity record), open_screen (client action payload).
 - Side-effect safety: `propose_event` creates Step 3 `calendar.create` action (`awaiting_review`) via approval gate; no direct calendar mutation. `track_website` explicit 501 (Step 12).
 - Evidence: API/web typecheck PASS, API build PASS, migration  010_step11_agent_tool_runs PASS, smoke payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS.
-- Sign-off: ✅ user signed off Step 11 MVP 2026-12-06 (working; improvements to fix later).
+- Sign-off: âœ… user signed off Step 11 MVP 2026-12-06 (working; improvements to fix later).
 
-## Step 12 — Cross-Cutting Hardening (Plan §12) — not started
+## Step 12 — Cross-Cutting Hardening (Plan §12) — implementation complete, pending physical sign-off (2026-12-06)
 
-- Planned: auth/session hardening (real Google Sign-In, CSRF, rate limits), DB outbox/jobs/worker durability, object storage + signed URLs/ACL, realtime replay/cursor, search/indexing, permissions/redaction, observability.
-- Status: pending implementation (next).
+- Implemented: dev-session gate (ALLOW_DEV_SESSION/prod blocked), CSRF middleware for cookie-auth mutating requests, in-memory rate limits (auth/chat/connections/actions/agent-tools), expanded secret redaction, jobs/outbox ( 011_step12_jobs) with enqueue/run-once API and worker dispatch (action/mail/calendar/ideas) + retry/backoff, signed file access URL/token (/v1/files/:id/signed-url + tokenized content access), durable chat run event log ( 012_step12_chat_run_events) with Last-Event-ID replay + DB fallback, browser/desktop SSE IDs + recent event replay, owner-scoped /v1/search, web localStorage source-of-truth removed (settings persisted via preferences API).
+- Evidence: 
+px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS; pnpm --filter @helm/web typecheck PASS; migrations applied ( 011,  012); python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS; python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS.
+- Remaining external sign-off items: live Google OIDC production env/credentials verification; S3 production credentials/adapter selection if S3 is required in target env; physical UI sign-off.
