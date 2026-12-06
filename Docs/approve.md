@@ -250,3 +250,29 @@ ot_implemented; other card hydration endpoints same stub contract |
 - **Signed off by:** User (chat confirmation)
 - **Date:** 2026-12-05
 
+
+## ✅ Step 10 — Files / Documents (local-first) — signed off (2026-12-06)
+
+**Status:** ✅ Signed off (user chat, 2026-12-06).
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A10-01 | API/web static checks | ✅ | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS. |
+| A10-02 | Migration/DB readiness | ✅ | `pnpm --filter @helm/api db:migrate` PASS (`0007_step10_files`; BOM fixed). Postgres `helmui-postgres-1` healthy. |
+| A10-03 | Step 10 payload smoke | ✅ | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS (upload/list/detail/content/fields/import/fill/owner-scope/404/400/hydration/patch-folder/delete). |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P10-01 | Files list shows uploaded/imported files | ✅ User sign-off (chat) |
+| P10-02 | Upload/import/detail/content works | ✅ User sign-off (chat) |
+| P10-03 | Fill creates new copy; original intact | ✅ User sign-off (chat) |
+| P10-04 | Delete/folder organization works | ✅ User confirmed "its uploading..." and requested delete+folder; implemented and smoke-verified |
+
+### C. Sign-off
+- **Assistant automated verification:** ✅ Pass (2026-12-06)
+- **User physical verification:** ✅ Pass (chat sign-off: "10 sign up and finish it")
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
+- **Notes/issues:** Local-first slice only; no S3/signed URL/object-store (Step 12). Old stale :8787 process was replaced during verification.

@@ -1,5 +1,5 @@
 ﻿import { relations, sql } from "drizzle-orm";
-import { boolean, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -470,6 +470,23 @@ export const calendarEventsCache = pgTable("calendar_events_cache", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   userStartIdx: index("calendar_events_user_start_idx").on(table.userId, table.startAt),
+}));
+
+export const files = pgTable("files", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 500 }).notNull(),
+  mimeType: varchar("mime_type", { length: 200 }).notNull().default("application/octet-stream"),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  storageKey: text("storage_key").notNull(),
+  source: varchar("source", { length: 64 }).notNull().default("upload"),
+  status: varchar("status", { length: 32 }).notNull().default("ready"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("files_user_created_idx").on(table.userId, table.createdAt),
+  userSourceIdx: index("files_user_source_idx").on(table.userId, table.source),
 }));
 
 export const connectionAuthStates = pgTable("connection_auth_states", {

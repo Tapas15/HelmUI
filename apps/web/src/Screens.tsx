@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, FileText, Globe2, Inbox, Mail, Monitor, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, FileText, Folder, FolderOpen, Globe2, Inbox, Mail, Monitor, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useStore } from './store';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading } from './ui';
 import { fmtDate, fmtTime, relativeDate, resultSummary, statusLabel } from './utils';
@@ -108,10 +108,90 @@ export function ComputerScreen() {
 }
 
 export function FilesScreen() {
-  const { workspace: w, open } = useStore();
-  return <div className="stack"><div className="between"><div className="muted" style={{flex:1,marginRight:15}}>Documents, with a little room to work.</div><Btn primary icon={Plus} onClick={()=>{}}>Import PDF</Btn></div>
-    <div className="file-grid">{w.files.map(f => <button key={f.id} className="card file-card" onClick={()=>open({type:'file',file:f})}><div className="file-preview"><div className="file-paper"><div className="row" style={{gap:5,marginBottom:15}}><FileText size={13} color="var(--accent)"/><span style={{fontSize:7,color:'var(--accent)'}}>DOCUMENT</span></div><div className="file-lines"><span style={{width:'100%',background:'#a4bed0'}}/><span style={{width:'75%'}}/><span style={{width:'90%'}}/><span style={{width:'95%'}}/><span style={{width:'60%'}}/></div></div><div style={{position:'absolute',bottom:12,right:14}}><Chip>PDF</Chip></div></div><div style={{padding:21}}><div style={{fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{f.name}</div><div className="small">{f.pageCount} pages - {Math.max(1,Math.round(f.size/1024))} KB</div><div className="between" style={{marginTop:9}}><Chip>{f.source}</Chip><span className="small">{fmtDate(f.createdAt)}</span></div></div></button>)}</div>
-    {!w.files.length && <Card><Empty icon={FileText} title="Your documents live here" detail="Import a PDF or open a mail attachment to read, fill supported form fields, and share a copy." /></Card>}
+  const { workspace: w, open, importFile, deleteFile, moveFile, notify } = useStore() as any;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [folder, setFolder] = useState('All files');
+  const [newFolder, setNewFolder] = useState('');
+  const folders = useMemo(() => {
+    const names = new Set<string>(['Unsorted']);
+    (w.files || []).forEach((f:any) => names.add((f.folder || 'Unsorted').trim() || 'Unsorted'));
+    return ['All files', ...Array.from(names).sort((a,b)=>a.localeCompare(b))];
+  }, [w.files]);
+  const visible = useMemo(() => (w.files || []).filter((f:any) => folder === 'All files' ? true : (f.folder || 'Unsorted') === folder), [w.files, folder]);
+  const pick = async (targetFolder?: string) => {
+    const dest = (targetFolder || (folder === 'All files' ? 'Unsorted' : folder) || 'Unsorted').trim() || 'Unsorted';
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,.txt,.md,.json,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,application/json,image/*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      setBusy(true); setErr('');
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onerror = () => reject(new Error('Failed to read file'));
+          r.onload = () => resolve(String(r.result || ''));
+          r.readAsDataURL(file);
+        });
+        const contentBase64 = dataUrl.includes(',') ? dataUrl.split(',').pop() || '' : dataUrl;
+        const res = await importFile({ name: file.name, mimeType: file.type || 'application/octet-stream', contentBase64, source: 'upload', folder: dest, metadata: { localName: file.name, folder: dest } });
+        open({ type: 'file', file: res });
+      } catch (e: any) {
+        setErr(e?.message || String(e));
+        notify('File import failed.');
+      } finally { setBusy(false); }
+    };
+    input.click();
+  };
+  const createFolder = () => {
+    const name = newFolder.trim();
+    if (!name) return;
+    setFolder(name);
+    setNewFolder('');
+  };
+  const onDelete = async (f:any) => {
+    if (!window.confirm(`Delete "${f.name}"? This cannot be undone.`)) return;
+    try { await deleteFile(f.id); }
+    catch (e:any) { setErr(e?.message || String(e)); notify('Failed to delete file.'); }
+  };
+  const onMove = async (f:any) => {
+    const next = window.prompt('Move to folder', f.folder || 'Unsorted');
+    if (next === null) return;
+    const name = next.trim() || 'Unsorted';
+    try { await moveFile(f.id, name); setFolder(name); }
+    catch (e:any) { setErr(e?.message || String(e)); notify('Failed to move file.'); }
+  };
+  return <div className="stack">
+    <div className="between" style={{gap:12,flexWrap:'wrap'}}>
+      <div className="muted" style={{flex:1,minWidth:220}}>Documents, with a little room to work.</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+        <input value={newFolder} onChange={(e)=>setNewFolder(e.target.value)} placeholder="New folder name" style={{padding:'10px 12px',borderRadius:10,border:'1px solid var(--line)',background:'var(--bg)',minWidth:180}} />
+        <Btn icon={Folder} onClick={createFolder}>Add folder</Btn>
+        <Btn primary icon={Plus} disabled={busy} onClick={()=>void pick()}>{busy ? 'Importing…' : 'Import file'}</Btn>
+      </div>
+    </div>
+    <ErrorNotice error={err} />
+    <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+      {folders.map((name) => <button key={name} className="chip" onClick={()=>setFolder(name)} style={{cursor:'pointer',border: folder===name ? '1px solid var(--accent)' : '1px solid var(--line)', background: folder===name ? 'var(--accent-soft)' : 'var(--bg)', color:'inherit'}}>{name === 'All files' ? <FolderOpen size={13}/> : <Folder size={13}/>}<span style={{marginLeft:6}}>{name}</span></button>)}
+    </div>
+    <div className="file-grid">{visible.map((f:any) => <div key={f.id} className="card file-card" style={{padding:0,textAlign:'left',cursor:'pointer'}} onClick={()=>open({type:'file',file:f})} role="button" tabIndex={0} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') open({type:'file',file:f}); }}>
+      <div className="file-preview"><div className="file-paper"><div className="row" style={{gap:5,marginBottom:15}}><FileText size={13} color="var(--accent)"/><span style={{fontSize:7,color:'var(--accent)'}}>DOCUMENT</span></div><div className="file-lines"><span style={{width:'100%',background:'#a4bed0'}}/><span style={{width:'75%'}}/><span style={{width:'90%'}}/><span style={{width:'95%'}}/><span style={{width:'60%'}}/></div></div><div style={{position:'absolute',bottom:12,right:14}}><Chip>{(f.mimeType||'file').includes('pdf') ? 'PDF' : 'FILE'}</Chip></div></div>
+      <div style={{padding:21}}>
+        <div style={{fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{f.name}</div>
+        <div className="small">{f.pageCount || 1} pages - {Math.max(1,Math.round((f.size||0)/1024))} KB</div>
+        <div className="between" style={{marginTop:9,gap:8}}><Chip>{f.source || 'file'}</Chip><span className="small">{fmtDate(f.createdAt)}</span></div>
+        <div className="between" style={{marginTop:10,gap:8}}>
+          <span className="small" style={{display:'inline-flex',alignItems:'center',gap:6}}><Folder size={12}/>{f.folder || 'Unsorted'}</span>
+          <div className="row" style={{gap:6}}>
+            <button className="chip" title="Move to folder" onClick={(e)=>{ e.stopPropagation(); void onMove(f); }} style={{cursor:'pointer',border:'1px solid var(--line)',background:'var(--bg)'}}><Pencil size={12}/></button>
+            <button className="chip" title="Delete file" onClick={(e)=>{ e.stopPropagation(); void onDelete(f); }} style={{cursor:'pointer',border:'1px solid #f1d2d2',background:'#fff7f7',color:'#a33'}}><Trash2 size={12}/></button>
+          </div>
+        </div>
+      </div>
+    </div>)}</div>
+    {!visible.length && <Card><Empty icon={FileText} title={folder==='All files' ? 'Your documents live here' : `No files in ${folder}`} detail="Import a file, move files into folders, or open a file to fill and save a copy." /></Card>}
   </div>;
 }
 

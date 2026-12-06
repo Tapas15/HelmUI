@@ -422,3 +422,18 @@ pnpm --filter @helm/api start
 - [x] Same Composio v3 execute fix as Step 7.
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
+
+## ✅ 10. Files / Documents (Plan §10) — signed off (2026-12-06)
+
+**Goal:** Local-first file/document APIs with owner-scope/auth, persisted metadata, local byte storage, delete/folder organization, and real `/v1/files/:id` hydration.
+
+> **User confirmation:** "ok 10" (2026-12-06) — executed as deviation; returned to Step 4 after sign-off. "10 sign up and finish it" = explicit Step 10 sign-off.
+
+- [x] Added `files` table (Drizzle schema + `0007_step10_files.sql`, journal patched, BOM fixed). (2026-12-06)
+- [x] Local file storage helper (`apps/api/src/lib/file-storage.ts`) with safe storage-key resolution. (2026-12-06)
+- [x] Owner-scoped routes: `GET /v1/files`, `GET /v1/files/:id`, `GET /v1/files/:id/content`, `GET /v1/files/:id/fields`, `POST /v1/files/upload`, `POST /v1/files/import`, `POST /v1/files/:id/fill`, `PATCH /v1/files/:id` (folder/name), `DELETE /v1/files/:id`. (2026-12-06)
+- [x] Replaced Step 2 upload metadata stub and Step 2 file hydration 501. (2026-12-06)
+- [x] Minimal web wiring: Files screen upload + delete + folder/group + move; File sheet delete; store/api/types wired. (2026-12-06)
+- [x] Smoke script `payload_api/step10/test_step10.py` updated (17/17 PASS on :8787, 2026-12-06).
+- [x] Static checks: web typecheck PASS; API typecheck PASS; API build PASS; migration PASS.
+- [x] Signed off by user (chat, 2026-12-06). Deferred: S3/signed URLs/object storage (Step 12), rich PDF field rendering.

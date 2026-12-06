@@ -189,3 +189,17 @@ ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id pay
 
 **Implementation note (2026-12-05):** fixed Step 7/8 Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id` (old `/actions/.../execute` path returned 404). API typecheck/build PASS.
 
+
+## ✅ Step 10 - Files / Documents — signed off (2026-12-06)
+
+> **Signed off:** User confirmed "10 sign up and finish it" (2026-12-06). Local-first slice (filesystem + metadata folders); no S3/signed URLs.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S10-01 | Files schema/storage migration | apply migration / DB check | `files` table exists with owner/indexes; local storage path safe | ✅ | 2026-12-06: `pnpm --filter @helm/api db:migrate` PASS (applied `0007_step10_files` after BOM fix). |
+| S10-02 | Upload/list/detail/content/fields | `payload_api/step10/test_step10.py` | Authenticated upload persists bytes+metadata; list/detail/content/fields return owner-scoped data | ✅ | 2026-12-06: PASS (15/15 on :8796, then 17/17 on :8787 after delete/folder extension). |
+| S10-03 | Import + fill copy | `payload_api/step10/test_step10.py` | Import creates file record; fill creates new copy, original intact | ✅ | 2026-12-06: PASS (import/fill/fill-copy downloadable). |
+| S10-04 | Owner-scope/404/validation negatives | payload smoke | Cross-user file access denied/404; bad payload 400; missing 404 | ✅ | 2026-12-06: PASS (owner-scope 404/404, missing 404, bad payload 400). |
+| S10-05 | Hydration/delete/folder contract | `payload_api/step10/test_step10.py` | Real hydration; patch folder; delete then 404 | ✅ | 2026-12-06: PASS (hydration 200, patch folder 200, delete 200 then GET 404). |
+| S10-06 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | ✅ | 2026-12-06: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS. |
+| S10-07 | Physical UI sign-off | `approve.md` P10-* | User verifies Files list/detail/upload/fill flows | ✅ | 2026-12-06: user chat sign-off "10 sign up and finish it". Live smoke also confirmed on restarted/running :8787 API. |

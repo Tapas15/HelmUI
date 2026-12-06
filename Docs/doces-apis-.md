@@ -591,3 +591,22 @@ Evidence: smoke 6 PASS (`payload_api/step7/test_step7.py`). Live sync 200 `count
 
 Evidence: smoke 4 PASS (`payload_api/step8/test_step8.py`). Live sync 200 `count=0` (successful call).
 
+
+## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
+
+> Scope: local-first persisted metadata + filesystem bytes (`FILES_DATA_DIR`) + metadata folder grouping. No S3/signed URLs. User confirmed deviation "ok 10" and signed off "10 sign up and finish it" (2026-12-06).
+
+| Status | Method | Path | Purpose | Used in | Payload test |
+|---|---|---|---|---|---|
+| ✅ | GET | `/v1/files` | List user files | `apps/api/src/routes/files.ts`, web store/Files screen | `payload_api/step10/test_step10.py` (17/17 PASS, 2026-12-06, :8787) |
+| ✅ | GET | `/v1/files/:id` | File detail | same | same |
+| ✅ | GET | `/v1/files/:id/content` | Serve authorized bytes | same + Details/Files UI | same |
+| ✅ | GET | `/v1/files/:id/fields` | Field metadata | same | same |
+| ✅ | POST | `/v1/files/upload` | Real upload (bytes+metadata) | replaces Step 2 stub; web chat upload path | same |
+| ✅ | POST | `/v1/files/import` | Import file | Files screen + mail attachment import | same |
+| ✅ | POST | `/v1/files/:id/fill` | Create filled copy | Details file sheet | same |
+| ✅ | PATCH | `/v1/files/:id` | Update folder/name metadata | Files screen move/folder UI | same |
+| ✅ | DELETE | `/v1/files/:id` | Delete file + bytes | Files screen / File sheet delete button | same |
+| ✅ | GET | `/v1/files/:id` (hydration) | Real hydration | `apps/api/src/routes/hydration.ts` | same |
+
+Evidence: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS (`0007_step10_files`); `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. User physical sign-off recorded (chat, 2026-12-06).

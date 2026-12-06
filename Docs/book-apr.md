@@ -135,3 +135,18 @@
 | C8-LIVE | live Google Calendar sync | PASS | `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call). |
 | C8-SIGNOFF | physical sign-off | PASS | User confirmed Steps 6-8 completed (2026-12-05). |
 
+
+## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET | `/v1/files` | ✅ Signed off | 2026-12-06: `payload_api/step10/test_step10.py` 17/17 PASS (:8787) | Owner-scoped list. |
+| GET | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Owner-scoped detail. |
+| GET | `/v1/files/:id/content` | ✅ Signed off | 2026-12-06: smoke PASS | Local authorized bytes. |
+| GET | `/v1/files/:id/fields` | ✅ Signed off | 2026-12-06: smoke PASS | Field metadata. |
+| POST | `/v1/files/upload` | ✅ Signed off | 2026-12-06: smoke PASS | Replaces Step 2 metadata-only stub. |
+| POST | `/v1/files/import` | ✅ Signed off | 2026-12-06: smoke PASS | Local-first import (base64/text/url with SSRF guard). |
+| POST | `/v1/files/:id/fill` | ✅ Signed off | 2026-12-06: smoke PASS | New filled copy; original intact. |
+| PATCH | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Folder/name metadata update. |
+| DELETE | `/v1/files/:id` | ✅ Signed off | 2026-12-06: smoke PASS | Deletes DB row + stored bytes. |
+| GET | `/v1/files/:id` (hydration) | ✅ Signed off | 2026-12-06: smoke PASS | Replaces Step 2 501 stub. |

@@ -72,7 +72,7 @@ function MailSheet() {
   const m = detail.mail;
   return <Sheet title={m.subject} subtitle={`1 message in this conversation`} onClose={close}>
     <div className="stack">
-      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={()=>{ const f=importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
+      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
       <Btn primary icon={Mail} onClick={()=>open({type:'email', draft:{ to:[m.from], subject: m.subject.startsWith('Re:')?m.subject:`Re: ${m.subject}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }})}>Write a reply</Btn>
     </div>
   </Sheet>;
@@ -110,15 +110,15 @@ function EventSheet() {
 }
 
 function FileSheet() {
-  const { detail, close, open, fillFile } = useStore();
+  const { detail, close, open, fillFile, deleteFile } = useStore() as any;
   if (detail?.type !== 'file') return null;
   const f = detail.file;
   const [values, setValues] = useState(Object.fromEntries((f.fields||[]).filter(field=>field.type!=='unsupported').map(field => [field.name, field.type==='checkbox' ? field.value==='true' : field.value])));
-  return <Sheet title={f.name} subtitle={`${f.pageCount} pages - ${Math.max(1,Math.round(f.size/1024))} KB - ${f.source}`} onClose={close} wide>
+  return <Sheet title={f.name} subtitle={`${f.pageCount || 1} pages - ${Math.max(1,Math.round((f.size||0)/1024))} KB - ${f.source || 'file'}${f.folder ? ` - ${f.folder}` : ''}`} onClose={close} wide>
     <div className="stack">
-      <Card style={{padding:0,overflow:'hidden'}}><div style={{height:420,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}><FileText size={42} color="var(--muted)"/><div className="muted">PDF preview placeholder in web replica</div><div className="small">{f.url}</div></div></Card>
-      <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn></div>
-      {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} - unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={()=>{ const copy=fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
+      <Card style={{padding:0,overflow:'hidden'}}>{(f.mimeType || '').startsWith('image/') ? <img src={f.url} alt={f.name} style={{width:'100%',maxHeight:420,objectFit:'contain',background:'#e7e9e3'}} /> : (f.mimeType === 'application/pdf' || (f.name||'').toLowerCase().endsWith('.pdf')) ? <iframe src={f.url} title={f.name} style={{width:'100%',height:420,border:0,background:'#e7e9e3'}} /> : <div style={{height:220,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12,padding:20}}><FileText size={42} color="var(--muted)"/><div className="muted">Preview not available for this file type.</div><div className="small" style={{wordBreak:'break-all'}}>{f.url}</div></div>}</Card>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn><Btn icon={Trash2} onClick={async ()=>{ if(!window.confirm(`Delete "${f.name}"? This cannot be undone.`)) return; try { await deleteFile(f.id); close(); } catch(e:any) { alert(e?.message || 'Failed to delete file'); } }}>Delete</Btn></div>
+      {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} - unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={async ()=>{ const copy=await fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
     </div>
   </Sheet>;
 }

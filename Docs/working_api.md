@@ -136,3 +136,20 @@
 | ✅ | POST | `/v1/calendar/sync` | Sync Google Calendar via Composio | Live 200 `ok=true count=0` (successful call). |
 | ✅ | POST | `/v1/calendar/events` | Direct create blocked | 409 `approval_required`; mutations use Step 3 executor. |
 
+
+## ✅ Step 10 - Files / Documents (local-first) — signed off (2026-12-06)
+
+> **Scope:** local-first metadata + filesystem bytes (`FILES_DATA_DIR`) + metadata folder grouping. No S3/signed URLs (Step 12). Signed off by user chat (2026-12-06).
+
+| Status | Method | Path | Purpose | Notes / Evidence |
+|---|---|---|---|---|
+| ✅ | GET | `/v1/files` | List owner files | 2026-12-06 smoke 17/17 PASS on :8787 (`payload_api/step10/test_step10.py`) |
+| ✅ | GET | `/v1/files/:id` | File detail | 2026-12-06 smoke PASS |
+| ✅ | GET | `/v1/files/:id/content` | Authorized file content | 2026-12-06 smoke PASS |
+| ✅ | GET | `/v1/files/:id/fields` | File field metadata | 2026-12-06 smoke PASS |
+| ✅ | POST | `/v1/files/upload` | Upload/persist file bytes+metadata | 2026-12-06 smoke PASS; replaces Step 2 stub |
+| ✅ | POST | `/v1/files/import` | Import file from safe source | 2026-12-06 smoke PASS (local-first base64/text; URL path guarded) |
+| ✅ | POST | `/v1/files/:id/fill` | Fill/create copy | 2026-12-06 smoke PASS (new copy, original intact) |
+| ✅ | PATCH | `/v1/files/:id` | Update folder/name metadata | 2026-12-06 smoke PASS |
+| ✅ | DELETE | `/v1/files/:id` | Delete file + bytes | 2026-12-06 smoke PASS (200 then 404) |
+| ✅ | GET | `/v1/files/:id` (hydration) | Real file hydration | 2026-12-06 smoke PASS; replaces Step 2 501 stub |

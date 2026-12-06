@@ -25,8 +25,8 @@
   - **Step 7:** ✅ completed and physically signed off (2026-12-05). Minimal Gmail sync/read/drafts; direct send blocked; approved `email.send` executor wired. Live sync evidence: 200 count=20.
   - **Step 8:** ✅ completed and physically signed off (2026-12-05). Minimal Google Calendar sync/read; direct mutation blocked; approved `calendar.create|update|delete` executor wired. Live sync evidence: 200 count=0.
   - **Step 9:** ✅ completed and physically signed off (2026-12-03). Contract decisions (user-approved): v1 session paths kept; DELETE+SSE added for browser/computer sessions; legacy Step 2 computer stubs kept deprecated/not removed; desktop/computer runtime kept as-is.
-  - **Next step (plan order):** **Step 4 - Ideas** (`Plan_Backend.md` §4). Step 5 follows.
-  - **Steps remaining:** 5 (Steps 4,5,10,11,12).
+  - **Current active:** **Step 4 - Ideas (Plan §4).** Step 10 completed and user-signed-off on 2026-12-06 (chat: "10 sign up and finish it"). Next in plan order: Step 4, then Step 5, then Step 11/12. (No Step 4 code committed yet.)
+  - **Next:** Step 4 (Ideas), then Step 5/11/12.
   - **Repo state (2026-12-05):** Step 6/7/8 code+docs signed off; Composio v3 execute fix applied (`/tools/execute` + `user_id`/`connected_account_id`). Local env files contain secrets and must not be committed.
 - **Sign-off flow:** `payload_api/stepX` scripts + automated checks + `test.md` evidence + `appprove.md` physical verification -> your explicit sign-off -> mark `working_api.md` signed off for that step -> mark step complete in `implement.md`/`steps.md`.
 - **Test tracking:** `test.md` contains S0-S12 verification cases; update test statuses/evidence as work is implemented and verified. `appprove.md` tracks assistant-executed checks and user physical sign-off.
@@ -265,8 +265,12 @@
 - ✅ GET `/v1/browsers/:id` hydration
 - ✅ Frontend session UI wired
 
-## ❌ Step 10 - Files / Documents (Plan_Backend.md §10)
-- ❌ Files list/detail/content/fields/upload/import/fill with signed/authorized access; real object storage/signed URLs; thread attachment persistence.
+## ✅ Step 10 - Files / Documents (Plan_Backend.md §10) — signed off (2026-12-06)
+
+- **Started/completed implementation:** 2026-12-06 (user confirmed `ok 10`, deviation accepted). User sign-off: chat "10 sign up and finish it" (2026-12-06).
+- **Implemented (local-first):** `files` schema + migration `0007_step10_files.sql` (journal patched, BOM fixed); `apps/api/src/lib/file-storage.ts`; real routes `GET/POST/PATCH/DELETE /v1/files*` (list/detail/content/fields/upload/import/fill/delete/folder-patch) in `apps/api/src/routes/files.ts`; real `/v1/files/:id` hydration in `apps/api/src/routes/hydration.ts`; minimal web wiring in `api.ts/store.tsx/Details.tsx/Screens.tsx` (upload, delete button, folder/group UI, move-to-folder).
+- **Verified 2026-12-06:** `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8796` => **15/15 PASS** pre-delete/folder; after delete/folder addition `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => **17/17 PASS** (adds patch-folder + delete-file checks). Live API smoke also confirmed upload/folder move/list/delete/404.
+- **Notes:** Local-first only (filesystem bytes, metadata folder). No S3/signed URLs (deferred Step 12). PDF fill creates metadata/byte copy (no rich PDF field rendering engine).
 
 ## ❌ Step 11 - Agent Tools -> Backend Capability Mapping (Plan_Backend.md §11)
 - ❌ Backend tool registry, schema validation, policy gate, approval/receipt integration; orchestration behind existing v1 contracts.

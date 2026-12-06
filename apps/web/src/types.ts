@@ -8,7 +8,7 @@ export interface CalendarEvent {
 }
 export interface ArtifactField { name: string; value: string; type: 'text' | 'checkbox' | 'unsupported'; }
 export interface Artifact {
-  id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; fields?: ArtifactField[];
+  id: string; name: string; mimeType: string; size: number; pageCount: number; url: string; createdAt: string; source: string; parentId?: string; folder?: string; fields?: ArtifactField[];
 }
 export type ComputeMode = 'browser' | 'desktop';
 export interface BrowserSession {

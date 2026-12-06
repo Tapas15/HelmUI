@@ -2,7 +2,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
+import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -20,7 +20,7 @@ type Ctx = {
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
   acceptIdea: (id: string) => void; dismissIdea: (id: string) => void; refreshIdeas: () => void;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
-  saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Artifact; fillFile: (fileId: string, values: Record<string, string | boolean>) => Artifact;
+  saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
@@ -71,6 +71,22 @@ function browserSessionFromDto(dto: BrowserSessionDto): BrowserSession {
     url: dto.url || '', status: (dto.status as any) || 'active', controlState: dto.controlState || 'agent', updatedAt: dto.updatedAt, screenshot: dto.screenshot || null,
   };
 }
+function fileFromDto(dto: FileDto): Artifact {
+  const meta = (dto as any).metadata || {};
+  return {
+    id: dto.id,
+    name: dto.name,
+    mimeType: dto.mimeType || 'application/octet-stream',
+    size: Number(dto.size || 0),
+    pageCount: typeof dto.pageCount === 'number' ? dto.pageCount : 1,
+    url: dto.url || `/v1/files/${encodeURIComponent(dto.id)}/content`,
+    createdAt: dto.createdAt || nowIso(),
+    source: dto.source || 'upload',
+    parentId: dto.parentId,
+    folder: (dto as any).folder || (typeof meta.folder === 'string' ? meta.folder : 'Unsorted'),
+    fields: Array.isArray(dto.fields) ? (dto.fields as any) : [],
+  };
+}
 
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
@@ -102,9 +118,9 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = []) => {
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = []) => {
     setThemeState(me.preferences?.theme || 'sand');
-    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })) }));
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
       identity: { ...a.identity, ...me.identity },
@@ -173,7 +189,7 @@ export function Provider({ children }: { children: ReactNode }) {
         await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
         me = await api.get<MePayload>('/v1/me');
       }
-      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes] = await Promise.all([
+      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
         api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => ({ actions: [] as ActionDto[] })),
@@ -181,8 +197,9 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ activity: ActivityDto[] }>('/v1/activity').catch(() => ({ activity: [] as ActivityDto[] })),
         api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })),
         api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })),
+        api.get<{ files: FileDto[] }>('/v1/files').catch(() => ({ files: [] as FileDto[] })),
       ]);
-      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || []);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || []);
       backendUnavailableRef.current = false;
       setShellError(undefined);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
@@ -517,8 +534,56 @@ export function Provider({ children }: { children: ReactNode }) {
     saveDraft: (draft) => { void (async () => { try { await api.post('/v1/mail/drafts', { to: draft.to || [], cc: draft.cc || [], bcc: draft.bcc || [], subject: draft.subject || '', body: draft.body || '', attachmentIds: draft.attachmentIds || [], threadId: draft.threadId }); notify('Draft saved.'); } catch (e:any) { console.error(e); notify(`Draft save failed: ${e?.message || 'error'}`); } })(); },
     syncMail: async () => { try { const r = await api.post<any>('/v1/mail/sync', {}); const mailRes = await api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })); setWorkspace(w => ({ ...w, mail: (mailRes.mail||[]).map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })) })); notify(`Mail synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Mail sync failed'); notify(`Mail sync failed: ${msg}`); } },
     syncCalendar: async () => { try { const r = await api.post<any>('/v1/calendar/sync', {}); const calRes = await api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })); setWorkspace(w => ({ ...w, events: (calRes.events||[]).map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })) })); notify(`Calendar synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Calendar sync failed'); notify(`Calendar sync failed: ${msg}`); } },
-    importAttachment: (mail, attachmentId) => { const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`; const existing = workspace.files.find(f => f.name === name); if (existing) { setDetail({ type: 'file', file: existing }); return existing; } const file: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 245760, pageCount: 2, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Mail attachment', fields: attachmentId === 'f1' ? [{ name: 'student_name', value: '', type: 'text' }, { name: 'guardian_name', value: '', type: 'text' }, { name: 'emergency_phone', value: '', type: 'text' }, { name: 'can_attend', value: 'false', type: 'checkbox' }] : [] }; setWorkspace(w => ({ ...w, files: [file, ...w.files] })); return file; },
-    fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
+    importAttachment: async (mail, attachmentId) => {
+      const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`;
+      const existing = workspace.files.find(f => f.name === name);
+      if (existing) { setDetail({ type: 'file', file: existing }); return existing; }
+      try {
+        const res = await api.post<{ file: FileDto }>('/v1/files/import', { name, mimeType: 'application/pdf', text: `Imported from mail ${mail.id} attachment ${attachmentId}`, source: 'mail_attachment', metadata: { mailId: mail.id, attachmentId } });
+        const file = fileFromDto(res.file);
+        setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
+        return file;
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to import attachment.');
+        const fallback: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 0, pageCount: 1, url: '', createdAt: nowIso(), source: 'Mail attachment (local fallback)', fields: [] };
+        setWorkspace(w => ({ ...w, files: [fallback, ...w.files] }));
+        return fallback;
+      }
+    },
+    fillFile: async (fileId, values) => {
+      try {
+        const res = await api.post<{ file: FileDto }>(`/v1/files/${encodeURIComponent(fileId)}/fill`, { values });
+        const copy = fileFromDto(res.file);
+        setWorkspace(w => ({ ...w, files: [copy, ...w.files.filter(x => x.id !== copy.id)], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] }));
+        return copy;
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to fill file.');
+        const src = workspace.files.find(f => f.id === fileId);
+        const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy (local fallback)', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any };
+        setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new local copy (backend unavailable).', date: nowIso(), status: 'completed' }, ...w.activity] }));
+        return copy;
+      }
+    },
+    importFile: async (input) => {
+      const res = await api.post<{ file: FileDto }>('/v1/files/import', input);
+      const file = fileFromDto(res.file);
+      setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
+      return file;
+    },
+    deleteFile: async (id: string) => {
+      await api.delete<{ ok: boolean }>(`/v1/files/${encodeURIComponent(id)}`);
+      setWorkspace(w => ({ ...w, files: w.files.filter(f => f.id !== id) }));
+      setDetail(d => (d?.type === 'file' && d.file.id === id) ? undefined : d);
+    },
+    moveFile: async (id: string, folder: string) => {
+      const res = await api.patch<{ file: FileDto }>(`/v1/files/${encodeURIComponent(id)}`, { folder });
+      const file = fileFromDto(res.file);
+      setWorkspace(w => ({ ...w, files: w.files.map(f => f.id === id ? file : f) }));
+      setDetail(d => (d?.type === 'file' && d.file.id === id) ? { type: 'file', file } : d);
+      return file;
+    },
     computeMode: computeModeByThread[threadId] || 'browser',
     setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
     computerTab, setComputerTab,
