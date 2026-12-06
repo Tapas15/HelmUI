@@ -287,10 +287,7 @@
 - ❌ Observability/metrics/traces/rate limits
 
 ## Future steps (planned / remaining)
-- **Step 4 (next):** Ideas - list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped idea records and task creation on accept.
-- **Step 5:** Goals - CRUD, milestone toggle/status transitions (`/v1/goals...`).
-- **Step 10:** Files/Documents - real object storage/download/import/fill, thread attachment persistence, safe metadata/ACL.
-- **Step 11:** Agent Orchestration/Skills - backend skill/tool registry; orchestration behind existing `/v1/chat/runs` + Step 3 task lifecycle; policy/approval gates.
+- **Step 11 (next):** Agent Orchestration/Skills - backend skill/tool registry; orchestration behind existing `/v1/chat/runs` + Step 3 task lifecycle; policy/approval gates.
 - **Step 12:** Cross-cutting hardening - real Google Sign-In/session hardening, CSRF/rate limits/idempotency/jobs/observability, durable worker/Temporal for approved side effects and sync.
 
 ## Known follow-ups / risks
