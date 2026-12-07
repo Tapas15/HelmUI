@@ -21,7 +21,7 @@ export const sessions = pgTable("sessions", {
 
 export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  theme: varchar("theme", { length: 32 }).notNull().default("sand"),
+  theme: varchar("theme", { length: 32 }).notNull().default("muse"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

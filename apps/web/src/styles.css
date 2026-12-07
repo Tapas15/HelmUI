@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    Helm design system
    Every colour, radius and shadow is a token here, so the whole look can be
    changed from this block. Components use these variables, never raw hex.
@@ -6,16 +6,16 @@
    ========================================================================= */
 
 /* Theme presets - user selectable */
-:root, [data-theme="sand"] {
-  --bg: #f7f5f0; --surface: #ffffff; --surface-2: #f1eee7; --surface-3: #e8e4da;
-  --overlay: rgba(28, 33, 30, 0.38);
-  --text: #1d2420; --muted: #5c6560; --faint: #8c948f;
-  --line: #e6e1d6; --line-strong: #d6d0c3;
-  --accent: #0f7a6c; --accent-strong: #0a6357; --accent-soft: #e2f1ed; --accent-tint: #c4e5dc; --on-accent: #ffffff;
-  --success: #2c8a4b; --success-soft: #e4f3e7;
-  --warm-soft: #fcf0da; --violet-soft: #f9ecdc; --attention: #b26a12;
-  --danger: #b4443a; --danger-soft: #fbebe8;
-  --shadow-sm: 0 1px 2px rgba(40, 35, 25, 0.06); --shadow-md: 0 6px 20px rgba(40, 35, 25, 0.08); --shadow-lg: 0 20px 50px rgba(40, 35, 25, 0.18);
+:root, [data-theme="muse"] {
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #f7f7f8; --surface-3: #f0f0f2;
+  --overlay: rgba(17,17,19,0.35);
+  --text: #111113; --muted: #66666e; --faint: #94949c;
+  --line: #ebebee; --line-strong: #dddde2;
+  --accent: #111113; --accent-strong: #000000; --accent-soft: #f2f2f4; --accent-tint: #e5e5e8; --on-accent: #ffffff;
+  --success: #1f8a4c; --success-soft: #e8f5ec;
+  --warm-soft: #faf8f3; --violet-soft: #f5f5f7; --attention: #9a6700;
+  --danger: #c43a3a; --danger-soft: #fdecec;
+  --shadow-sm: 0 1px 2px rgba(17,17,19,0.04); --shadow-md: 0 4px 16px rgba(17,17,19,0.06); --shadow-lg: 0 16px 40px rgba(17,17,19,0.1);
   color-scheme: light;
 }
 [data-theme="midnight"] {
@@ -66,16 +66,16 @@
   --shadow-sm: 0 1px 2px rgba(20,20,30,0.06); --shadow-md: 0 6px 20px rgba(20,20,30,0.08); --shadow-lg: 0 20px 50px rgba(20,20,30,0.16);
   color-scheme: light;
 }
-[data-theme="muse"] {
-  --bg: #ffffff; --surface: #ffffff; --surface-2: #f7f7f8; --surface-3: #f0f0f2;
-  --overlay: rgba(17,17,19,0.35);
-  --text: #111113; --muted: #66666e; --faint: #94949c;
-  --line: #ebebee; --line-strong: #dddde2;
-  --accent: #111113; --accent-strong: #000000; --accent-soft: #f2f2f4; --accent-tint: #e5e5e8; --on-accent: #ffffff;
-  --success: #1f8a4c; --success-soft: #e8f5ec;
-  --warm-soft: #faf8f3; --violet-soft: #f5f5f7; --attention: #9a6700;
-  --danger: #c43a3a; --danger-soft: #fdecec;
-  --shadow-sm: 0 1px 2px rgba(17,17,19,0.04); --shadow-md: 0 4px 16px rgba(17,17,19,0.06); --shadow-lg: 0 16px 40px rgba(17,17,19,0.1);
+[data-theme="sand"] {
+  --bg: #f7f5f0; --surface: #ffffff; --surface-2: #f1eee7; --surface-3: #e8e4da;
+  --overlay: rgba(28, 33, 30, 0.38);
+  --text: #1d2420; --muted: #5c6560; --faint: #8c948f;
+  --line: #e6e1d6; --line-strong: #d6d0c3;
+  --accent: #0f7a6c; --accent-strong: #0a6357; --accent-soft: #e2f1ed; --accent-tint: #c4e5dc; --on-accent: #ffffff;
+  --success: #2c8a4b; --success-soft: #e4f3e7;
+  --warm-soft: #fcf0da; --violet-soft: #f9ecdc; --attention: #b26a12;
+  --danger: #b4443a; --danger-soft: #fbebe8;
+  --shadow-sm: 0 1px 2px rgba(40, 35, 25, 0.06); --shadow-md: 0 6px 20px rgba(40, 35, 25, 0.08); --shadow-lg: 0 20px 50px rgba(40, 35, 25, 0.18);
   color-scheme: light;
 }
 [data-theme="transparent"] {
@@ -344,7 +344,7 @@ html:not(.desktop) .topbar-title { display: none; }
 .page-title { font-size: 28px; font-weight: 750; letter-spacing: -0.6px; margin: 0; line-height: 1.15; }
 .page-subtitle { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
 
-/* Bottom nav (phones + tablets) — labelled so every icon is clear */
+/* Bottom nav (phones + tablets) â€” labelled so every icon is clear */
 .nav-wrap { position: sticky; bottom: 0; z-index: 15; padding: 8px 12px calc(10px + var(--safe-bottom)); display: flex; justify-content: center; background: linear-gradient(to top, var(--bg) 65%, transparent); }
 html.desktop .nav-wrap { display: none; }
 .nav { width: min(440px, 100%); display: flex; padding: 6px; background: var(--surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); border: 1px solid var(--line); }
@@ -604,5 +604,6 @@ html:not(.desktop) .copilotKitWindow { bottom: calc(160px + var(--safe-bottom)) 
   .desktop-window-chat { width: 100%; min-width: 0; max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); }
   .desktop-window-body, .desktop-window-frame { min-height: 55vh; height: 55vh; }
 }
+
 
 
