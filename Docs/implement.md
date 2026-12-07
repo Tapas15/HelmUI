@@ -129,3 +129,30 @@
 - Approved external side effects (email send/calendar mutations) are wired via Step 3 executor but need live end-to-end approval execution tests with connected Composio accounts.
 - Do not commit `.env`/`apps/api/.env` (contain secrets).
 
+
+## Planned (post-Step-12 extension) - Workflow Playbooks (NOT STARTED, do not implement before step docs/gates)
+
+> Scope: one playbook model for BOTH visual and non-visual work. Additive only; Steps 0-12 remain signed off. Do not touch `Plan_Backend.md` rules. No Temporal/LangGraph/Hermes/auto-publish in this phase. Reuse existing auth/owner-scope, DB/jobs/worker, Step 3 approvals/audits, browser/desktop sessions+SSE, KDE workflow capture (screenshots/video), files/signed URLs.
+
+### Step 13 - Playbook foundation (signed off 2026-12-07)
+- [x] `0013_step13_playbooks.sql` + schema: `playbooks`, `playbook_versions` (owner-scoped, versioned, mixed-step JSON).
+- [x] Owner-scoped APIs: `GET/POST /v1/playbooks`, `GET/PATCH/DELETE /v1/playbooks/:id`, `GET/POST /v1/playbooks/:id/versions`, `GET /v1/playbooks/:id/versions/:version`.
+- [x] Minimal Workflows UI (`apps/web/src/PlaybooksScreen.tsx`) wired to Workflow nav: create/edit mixed visual+non-visual steps, save version, reload/list.
+- [x] Verification: web typecheck PASS; API typecheck/build PASS (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit` exit 0, build exit 0); migration applied; smoke `payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (2026-12-07).
+- [x] Physical sign-off: P13-01 PASS (user confirmed, 2026-12-07).
+
+### Step 14 - Run engine + live history (planned)
+- Build: `workflow_runs` + `workflow_run_events`, run start/get/events + SSE replay (`Last-Event-ID`). Runner states: queued/running/succeeded/failed/blocked/waiting_approval/cancelled.
+- Execution: reuse existing DB `jobs`/worker retry/backoff for durable async; no second job system. `approval` step uses existing Step 3 action/audit/approval flow (no side effect before approval). Visual steps dispatch via existing desktop/browser session/tool paths; non-visual via existing internal services/tool handlers. Idempotency per run/side-effecting step.
+- UI: Run button, live run timeline (current/completed/failed, outputs/errors, approval link), run history.
+- Verify/result: typecheck+build; smoke `payload_api/step14/test_step14.py` (start/get/events, success, forced fail+retry, approval-blocked, idempotency, owner-scope). Physical: run 3-step mixed playbook, see live updates, approval pauses then completes, reload shows persisted history.
+
+### Step 15 - Record demo -> draft playbook (planned)
+- Build: recording session start/stop around existing desktop/browser session. Desktop reuses KDE `/workflow/start|step|stop|status|list` screenshots/video; browser reuses session events/screenshots/navigation/input.
+- Capture structured action candidates where available (action, URL/app context, selector/target/accessibility label when available, redacted input metadata, timestamp, evidence refs). Converter produces ordered draft playbook steps; user can edit/add non-visual steps, then save as NEW draft version. Never auto-publish.
+- Verify/result: typecheck+build; smoke `payload_api/step15/test_step15.py` (record start/stop, events, draft generation, evidence refs, owner-scope). Physical: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft.
+
+### Step 16 - Visual flow + safe manual improvement (planned)
+- Build: React Flow graph view for playbook version (nodes by step kind visual/non-visual, edges by dependsOn/order). Live run overlay from SSE events. History shows timeline/outputs/errors/evidence. Backend-only playbooks render backend nodes only.
+- Safe improvement: "Suggest fix" creates draft version from failed run (reason + proposed edits). Publish is explicit user action; new version only, never mutate published version; no permission/approval auto-expansion. Rollback = select prior version.
+- Verify/result: typecheck+build; smoke `payload_api/step16/test_step16.py` (graph payload, run-state mapping, draft-fix generation, publish immutability, owner-scope). Physical: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable.

@@ -70,6 +70,10 @@ export type TaskEventDto = { id: string; taskId: string; date: string; kind: str
 export type IdeaDto = { id: string; title: string; reason?: string; prompt?: string; kind?: string; input?: Record<string, unknown>; evidence?: any[]; status: 'new' | 'accepted' | 'dismissed' | string; taskId?: string; dismissedReason?: string; sourceKey?: string; createdAt: string; updatedAt: string };
 
 export type GoalDto = { id: string; title: string; description?: string; category?: string; status: 'active' | 'paused' | 'completed' | string; createdAt: string; updatedAt: string; milestones: { id: string; title: string; done: boolean; completedAt?: string }[] };
+
+export type PlaybookStepDto = { id: string; kind: 'desktop'|'browser'|'api'|'script'|'file'|'condition'|'approval'; title: string; inputs?: Record<string, unknown>; dependsOn?: string[]; successCriteria?: string; errorPolicy?: 'fail'|'continue'|'retry'; requiresApproval?: boolean; evidence?: Record<string, unknown>[] };
+export type PlaybookVersionDto = { id: string; playbookId: string; version: number; name: string; description?: string; status: string; steps: PlaybookStepDto[]; createdAt: string };
+export type PlaybookDto = { id: string; name: string; description?: string; status: string; latestVersion: number; createdAt: string; updatedAt: string; latest?: PlaybookVersionDto | null };
 export type ActivityDto = { id: string; title: string; detail: string; date: string; status: string; actionId?: string; taskId?: string; metadata?: Record<string, unknown> };
 export type BrowserSessionDto = { id: string; userId?: string; threadId?: string | null; mode: 'browser' | 'desktop'; provider: string; status: string; controlState: 'agent' | 'human' | 'paused'; title: string; url: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null; lastError?: { code: string; message: string; retryable: boolean } | null; metadata?: Record<string, unknown>; createdAt: string; updatedAt: string; closedAt?: string | null };
 

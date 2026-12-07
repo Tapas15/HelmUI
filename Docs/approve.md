@@ -347,3 +347,14 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 
 **Status:** ✅ Implementation complete (local MVP+hardening). Pending physical sign-off / external production env verification.
 
+
+## Step 13 — Workflow Playbook Foundation (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A13-01 | API/web static checks | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/api/tsconfig.json` build PASS. |
+| A13-02 | Migration applied | ✅ | `0013_step13_playbooks.sql` applied; `playbooks`/`playbook_versions` tables present. |
+| A13-03 | Step 13 smoke | ✅ | `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
+| P13-01 | Physical sign-off | ✅ | 2026-12-07: user confirmed physical pass; Step 13 signed off. |
+
+**Status:** Signed off (2026-12-07).

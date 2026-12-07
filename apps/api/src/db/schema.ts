@@ -608,6 +608,36 @@ export const jobs = pgTable("jobs", {
   userCreatedIdx: index("jobs_user_created_idx").on(table.userId, table.createdAt),
 }));
 
+export const playbooks = pgTable("playbooks", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 240 }).notNull(),
+  description: text("description").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("active"),
+  latestVersion: integer("latest_version").notNull().default(0),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("playbooks_user_updated_idx").on(table.userId, table.updatedAt),
+}));
+
+export const playbookVersions = pgTable("playbook_versions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  playbookId: varchar("playbook_id", { length: 64 }).notNull().references(() => playbooks.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  name: varchar("name", { length: 240 }).notNull(),
+  description: text("description").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  steps: jsonb("steps").$type<Record<string, unknown>[]>().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  playbookVersionIdx: uniqueIndex("playbook_versions_playbook_version_idx").on(table.playbookId, table.version),
+  userPlaybookIdx: index("playbook_versions_user_playbook_idx").on(table.userId, table.playbookId),
+}));
+
 export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
   task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
   user: one(users, { fields: [taskEvents.userId], references: [users.id] }),

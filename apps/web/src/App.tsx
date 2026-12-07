@@ -7,6 +7,7 @@ import { Btn, Card, IconBtn, Mascot, Sheet } from './ui';
 import ChatScreen from './Chat';
 import { ActivityScreen, CalendarScreen, ComputerScreen, FilesScreen, MailScreen } from './Screens';
 import { AgentStatus, AppsScreen, GoalsScreen, IdeasScreen, MemoryScreen, TasksScreen } from './AgentScreens';
+import PlaybooksScreen from './PlaybooksScreen';
 import { Details } from './Details';
 import type { Section } from './types';
 
@@ -20,10 +21,7 @@ const nav: { id: Section; label: string; icon: typeof MessagesSquare }[] = [
 ];
 
 function WorkflowScreen() {
-  return <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-    <div style={{ fontWeight: 600 }}>Workflow</div>
-    <div className="muted">Coming later. This tab is reserved for workflow features.</div>
-  </Card>;
+  return <PlaybooksScreen />;
 }
 
 const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [

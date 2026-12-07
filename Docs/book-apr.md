@@ -186,3 +186,12 @@ emember (local memory/activity record), open_screen (client action payload).
 px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS; pnpm --filter @helm/web typecheck PASS; migrations applied ( 011,  012); python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS; python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS.
 - Physical sign-off: ✅ user confirmed "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). Remaining production ops (deferred): S3 production credentials/adapter selection if needed; prod env hardening (`ALLOW_DEV_SESSION=false`, HTTPS/secrets).
 
+
+## Step 13 - Workflow Playbook Foundation (implemented, pending physical sign-off)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET/POST | `/v1/playbooks` | ✅ | 2026-12-07: `payload_api/step13/test_step13.py` 10/10 PASS | Owner-scoped list/create; create accepts mixed visual+non-visual steps. |
+| GET/PATCH/DELETE | `/v1/playbooks/:id` | ✅ | 2026-12-07: smoke PASS | Owner-scoped detail/update/delete; cross-user 404. |
+| GET/POST | `/v1/playbooks/:id/versions` | ✅ | 2026-12-07: smoke PASS | Draft versions, immutable per version number. |
+| GET | `/v1/playbooks/:id/versions/:version` | ✅ | 2026-12-07: smoke PASS | Version detail; missing 404. |

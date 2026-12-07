@@ -255,3 +255,14 @@ Physical sign-off: âœ… user signed off MVP 2026-12-06 (improvements later).
 
 Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:8799` => 6/6 PASS. Regression: Step 11 smoke 12/12 PASS on same build.
 
+
+## Step 13 - Workflow Playbook Foundation (post-Step-12 extension) — implemented (pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S13-01 | Migration/schema | `playbooks` + `playbook_versions` tables exist; owner FKs/indexes | ✅ | `0013_step13_playbooks.sql` applied (`pnpm --filter @helm/api db:migrate` PASS, 2026-12-07); tables present in Postgres (`playbooks`, `playbook_versions`). |
+| S13-02 | Playbook CRUD/version APIs | Create/list/get/patch/delete + create/list/get version owner-scoped | ✅ | `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (create/list/get/patch/version/delete). |
+| S13-03 | Mixed step kinds validation | Accepts desktop/browser/api/script/file/condition/approval; rejects invalid kind/payload | ✅ | Smoke PASS: mixed `desktop+api` accepted; bad kind rejected 400. |
+| S13-04 | Owner-scope/404/400 | Cross-user 404; missing 404; invalid body 400 | ✅ | Smoke PASS: cross-user get/patch/delete 404; missing version/pb 404; bad create/kind 400. |
+| S13-05 | Static checks | API/web typecheck/build pass | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (exit 0); `npx --no-install tsc -p apps/api/tsconfig.json` build PASS (exit 0); smoke rerun `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
+| S13-06 | Physical UI sign-off | Create mixed playbook (1 desktop + 1 api), save, reload, same data shown | ✅ | 2026-12-07: user confirmed Step 13 physical pass (“step 13 is done sign it up”). |

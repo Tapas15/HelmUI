@@ -18,6 +18,7 @@ import { rateLimit } from "./middleware/rate-limit.js";
 import { actionsRouter } from "./routes/actions.js";
 import { jobsRouter } from "./routes/jobs.js";
 import { searchRouter } from "./routes/search.js";
+import { playbooksRouter } from "./routes/playbooks.js";
 import { activityRouter } from "./routes/activity.js";
 import { agentRouter } from "./routes/agent.js";
 import { agentToolsRouter } from "./routes/agent-tools.js";
@@ -79,6 +80,7 @@ export function createApp() {
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/goals", goalsRouter);
+  app.use("/v1/playbooks", playbooksRouter);
   app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
   app.use("/v1/notifications", notificationsRouter);
