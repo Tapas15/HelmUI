@@ -283,8 +283,8 @@ export default function AppShell() {
   const closeTheme = () => { setThemeOpen(false); setThemeAnchor(null); };
 
   const themes = [
+    { id: 'muse', name: 'White', accent: '#111113', bg: '#ffffff' },
     { id: 'sand', name: 'Sand', accent: '#0f7a6c', bg: '#f7f5f0' },
-    { id: 'muse', name: 'Muse White', accent: '#111113', bg: '#ffffff' },
     { id: 'transparent', name: 'Transparent', accent: '#0f7a6c', bg: 'rgba(255,255,255,0.45)' },
     { id: 'midnight', name: 'Midnight', accent: '#c9a55c', bg: '#121418' },
     { id: 'ocean', name: 'Ocean', accent: '#1f6feb', bg: '#f3f7fa' },
