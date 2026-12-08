@@ -1,0 +1,1026 @@
+{
+  "global": {
+    "fontFamilies": {
+      "sans": {
+        "value": "Plus Jakarta Sans",
+        "type": "fontFamilies"
+      }
+    },
+    "fontWeights": {
+      "regular": {
+        "value": "400",
+        "type": "fontWeights"
+      },
+      "medium": {
+        "value": "500",
+        "type": "fontWeights"
+      },
+      "semibold": {
+        "value": "600",
+        "type": "fontWeights"
+      },
+      "bold": {
+        "value": "700",
+        "type": "fontWeights"
+      }
+    },
+    "fontSize": {
+      "11": {
+        "value": "11",
+        "type": "fontSizes"
+      },
+      "12": {
+        "value": "12",
+        "type": "fontSizes"
+      },
+      "13": {
+        "value": "13",
+        "type": "fontSizes"
+      },
+      "14": {
+        "value": "14",
+        "type": "fontSizes"
+      },
+      "15": {
+        "value": "15",
+        "type": "fontSizes"
+      },
+      "16": {
+        "value": "16",
+        "type": "fontSizes"
+      },
+      "17": {
+        "value": "17",
+        "type": "fontSizes"
+      },
+      "21": {
+        "value": "21",
+        "type": "fontSizes"
+      },
+      "28": {
+        "value": "28",
+        "type": "fontSizes"
+      }
+    },
+    "lineHeights": {
+      "tight": {
+        "value": "115%",
+        "type": "lineHeights"
+      },
+      "normal": {
+        "value": "150%",
+        "type": "lineHeights"
+      },
+      "relaxed": {
+        "value": "155%",
+        "type": "lineHeights"
+      }
+    },
+    "letterSpacing": {
+      "tight": {
+        "value": "-0.6",
+        "type": "letterSpacing"
+      },
+      "normal": {
+        "value": "0",
+        "type": "letterSpacing"
+      },
+      "wide": {
+        "value": "0.8",
+        "type": "letterSpacing"
+      }
+    },
+    "radius": {
+      "xs": {
+        "value": "8",
+        "type": "borderRadius"
+      },
+      "sm": {
+        "value": "12",
+        "type": "borderRadius"
+      },
+      "md": {
+        "value": "16",
+        "type": "borderRadius"
+      },
+      "lg": {
+        "value": "20",
+        "type": "borderRadius"
+      },
+      "xl": {
+        "value": "26",
+        "type": "borderRadius"
+      },
+      "pill": {
+        "value": "999",
+        "type": "borderRadius"
+      }
+    },
+    "sizing": {
+      "contentMax": {
+        "value": "860",
+        "type": "sizing"
+      },
+      "sidebarWidth": {
+        "value": "248",
+        "type": "sizing"
+      },
+      "iconButton": {
+        "value": "44",
+        "type": "sizing"
+      }
+    },
+    "motion": {
+      "fast": {
+        "value": "140ms",
+        "type": "duration"
+      },
+      "med": {
+        "value": "240ms",
+        "type": "duration"
+      }
+    }
+  },
+  "theme/sand": {
+    "color": {
+      "bg": {
+        "value": "#f7f5f0",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#f1eee7",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#e8e4da",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(28, 33, 30, 0.38)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#1d2420",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#5c6560",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#8c948f",
+        "type": "color"
+      },
+      "line": {
+        "value": "#e6e1d6",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#d6d0c3",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#0f7a6c",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#0a6357",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "#e2f1ed",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "#c4e5dc",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#2c8a4b",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "#e4f3e7",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "#fcf0da",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "#f9ecdc",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#b26a12",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#b4443a",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "#fbebe8",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(40, 35, 25, 0.06)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 6px 20px rgba(40, 35, 25, 0.08)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(40, 35, 25, 0.18)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "sand",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "theme/muse": {
+    "color": {
+      "bg": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#f7f7f8",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#f0f0f2",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(17,17,19,0.35)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#111113",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#66666e",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#94949c",
+        "type": "color"
+      },
+      "line": {
+        "value": "#ebebee",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#dddde2",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#111113",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#000000",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "#f2f2f4",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "#e5e5e8",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#1f8a4c",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "#e8f5ec",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "#faf8f3",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "#f5f5f7",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#9a6700",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#c43a3a",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "#fdecec",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(17,17,19,0.04)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 4px 16px rgba(17,17,19,0.06)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 16px 40px rgba(17,17,19,0.1)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "muse",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "theme/transparent": {
+    "color": {
+      "bg": {
+        "value": "#edf1f4",
+        "type": "color"
+      },
+      "surface": {
+        "value": "rgba(255,255,255,0.52)",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "rgba(255,255,255,0.34)",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "rgba(255,255,255,0.22)",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(30,35,40,0.22)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#1a2320",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#55605a",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#849088",
+        "type": "color"
+      },
+      "line": {
+        "value": "rgba(255,255,255,0.5)",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "rgba(180,190,185,0.45)",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#0f7a6c",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#0a6357",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "rgba(15,122,108,0.12)",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "rgba(15,122,108,0.2)",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#2c8a4b",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "rgba(44,138,75,0.12)",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "rgba(252,240,218,0.55)",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "rgba(249,236,220,0.55)",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#b26a12",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#b4443a",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "rgba(251,235,232,0.55)",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(40,35,25,0.04)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 8px 24px rgba(40,35,25,0.08)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(40,35,25,0.12)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "transparent",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "theme/midnight": {
+    "color": {
+      "bg": {
+        "value": "#121418",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#1a1d24",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#232833",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#2d3442",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(0,0,0,0.55)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#eef1f5",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#a8b0bd",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#758091",
+        "type": "color"
+      },
+      "line": {
+        "value": "#2d3442",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#3b4557",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#c9a55c",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#ddb96d",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "rgba(201,165,92,0.14)",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "rgba(201,165,92,0.28)",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#16181d",
+        "type": "color"
+      },
+      "success": {
+        "value": "#57b87a",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "rgba(87,184,122,0.14)",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "rgba(201,165,92,0.12)",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "rgba(160,140,200,0.14)",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#e0b05a",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#e06b62",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "rgba(224,107,98,0.14)",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(0,0,0,0.3)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 8px 24px rgba(0,0,0,0.35)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(0,0,0,0.45)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "midnight",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "dark",
+        "type": "other"
+      }
+    }
+  },
+  "theme/ocean": {
+    "color": {
+      "bg": {
+        "value": "#f3f7fa",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#e8eff5",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#dbe6ef",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(20,35,50,0.38)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#182532",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#566b7c",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#8499a8",
+        "type": "color"
+      },
+      "line": {
+        "value": "#dde7ee",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#cad8e3",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#1f6feb",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#1559c7",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "#e7f0fd",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "#c9ddfb",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#2d8a5b",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "#e4f3ea",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "#fff4de",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "#edf0fc",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#b07a14",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#c44b4b",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "#fdeaea",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(20,40,60,0.06)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 6px 20px rgba(20,40,60,0.08)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(20,40,60,0.16)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "ocean",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "theme/rose": {
+    "color": {
+      "bg": {
+        "value": "#fbf6f5",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#f5ecea",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#ede0dc",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(45,30,30,0.38)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#2a2020",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#6e5e5e",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#9a8a8a",
+        "type": "color"
+      },
+      "line": {
+        "value": "#eadedd",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#dccbc8",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#b45c5c",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#964747",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "#f8ebea",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "#efd2d0",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#3a8a5d",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "#e5f3ea",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "#fcf0e2",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "#f5ebf3",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#b07a20",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#b4443a",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "#fbebe8",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(50,30,30,0.05)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 6px 20px rgba(50,30,30,0.07)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(50,30,30,0.14)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "rose",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "theme/graphite": {
+    "color": {
+      "bg": {
+        "value": "#f4f4f5",
+        "type": "color"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "surface2": {
+        "value": "#ebebed",
+        "type": "color"
+      },
+      "surface3": {
+        "value": "#e0e0e3",
+        "type": "color"
+      },
+      "overlay": {
+        "value": "rgba(20,20,24,0.4)",
+        "type": "color"
+      },
+      "text": {
+        "value": "#1c1c20",
+        "type": "color"
+      },
+      "muted": {
+        "value": "#5f6168",
+        "type": "color"
+      },
+      "faint": {
+        "value": "#90939b",
+        "type": "color"
+      },
+      "line": {
+        "value": "#e2e2e6",
+        "type": "color"
+      },
+      "lineStrong": {
+        "value": "#d0d0d6",
+        "type": "color"
+      },
+      "accent": {
+        "value": "#3d3d46",
+        "type": "color"
+      },
+      "accentStrong": {
+        "value": "#25252c",
+        "type": "color"
+      },
+      "accentSoft": {
+        "value": "#ececef",
+        "type": "color"
+      },
+      "accentTint": {
+        "value": "#d8d8de",
+        "type": "color"
+      },
+      "onAccent": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "success": {
+        "value": "#2f8652",
+        "type": "color"
+      },
+      "successSoft": {
+        "value": "#e5f3ea",
+        "type": "color"
+      },
+      "warmSoft": {
+        "value": "#f7f1e4",
+        "type": "color"
+      },
+      "violetSoft": {
+        "value": "#eeeef5",
+        "type": "color"
+      },
+      "attention": {
+        "value": "#a87318",
+        "type": "color"
+      },
+      "danger": {
+        "value": "#b44a42",
+        "type": "color"
+      },
+      "dangerSoft": {
+        "value": "#fbeae8",
+        "type": "color"
+      }
+    },
+    "shadow": {
+      "sm": {
+        "value": "0 1px 2px rgba(20,20,30,0.06)",
+        "type": "other"
+      },
+      "md": {
+        "value": "0 6px 20px rgba(20,20,30,0.08)",
+        "type": "other"
+      },
+      "lg": {
+        "value": "0 20px 50px rgba(20,20,30,0.16)",
+        "type": "other"
+      }
+    },
+    "meta": {
+      "themeName": {
+        "value": "graphite",
+        "type": "other"
+      },
+      "colorScheme": {
+        "value": "light",
+        "type": "other"
+      }
+    }
+  },
+  "$themes": [
+    {
+      "id": "sand",
+      "name": "sand",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/sand": "enabled"
+      }
+    },
+    {
+      "id": "muse",
+      "name": "muse",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/muse": "enabled"
+      }
+    },
+    {
+      "id": "transparent",
+      "name": "transparent",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/transparent": "enabled"
+      }
+    },
+    {
+      "id": "midnight",
+      "name": "midnight",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/midnight": "enabled"
+      }
+    },
+    {
+      "id": "ocean",
+      "name": "ocean",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/ocean": "enabled"
+      }
+    },
+    {
+      "id": "rose",
+      "name": "rose",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/rose": "enabled"
+      }
+    },
+    {
+      "id": "graphite",
+      "name": "graphite",
+      "selectedTokenSets": {
+        "global": "enabled",
+        "theme/graphite": "enabled"
+      }
+    }
+  ],
+  "$metadata": {
+    "tokenSetOrder": [
+      "global",
+      "theme/sand",
+      "theme/muse",
+      "theme/transparent",
+      "theme/midnight",
+      "theme/ocean",
+      "theme/rose",
+      "theme/graphite"
+    ]
+  }
+}

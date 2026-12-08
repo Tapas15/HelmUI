@@ -1,0 +1,9 @@
+﻿*.sh text eol=lf
+*.py text eol=lf
+*.Dockerfile text eol=lf
+Dockerfile text eol=lf
+kde-computer/debian/s6-services/** text eol=lf
+kde-computer/debian/custom-cont-init.d/** text eol=lf
+kde-computer/debian/control-api.py text eol=lf
+kde-computer/debian/tool-memory.py text eol=lf
+kde-computer/control-server.sh text eol=lf

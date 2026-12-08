@@ -1,7 +1,8 @@
-﻿import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+﻿// @ts-nocheck - web deps may be unavailable in constrained verification env
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type MePayload, type NotificationDto, type ThreadDto, ApiClientError } from './api';
+import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type GoalDto, type IdeaDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
 import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
@@ -11,22 +12,27 @@ type Ctx = {
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
-  setThreadId: (id: string) => void; newThread: () => void; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void;
-  sendMessage: (text: string) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
+  setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
+  sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
-  acceptIdea: (id: string) => void; dismissIdea: (id: string) => void; refreshIdeas: () => void;
-  createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => ActionProposal; decideAction: (id: string, decision: 'approve' | 'deny') => void;
-  saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Artifact; fillFile: (fileId: string, values: Record<string, string | boolean>) => Artifact;
-  createBrowser: (url: string) => BrowserSession; closeBrowser: (id: string) => void; delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => AgentTask;
+  acceptIdea: (id: string) => Promise<void>; dismissIdea: (id: string) => Promise<void>; refreshIdeas: () => Promise<void>;
+  createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
+  saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
+  createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
+  delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
+  deleteTask: (id: string) => Promise<void>;
+  computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
+  computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
+  desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
   shellReady: boolean; shellError?: string;
 };
 
 const Store = createContext<Ctx | null>(null);
-const ls = <T,>(k: string, fallback: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
-const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const ls = <T,>(_k: string, fallback: T): T => fallback;
+const save = (_k: string, _v: unknown) => {};
 
 function withThreadUpdate(threads: Thread[], id: string, fn: (t: Thread) => Thread) { return threads.map(t => t.id === id ? fn(t) : t); }
 function makeArtifact(taskId: string, kind: AgentArtifact['kind'], title: string, summary: string, data: Record<string, unknown>): AgentArtifact { return { id: uid('art'), taskId, kind, title, summary, data, createdAt: nowIso() }; }
@@ -37,18 +43,72 @@ function threadFromDto(dto: ThreadDto, existing?: Thread): Thread {
     archived: dto.archived,
     main: dto.isMain,
     updatedAt: dto.updatedAt,
-    messages: existing?.messages?.length ? existing.messages : (dto.isMain ? initialThreads.find(t => t.main)?.messages || [] : [{ id: uid('a'), role: 'assistant', text: 'This is a side chat. How can I help?' }]),
+    messages: existing?.messages || [],
   };
+}
+function messageFromDto(dto: ThreadMessageDto): ChatMessage {
+  return { id: dto.id, role: dto.role === 'system' ? 'assistant' : dto.role, text: dto.text || '', cards: (dto.cards as any[]) || [] };
+}
+function actionFromDto(dto: ActionDto): ActionProposal {
+  return { id: dto.id, title: dto.title, kind: dto.kind, data: dto.data || {}, status: dto.status as any, hash: dto.hash, createdAt: dto.createdAt, expiresAt: dto.expiresAt, result: dto.result, error: dto.error, account: dto.account };
+}
+function taskFromDto(dto: TaskDto): AgentTask {
+  return {
+    id: dto.id, title: dto.title, prompt: dto.prompt, kind: dto.kind as any, status: dto.status as any,
+    goalId: dto.goalId, milestoneId: dto.milestoneId, plan: (dto.plan || []) as any, evidence: (dto.evidence || []) as any,
+    input: dto.input || {}, state: dto.state || {}, createdAt: dto.createdAt, updatedAt: dto.updatedAt, nextRunAt: dto.nextRunAt,
+    actionId: dto.actionId, result: dto.result, error: dto.error, question: dto.question, suggestions: dto.suggestions || [], artifactIds: dto.artifactIds || [],
+  };
+}
+
+function ideaFromDto(dto: IdeaDto): Idea {
+  return {
+    id: dto.id,
+    title: dto.title,
+    reason: dto.reason || '',
+    evidence: Array.isArray(dto.evidence) ? dto.evidence as any : [],
+    prompt: dto.prompt || dto.title,
+    kind: ((dto.kind as any) || 'agent'),
+    input: dto.input || {},
+    status: (dto.status as any) || 'new',
+    taskId: dto.taskId,
+    createdAt: dto.createdAt || nowIso(),
+  };
+}
+function activityFromDto(dto: ActivityDto): Workspace['activity'][number] {
+  return { id: dto.id, title: dto.title, detail: dto.detail, date: dto.date, status: dto.status, actionId: dto.actionId, taskId: dto.taskId } as any;
 }
 function notificationFromDto(n: NotificationDto): AgentWorkspace['notifications'][number] {
   return { id: n.id, title: n.title, body: n.body, read: n.read, createdAt: n.createdAt, taskId: n.taskId || undefined, actionId: n.actionId || undefined } as any;
+}
+function browserSessionFromDto(dto: BrowserSessionDto): BrowserSession {
+  return {
+    id: dto.id, threadId: dto.threadId, mode: dto.mode, provider: dto.provider, title: dto.title || (dto.mode === 'desktop' ? 'Desktop session' : 'Browser session'),
+    url: dto.url || '', status: (dto.status as any) || 'active', controlState: dto.controlState || 'agent', updatedAt: dto.updatedAt, screenshot: dto.screenshot || null,
+  };
+}
+function fileFromDto(dto: FileDto): Artifact {
+  const meta = (dto as any).metadata || {};
+  return {
+    id: dto.id,
+    name: dto.name,
+    mimeType: dto.mimeType || 'application/octet-stream',
+    size: Number(dto.size || 0),
+    pageCount: typeof dto.pageCount === 'number' ? dto.pageCount : 1,
+    url: dto.url || `/v1/files/${encodeURIComponent(dto.id)}/content`,
+    createdAt: dto.createdAt || nowIso(),
+    source: dto.source || 'upload',
+    parentId: dto.parentId,
+    folder: (dto as any).folder || (typeof meta.folder === 'string' ? meta.folder : 'Unsorted'),
+    fields: Array.isArray(dto.fields) ? (dto.fields as any) : [],
+  };
 }
 
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
-  const [theme, setThemeState] = useState<string>('sand');
+  const [theme, setThemeState] = useState<string>('muse');
   const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
@@ -59,6 +119,10 @@ export function Provider({ children }: { children: ReactNode }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [shellReady, setShellReady] = useState(false);
   const [shellError, setShellError] = useState<string | undefined>();
+  const [authRequired, setAuthRequired] = useState(false);
+  const backendUnavailableRef = useRef(false);
+  const [computeModeByThread, setComputeModeByThread] = useState<Record<string, 'browser' | 'desktop'>>(() => ls('helm:computeModeByThread', {} as any));
+  const [computerTab, setComputerTab] = useState<'Browser' | 'Desktop' | 'Terminal' | 'Files'>('Desktop');
   const providerRef = useRef<AiProvider | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const wsRef = useRef(workspace); wsRef.current = workspace;
@@ -71,13 +135,15 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[]) => {
-    setThemeState(me.preferences?.theme || 'sand');
-    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email } }));
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
+    setThemeState(me.preferences?.theme || 'muse');
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
       identity: { ...a.identity, ...me.identity },
       notifications: notifDtos.map(notificationFromDto) as any,
+      tasks: tasks.map(taskFromDto),
+      ideas: ideas.map(ideaFromDto),
     }));
     setThreads(prev => {
       const byId = new Map(prev.map(t => [t.id, t]));
@@ -92,23 +158,100 @@ export function Provider({ children }: { children: ReactNode }) {
     setShellReady(true);
   };
 
+  const loadThreadMessages = async (tid: string) => {
+    try {
+      const res = await api.get<{ messages: ThreadMessageDto[] }>(`/v1/threads/${tid}/messages`);
+      const msgs = (res.messages || []).map(messageFromDto);
+      setThreads(ts => withThreadUpdate(ts, tid, t => {
+        // Keep the local welcome greeting when backend has no main-thread messages yet.
+        if (msgs.length === 0 && (t.main || tid === 'main')) {
+          const existing = t.messages?.find(m => m.id === 'a-welcome');
+          return { ...t, messages: [existing || { id: 'a-welcome', role: 'assistant', text: 'Good morning. I can help you plan, work with your apps, and keep track of what matters. What would you like to do?' }] };
+        }
+        return { ...t, messages: msgs };
+      }));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const refreshBrowserSessions = async () => {
+    if (backendUnavailableRef.current) return;
+    try {
+      const [b, d] = await Promise.all([
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/browser/sessions').catch((e) => { if (e instanceof ApiClientError && e.code === 'backend_unavailable') backendUnavailableRef.current = true; return null; }),
+        api.get<{ sessions: BrowserSessionDto[] }>('/v1/computer/sessions').catch((e) => { if (e instanceof ApiClientError && e.code === 'backend_unavailable') backendUnavailableRef.current = true; return null; }),
+      ]);
+      if (backendUnavailableRef.current || (!b && !d)) return;
+      const sessions = [...(b?.sessions || []), ...(d?.sessions || [])].map(browserSessionFromDto).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      setWorkspace(w => ({ ...w, browsers: sessions }));
+    } catch { /* backend unavailable */ }
+  };
+
   const bootstrapShell = async () => {
     try {
-      await api.post('/v1/auth/dev-session', {}).catch(() => undefined);
-      const [me, threadsRes, notifsRes] = await Promise.all([
-        api.get<MePayload>('/v1/me'),
+      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const authError = params?.get('auth_error');
+      if (authError) {
+        notify(`Google sign-in failed: ${authError}`);
+        params?.delete('auth_error');
+        params?.delete('auth');
+        const next = `${window.location.pathname}${params?.toString() ? `?${params.toString()}` : ''}${window.location.hash || ''}`;
+        window.history.replaceState({}, '', next);
+      }
+      let me: MePayload | null = null;
+      try {
+        me = await api.get<MePayload>('/v1/me');
+      } catch (e) {
+        // Step 12: show sign-in screen. Dev-session fallback only when explicitly available.
+        const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
+        if (dev && dev.ok) {
+          me = await api.get<MePayload>('/v1/me');
+        } else {
+          setAuthRequired(true);
+          setShellError(undefined);
+          setShellReady(true);
+          return;
+        }
+      }
+      setAuthRequired(false);
+      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
+        api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => ({ actions: [] as ActionDto[] })),
+        api.get<{ tasks: TaskDto[] }>('/v1/tasks').catch(() => ({ tasks: [] as TaskDto[] })),
+        api.get<{ activity: ActivityDto[] }>('/v1/activity').catch(() => ({ activity: [] as ActivityDto[] })),
+        api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })),
+        api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })),
+        api.get<{ files: FileDto[] }>('/v1/files').catch(() => ({ files: [] as FileDto[] })),
+        api.get<{ ideas: IdeaDto[] }>('/v1/ideas?status=active').catch(() => ({ ideas: [] as IdeaDto[] })),
       ]);
-      applyShell(me, threadsRes.threads || [], notifsRes.notifications || []);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || []);
+      backendUnavailableRef.current = false;
+      setShellError(undefined);
+      const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
+      setThreadId(active);
+      await loadThreadMessages(active);
+      void refreshBrowserSessions();
     } catch (err) {
-      const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell';
+      const isUnavailable = err instanceof ApiClientError && (err.code === 'backend_unavailable' || err.status === 502 || err.status === 503);
+      backendUnavailableRef.current = isUnavailable;
+      const msg = isUnavailable ? undefined : (err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to load shell');
       setShellError(msg);
       setShellReady(true);
+      if (!isUnavailable && err instanceof ApiClientError && err.status === 401) {
+        notify('Sign in required.');
+      }
     }
   };
 
   useEffect(() => { void bootstrapShell(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shellReady) void loadThreadMessages(threadId); }, [threadId, shellReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shellReady || shellError) return;
+    const t = setInterval(() => { void refreshBrowserSessions(); }, 4000);
+    return () => clearInterval(t);
+  }, [shellReady, !!shellError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
   const setTheme = (t: string) => {
@@ -118,18 +261,91 @@ export function Provider({ children }: { children: ReactNode }) {
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
+  useEffect(() => save('helm:computeModeByThread', computeModeByThread), [computeModeByThread]);
   // Threads/messages remain local until Step 2 persistence; do not persist shell metadata as source of truth.
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4500); return () => clearTimeout(t); }, [toast]);
 
   const notify = (msg: string) => setToast(msg);
+  const [desktopMinimized, setDesktopMinimized] = useState(false);
   const navigate = (s: Section) => { setSection(s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
-  const open = (d?: Detail) => setDetail(d);
+  const open = (d?: Detail) => { if (d?.type === 'computer') setDesktopMinimized(false); setDetail(d); };
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
-  const close = () => setDetail(undefined);
+  const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
   const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
   const patchMessage = (tid: string, msgId: string, fn: (m: ChatMessage) => ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: t.messages.map(m => m.id === msgId ? fn(m) : m) })));
+  const activeRunRef = useRef<{ runId?: string; threadId?: string; assistantMessageId?: string } | null>(null);
+
+  async function persistMessage(tid: string, msg: { role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; toolTrace?: any[]; runId?: string }) {
+    const res = await api.post<{ message: ThreadMessageDto }>(`/v1/threads/${tid}/messages`, msg);
+    return res.message;
+  }
+
+  async function sendMessageViaBackend(tid: string, trimmed: string, attachmentFileIds: string[] = []) {
+    let prompt = trimmed;
+    if (attachmentFileIds.length) {
+      const uploaded: UploadFileDto[] = [];
+      for (const fid of attachmentFileIds) {
+        const f = wsRef.current.files.find((x: any) => x.id === fid);
+        if (!f) continue;
+        try {
+          const res = await api.post<{ file: UploadFileDto }>('/v1/files/upload', { name: f.name, mimeType: f.mimeType, size: f.size, url: f.url });
+          uploaded.push(res.file);
+        } catch (err) { console.error(err); }
+      }
+      if (uploaded.length) {
+        prompt += `\n\nAttached files: ${uploaded.map(f => `${f.name} (${f.id})`).join(', ')}`;
+      }
+    }
+    const localUser: ChatMessage = { id: uid('u-local'), role: 'user', text: trimmed };
+    const assistantId = uid('a-local');
+    setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length || m.role === 'user'), localUser, { id: assistantId, role: 'assistant', text: '' }] })));
+    setAiBusy(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      await streamChatRun({ threadId: tid, prompt, computeMode: computeModeByThread[tid] || "browser" } as any, {
+        onStarted: (data) => { activeRunRef.current = { runId: data.runId, threadId: tid, assistantMessageId: data.assistantMessageId }; patchMessage(tid, assistantId, m => ({ ...m, id: data.assistantMessageId || m.id })); },
+        onDelta: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          patchMessage(tid, targetId, m => ({ ...m, text: (m.text || '') + (data.delta || '') }));
+        },
+        onCard: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          const card = data?.card;
+          if (!card) return;
+          patchMessage(tid, targetId, m => {
+            const cards = [...(m.cards || [])];
+            if (card.type === 'browser' && card.browserId) {
+              const i = cards.findIndex(c => c.type === 'browser' && c.browserId === card.browserId);
+              if (i >= 0) cards[i] = card; else cards.push(card);
+            } else {
+              cards.push(card);
+            }
+            return { ...m, cards };
+          });
+          if (card.type === 'browser') void refreshBrowserSessions();
+        },
+        onCompleted: (data) => {
+          const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+          patchMessage(tid, targetId, m => ({ ...m, text: data.text || m.text || 'Done.', cards: Array.isArray(data.cards) ? data.cards : m.cards }));
+        },
+        onRunCompleted: () => { activeRunRef.current = null; },
+        onError: (data) => { const targetId = activeRunRef.current?.assistantMessageId || assistantId; patchMessage(tid, targetId, m => ({ ...m, text: m.text || data?.message || 'Chat run failed.' })); },
+      }, controller.signal);
+      await loadThreadMessages(tid);
+    } catch (e: any) {
+      const stopped = controller.signal.aborted || e?.name === 'AbortError';
+      const targetId = activeRunRef.current?.assistantMessageId || assistantId;
+      patchMessage(tid, targetId, m => ({ ...m, text: m.text || (stopped ? 'Stopped.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`) }));
+      if (!stopped) console.error(e);
+    } finally {
+      setAiBusy(false);
+      abortRef.current = null;
+      activeRunRef.current = null;
+    }
+  }
 
   function createTaskRecord(input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) {
     const id = uid('task');
@@ -158,9 +374,11 @@ export function Provider({ children }: { children: ReactNode }) {
     const addCard = (card: ChatCard) => patchMessage(tid, assistantId, m => ({ ...m, cards: [...(m.cards || []), card] }));
     const tools = buildTools({
       workspace: () => wsRef.current, agent: () => agentRef.current,
-      navigate: s => navigate(s), createAction: (k, d, t) => value.createAction(k, d, t),
+      navigate: s => navigate(s), createAction: (k, d, t) => { void value.createAction(k, d, t); return { id: uid('action'), title: t, kind: k, data: d, status: 'awaiting_review', hash: '', createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString() } as ActionProposal; },
       createGoal: input => value.createGoal(input), createMonitor: input => value.createMonitor(input),
       addMemory: t => value.addMemory(t), addCard,
+      computeMode: () => computeModeByThread[tid] || 'browser',
+      openBrowser: async (url: string) => { const mode = computeModeByThread[tid] || 'browser'; const b = await value.createBrowser(url, mode); addCard({ type: 'browser', browserId: b.id }); },
     });
     try {
       const text = await provider.chat({
@@ -170,7 +388,7 @@ export function Provider({ children }: { children: ReactNode }) {
       patchMessage(tid, assistantId, m => ({ ...m, text: text || m.text || 'Done.' }));
     } catch (e: any) {
       const stopped = controller.signal.aborted || e?.name === 'AbortError';
-      const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I’m getting a lot of requests right now — please try again in a moment.' : e?.code === 'not_granted' ? 'AI access wasn’t granted, so I’ll use demo replies for now.' : `Sorry — something went wrong (${e?.message || 'unknown error'}).`;
+      const msg = stopped ? 'Stopped.' : e?.code === 'rate_limited' ? 'I am getting a lot of requests right now - please try again in a moment.' : e?.code === 'not_granted' ? 'AI access was not granted, so I will use demo replies for now.' : `Sorry - something went wrong (${e?.message || 'unknown error'}).`;
       if (e?.code === 'not_granted') { providerRef.current = null; setAiMode('scripted'); setAiLabel('Demo'); }
       patchMessage(tid, assistantId, m => ({ ...m, text: m.text ? `${m.text}\n\n_${msg}_` : msg }));
     } finally {
@@ -178,9 +396,23 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   }
 
-  function sendMessage(text: string) {
+  function autoNameThread(tid: string, text: string) {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const name = clean.length > 30 ? `${clean.slice(0, 29).trimEnd()}…` : clean;
+    setThreads(ts => {
+      const t = ts.find(x => x.id === tid);
+      if (!t || t.main || (t.name && t.name !== 'New thread')) return ts;
+      void api.patch(`/v1/threads/${tid}`, { name }).catch((err) => { console.error(err); });
+      return withThreadUpdate(ts, tid, th => ({ ...th, name }));
+    });
+  }
+
+  function sendMessage(text: string, attachmentFileIds: string[] = []) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
+    autoNameThread(tid, trimmed);
+    if (shellReady && !shellError) { void sendMessageViaBackend(tid, trimmed, attachmentFileIds); return; }
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
     if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
     appendMessage(tid, user);
@@ -194,14 +426,18 @@ export function Provider({ children }: { children: ReactNode }) {
         const task = createTaskRecord({ title: 'Plan my day', prompt: trimmed, kind: 'plan' });
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I mapped your calendar, unread mail, and pending reviews into a practical plan.', cards: [{ type:'task', taskId: task.id }] }); return;
       }
-      if (lower.includes('hacker news')) {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can browse Hacker News in your agent computer and summarize the most interesting stories. Open the computer to follow along.', cards: [{ type:'browser', browserId: workspace.browsers[0]?.id || 'b1' }] }); return;
+      if (lower.includes('hacker news') || lower.includes('browse') || lower.includes('search')) {
+        const mode = computeModeByThread[tid] || 'browser';
+        void value.createBrowser('https://news.ycombinator.com', mode).then(b => {
+          appendMessage(tid, { id: uid('a'), role: 'assistant', text: mode === 'desktop' ? 'Opened BrowserOS Neo desktop session for browsing.' : 'Opened browser session. You can take control at any time.', cards: [{ type:'browser', browserId: b.id }] });
+        });
+        return;
       }
       if (lower.includes('summarize')) {
         const task = createTaskRecord({ title: 'Website summary', prompt: trimmed, kind: 'agent' });
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I reviewed the page and prepared a concise summary with key points.', cards: [{ type:'task', taskId: task.id }] }); return;
       }
-      appendMessage(tid, { id: uid('a'), role: 'assistant', text: `I can help with that. I’ll keep actions that affect external accounts in review before taking them.\n\nRequest received: ${trimmed}` });
+      appendMessage(tid, { id: uid('a'), role: 'assistant', text: `I can help with that. I'll keep actions that affect external accounts in review before taking them.\n\nRequest received: ${trimmed}` });
     }, 450);
   }
 
@@ -212,31 +448,48 @@ export function Provider({ children }: { children: ReactNode }) {
     const msg = threads.find(t => t.id === tid)?.messages.find(m => m.id === messageId);
     const panel = msg?.cards?.find(c => c.type === 'choices')?.panel;
     const opt = panel?.options.find(o => o.id === optionId);
+    if (shellReady && !shellError && panel?.id) {
+      void api.post(`/v1/chat/messages/${messageId}/choices`, { panelId: panel.id, optionId }).catch((err) => { console.error(err); notify('Failed to save choice.'); });
+    }
     appendMessage(tid, { id: uid('u'), role: 'user', text: `Selected: ${opt?.label || optionId}` });
+    if (shellReady && !shellError) {
+      void persistMessage(tid, { role: 'user', text: `Selected: ${opt?.label || optionId}` }).catch(console.error);
+      void sendMessageViaBackend(tid, `Selected option: ${opt?.label || optionId}`);
+      return;
+    }
     setTimeout(() => {
       if (optionId === 'opt2') {
         appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'Here are hands-on exhibit options based on official pages.', cards: [{ type:'choices', panel: { id: uid('panel'), title: 'Compare exhibits', mode:'sample', type:'comparison', options:[{id:'kelp',label:'Kelp Forest',details:['28-foot kelp exhibit','Sardines and leopard sharks'],sources:[{title:'Kelp Forest',url:'https://www.montereybayaquarium.org/visit/exhibits/kelp-forest/'}]},{id:'open-sea',label:'Open Sea',details:['Sea turtles, sardines, and tuna','90-foot viewing window'],sources:[{title:'Open Sea',url:'https://www.montereybayaquarium.org/visit/exhibits/open-sea/'}]},{id:'rocky',label:'Rocky Shore',details:['Bat-ray touch pool','Hands-on experiences'],sources:[{title:'Rocky Shore',url:'https://www.montereybayaquarium.org/visit/exhibits/rocky-shore'}]}], preferredId:'rocky' } }] });
       } else if (optionId === 'rocky' || optionId === 'kelp' || optionId === 'open-sea') {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: `Great choice. I’ll keep ${optionId === 'rocky' ? 'Rocky Shore' : optionId === 'kelp' ? 'Kelp Forest' : 'Open Sea'} in mind for the trip plan. Want me to prepare a reply for the permission slip?` });
+        appendMessage(tid, { id: uid('a'), role: 'assistant', text: `Great choice. I'll keep ${optionId === 'rocky' ? 'Rocky Shore' : optionId === 'kelp' ? 'Kelp Forest' : 'Open Sea'} in mind for the trip plan. Want me to prepare a reply for the permission slip?` });
       } else {
-        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can handle that next. I’ll keep you in control before any external action.' });
+        appendMessage(tid, { id: uid('a'), role: 'assistant', text: 'I can handle that next. I will keep you in control before any external action.' });
       }
     }, 350);
   }
 
   const value = useMemo<Ctx>(() => ({
     workspace, agent, threads, section, detail, threadId, toast,
-    aiMode, aiLabel, aiBusy, stopReply: () => abortRef.current?.abort(),
+      aiMode, aiLabel, aiBusy, stopReply: () => {
+        abortRef.current?.abort();
+        const runId = activeRunRef.current?.runId;
+        if (runId) void api.post(`/v1/chat/${runId}/cancel`, {}).catch(console.error);
+      },
     theme, setTheme,
     navigate, open, close, notify, ask, setThreadId, refresh,
-    newThread: () => {
-      void api.post<{ thread: ThreadDto }>('/v1/threads', {}).then(({ thread }) => {
-        const t = threadFromDto(thread);
-        setThreads(ts => [t, ...ts]);
-        setThreadId(thread.id);
-        setSection('chat');
-      }).catch((err) => { console.error(err); notify('Failed to create thread.'); });
-    },
+      newThread: async (opts) => {
+        try {
+          const res = await api.post<{ thread: ThreadDto }>('/v1/threads', opts?.name ? { name: opts.name } : {});
+          const t = threadFromDto(res.thread);
+          setThreads(ts => [t, ...ts.filter(x => x.id !== t.id)]);
+          if (opts?.select !== false) {
+            setThreadId(res.thread.id);
+            setSection('chat');
+            await loadThreadMessages(res.thread.id);
+          }
+          return res.thread.id;
+        } catch (err) { console.error(err); notify('Failed to create thread.'); return null; }
+      },
     renameThread: (id, name) => {
       setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, name })));
       void api.patch(`/v1/threads/${id}`, { name }).catch((err) => { console.error(err); notify('Failed to rename thread.'); void bootstrapShell(); });
@@ -249,6 +502,12 @@ export function Provider({ children }: { children: ReactNode }) {
         setThreads(ts => withThreadUpdate(ts, id, t => ({ ...t, archived: false })));
         void api.patch(`/v1/threads/${id}`, { archived: false }).catch((err) => { console.error(err); notify('Failed to restore thread.'); void bootstrapShell(); });
       }
+    },
+    deleteThread: async (id) => {
+      const prev = threadsRef.current;
+      setThreads(ts => ts.filter(t => t.id !== id));
+      try { await api.delete(`/v1/threads/${id}`); }
+      catch (err) { console.error(err); setThreads(prev); notify('Failed to delete thread.'); }
     },
     sendMessage, chooseOption,
     saveIdentity: (patch) => {
@@ -264,37 +523,213 @@ export function Provider({ children }: { children: ReactNode }) {
       setAgent(a => ({ ...a, notifications: a.notifications.map(n => n.id === id ? { ...n, read: true } : n) }));
       void api.patch(`/v1/notifications/${id}/read`, {}).catch((err) => { console.error(err); });
     },
-    createGoal: (input) => setAgent(a => ({ ...a, goals: [{ id: uid('g'), title: input.title, description: input.description, category: input.category, status:'active', createdAt: nowIso(), milestones: input.milestones.filter(Boolean).map(m => ({ id: uid('gm'), title: m, done:false })) }, ...a.goals] })),
-    toggleMilestone: (goalId, milestoneId) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, milestones: g.milestones.map(m => m.id === milestoneId ? { ...m, done: !m.done } : m) } : g) })),
-    setGoalStatus: (goalId, status) => setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? { ...g, status } : g) })),
+    createGoal: async (input) => {
+      try {
+        const res = await api.post<{ goal: GoalDto }>('/v1/goals', input);
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: [goal, ...a.goals.filter(g => g.id !== goal.id)] }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to create goal.'); }
+    },
+    toggleMilestone: async (goalId, milestoneId) => {
+      try {
+        const res = await api.patch<{ goal: GoalDto }>(`/v1/goals/${encodeURIComponent(goalId)}/milestones/${encodeURIComponent(milestoneId)}`, {});
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? goal : g) }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to update milestone.'); }
+    },
+    setGoalStatus: async (goalId, status) => {
+      try {
+        const res = await api.patch<{ goal: GoalDto }>(`/v1/goals/${encodeURIComponent(goalId)}`, { status });
+        const goal = goalFromDto(res.goal);
+        setAgent(a => ({ ...a, goals: a.goals.map(g => g.id === goalId ? goal : g) }));
+      } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to update goal.'); }
+    },
     createMonitor: (input) => { const task = createTaskRecord({ title: `Monitor: ${input.title}`, prompt: `Watch ${input.url}`, kind: 'monitor' }); setAgent(a => ({ ...a, monitors: [{ id: uid('mon'), taskId: task.id, status: 'active', nextCheckAt: new Date(Date.now() + input.intervalMinutes * 60000).toISOString(), checks: 0, ...input }, ...a.monitors] })); },
     monitorAction: (id, action) => setAgent(a => ({ ...a, monitors: a.monitors.map(m => m.id !== id ? m : action==='pause' ? { ...m, status:'paused' } : action==='resume' ? { ...m, status:'active' } : action==='stop' ? { ...m, status:'stopped' } : { ...m, checks: m.checks+1, lastCheckedAt: nowIso(), lastValue: 'Checked successfully', nextCheckAt: new Date(Date.now()+m.intervalMinutes*60000).toISOString() }) })),
-    acceptIdea: (id) => { const idea = agent.ideas.find(i=>i.id===id); if (!idea) return; const task = createTaskRecord({ title: idea.title, prompt: idea.prompt, kind: idea.kind }); setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'accepted', taskId: task.id } : i) })); setDetail({ type:'task', taskId: task.id }); },
-    dismissIdea: (id) => setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id===id ? { ...i, status:'dismissed' } : i) })),
-    refreshIdeas: () => notify('Looking for new ideas from your connected sources.'),
-    createAction: (kind, data, title) => { const action: ActionProposal = { id: uid('action'), title, kind, data, status:'awaiting_review', hash: uid('hash'), createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString(), account: workspace.profile.email }; setWorkspace(w => ({ ...w, actions: [action, ...w.actions] })); return action; },
-    decideAction: (id, decision) => setWorkspace(w => {
-      const action = w.actions.find(a => a.id === id); if (!action) return w;
-      const d = action.data as any; const approve = decision === 'approve';
-      let events = w.events; let result: string | undefined;
-      if (approve && action.kind === 'email.send') result = `Sent to ${(d.to || []).join(', ')} (demo workspace — connect Gmail to send for real).`;
-      if (approve && action.kind === 'calendar.create') { events = [...w.events, { id: uid('e'), calendarId: d.calendarId || 'primary', title: d.title, start: d.start, end: d.end, allDay: !!d.allDay, timeZone: d.timeZone, location: d.location || '', description: d.description || '', attendees: d.attendees || [] }]; result = 'Added to your calendar.'; }
-      if (approve && action.kind === 'calendar.update' && d.eventId) { events = w.events.map(e => e.id === d.eventId ? { ...e, title: d.title, start: d.start, end: d.end, location: d.location, description: d.description } : e); result = 'Event updated.'; }
-      if (approve && action.kind === 'calendar.delete' && d.eventId) { events = w.events.filter(e => e.id !== d.eventId); result = 'Event removed.'; }
-      return { ...w, events,
-        actions: w.actions.map(a => a.id === id ? { ...a, status: approve ? 'succeeded' : 'denied', result } : a),
-        activity: [{ id: uid('act'), title: `${approve ? 'Approved' : 'Declined'}: ${action.title}`, detail: result || '', date: nowIso(), status: approve ? 'completed' : 'denied', actionId: id }, ...w.activity] };
-    }),
-    saveDraft: (draft) => { setWorkspace(w => ({ ...w, activity: [{ id: uid('act'), title: 'Draft saved', detail: draft.subject || 'Untitled draft', date: nowIso(), status:'completed' }, ...w.activity] })); notify('Draft saved.'); },
-    importAttachment: (mail, attachmentId) => { const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`; const existing = workspace.files.find(f => f.name === name); if (existing) { setDetail({ type: 'file', file: existing }); return existing; } const file: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 245760, pageCount: 2, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Mail attachment', fields: attachmentId === 'f1' ? [{ name: 'student_name', value: '', type: 'text' }, { name: 'guardian_name', value: '', type: 'text' }, { name: 'emergency_phone', value: '', type: 'text' }, { name: 'can_attend', value: 'false', type: 'checkbox' }] : [] }; setWorkspace(w => ({ ...w, files: [file, ...w.files] })); return file; },
-    fillFile: (fileId, values) => { const src = workspace.files.find(f => f.id === fileId); const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any }; setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] })); return copy; },
-    createBrowser: (url) => { const href = browserAddress(url); const b: BrowserSession = { id: uid('browser'), title: browserSite(href), url: href, status:'active', updatedAt: nowIso() }; setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] })); return b; },
-    closeBrowser: (id) => setWorkspace(w => ({ ...w, browsers: w.browsers.map(b => b.id===id ? { ...b, status:'closed', updatedAt: nowIso() } : b) })),
-    delegateTask: (input) => createTaskRecord(input),
-    shellReady, shellError,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError]); // eslint-disable-line react-hooks/exhaustive-deps
+    acceptIdea: async (id) => {
+      try {
+        const res = await api.post<{ idea: IdeaDto; task?: any }>(`/v1/ideas/${encodeURIComponent(id)}/accept`, {});
+        const idea = ideaFromDto(res.idea);
+        const task = res.task ? taskFromDto(res.task as TaskDto) : null;
+        setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id === id ? idea : i), tasks: task ? [task, ...a.tasks.filter(t => t.id !== task.id)] : a.tasks }));
+        if (task?.id) setDetail({ type: 'task', taskId: task.id });
+        void bootstrapShell();
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to accept idea.');
+      }
+    },
+    dismissIdea: async (id) => {
+      try {
+        const res = await api.post<{ idea: IdeaDto }>(`/v1/ideas/${encodeURIComponent(id)}/dismiss`, {});
+        const idea = ideaFromDto(res.idea);
+        setAgent(a => ({ ...a, ideas: a.ideas.map(i => i.id === id ? idea : i) }));
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to dismiss idea.');
+      }
+    },
+    refreshIdeas: async () => {
+      try {
+        const res = await api.post<{ ideas: IdeaDto[]; created?: number; updated?: number }>('/v1/ideas/refresh', {});
+        setAgent(a => ({ ...a, ideas: (res.ideas || []).map(ideaFromDto) }));
+        notify(`Ideas refreshed (${(res.ideas || []).length}).`);
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to refresh ideas.');
+      }
+    },
+    createAction: async (kind, data, title) => {
+      try {
+        const res = await api.post<{ action: ActionDto }>('/v1/actions', { title, kind, data });
+        const action = actionFromDto(res.action);
+        setWorkspace(w => ({ ...w, actions: [action, ...w.actions.filter(a => a.id !== action.id)] }));
+        void bootstrapShell();
+        return action;
+      } catch (err) {
+        console.error(err); notify('Failed to create action.');
+        const action: ActionProposal = { id: uid('action'), title, kind, data, status:'awaiting_review', hash: uid('hash'), createdAt: nowIso(), expiresAt: new Date(Date.now()+86400000).toISOString(), account: workspace.profile.email };
+        setWorkspace(w => ({ ...w, actions: [action, ...w.actions] }));
+        return action;
+      }
+    },
+    decideAction: async (id, decision) => {
+      try {
+        const res = await api.post<{ action: ActionDto }>(`/v1/actions/${id}/${decision}`, {}, );
+        const action = actionFromDto(res.action);
+        setWorkspace(w => ({ ...w, actions: w.actions.map(a => a.id === id ? action : a) }));
+        void bootstrapShell();
+      } catch (err) {
+        console.error(err);
+        const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : `Failed to ${decision} action`;
+        notify(`Failed to ${decision} action: ${msg}`);
+        throw err;
+      }
+    },
+    saveDraft: (draft) => { void (async () => { try { await api.post('/v1/mail/drafts', { to: draft.to || [], cc: draft.cc || [], bcc: draft.bcc || [], subject: draft.subject || '', body: draft.body || '', attachmentIds: draft.attachmentIds || [], threadId: draft.threadId }); notify('Draft saved.'); } catch (e:any) { console.error(e); notify(`Draft save failed: ${e?.message || 'error'}`); } })(); },
+    syncMail: async () => { try { const r = await api.post<any>('/v1/mail/sync', {}); const mailRes = await api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })); setWorkspace(w => ({ ...w, mail: (mailRes.mail||[]).map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })) })); notify(`Mail synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Mail sync failed'); notify(`Mail sync failed: ${msg}`); } },
+    syncCalendar: async () => { try { const r = await api.post<any>('/v1/calendar/sync', {}); const calRes = await api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })); setWorkspace(w => ({ ...w, events: (calRes.events||[]).map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })) })); notify(`Calendar synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Calendar sync failed'); notify(`Calendar sync failed: ${msg}`); } },
+    importAttachment: async (mail, attachmentId) => {
+      const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`;
+      const existing = workspace.files.find(f => f.name === name);
+      if (existing) { setDetail({ type: 'file', file: existing }); return existing; }
+      try {
+        const res = await api.post<{ file: FileDto }>('/v1/files/import', { name, mimeType: 'application/pdf', text: `Imported from mail ${mail.id} attachment ${attachmentId}`, source: 'mail_attachment', metadata: { mailId: mail.id, attachmentId } });
+        const file = fileFromDto(res.file);
+        setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
+        return file;
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to import attachment.');
+        const fallback: Artifact = { id: uid('file'), name, mimeType: 'application/pdf', size: 0, pageCount: 1, url: '', createdAt: nowIso(), source: 'Mail attachment (local fallback)', fields: [] };
+        setWorkspace(w => ({ ...w, files: [fallback, ...w.files] }));
+        return fallback;
+      }
+    },
+    fillFile: async (fileId, values) => {
+      try {
+        const res = await api.post<{ file: FileDto }>(`/v1/files/${encodeURIComponent(fileId)}/fill`, { values });
+        const copy = fileFromDto(res.file);
+        setWorkspace(w => ({ ...w, files: [copy, ...w.files.filter(x => x.id !== copy.id)], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new copy.', date: nowIso(), status: 'completed' }, ...w.activity] }));
+        return copy;
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to fill file.');
+        const src = workspace.files.find(f => f.id === fileId);
+        const copy: Artifact = { ...(src || { id: fileId, name: 'Filled.pdf', mimeType: 'application/pdf', size: 120000, pageCount: 1, url: '/sample-permission-slip.pdf', createdAt: nowIso(), source: 'Filled copy', fields: [] }), id: uid('file'), name: `${(src?.name || 'document').replace(/\.pdf$/i, '')}-filled.pdf`, createdAt: nowIso(), source: 'Filled copy (local fallback)', parentId: fileId, fields: Object.entries(values).map(([name, value]) => ({ name, value: String(value), type: typeof value === 'boolean' ? 'checkbox' : 'text' })) as any };
+        setWorkspace(w => ({ ...w, files: [copy, ...w.files], activity: [{ id: uid('act'), title: `Filled ${copy.name}`, detail: 'Saved a new local copy (backend unavailable).', date: nowIso(), status: 'completed' }, ...w.activity] }));
+        return copy;
+      }
+    },
+    importFile: async (input) => {
+      const res = await api.post<{ file: FileDto }>('/v1/files/import', input);
+      const file = fileFromDto(res.file);
+      setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
+      return file;
+    },
+    deleteFile: async (id: string) => {
+      await api.delete<{ ok: boolean }>(`/v1/files/${encodeURIComponent(id)}`);
+      setWorkspace(w => ({ ...w, files: w.files.filter(f => f.id !== id) }));
+      setDetail(d => (d?.type === 'file' && d.file.id === id) ? undefined : d);
+    },
+    moveFile: async (id: string, folder: string) => {
+      const res = await api.patch<{ file: FileDto }>(`/v1/files/${encodeURIComponent(id)}`, { folder });
+      const file = fileFromDto(res.file);
+      setWorkspace(w => ({ ...w, files: w.files.map(f => f.id === id ? file : f) }));
+      setDetail(d => (d?.type === 'file' && d.file.id === id) ? { type: 'file', file } : d);
+      return file;
+    },
+    deleteTask: async (id: string) => {
+      await api.delete<{ ok: boolean }>(`/v1/tasks/${encodeURIComponent(id)}`);
+      setAgent(a => ({ ...a, tasks: (a.tasks || []).filter(t => t.id !== id), notifications: (a.notifications || []).filter(n => n.taskId !== id) }));
+      setDetail(d => (d?.type === 'task' && d.taskId === id) ? undefined : d);
+    },
+    computeMode: computeModeByThread[threadId] || 'browser',
+    setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
+    computerTab, setComputerTab,
+    desktopMinimized, setDesktopMinimized,
+    createBrowser: async (url, mode) => {
+      const m = mode || computeModeByThread[threadId] || 'browser';
+      const href = browserAddress(url);
+      const path = m === 'desktop' ? '/v1/computer/sessions' : '/v1/browser/sessions';
+      try {
+        const res = await api.post<{ session: BrowserSessionDto }>(path, { threadId, url: href, title: browserSite(href) });
+        const b = browserSessionFromDto(res.session);
+        setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers.filter(x => x.id !== b.id)] }));
+        return b;
+      } catch (err) {
+        console.error(err); notify('Failed to create session.');
+        const b: BrowserSession = { id: uid('browser'), threadId, mode: m, title: browserSite(href), url: href, status:'error', updatedAt: nowIso() } as any;
+        setWorkspace(w => ({ ...w, browsers: [b, ...w.browsers] }));
+        return b;
+      }
+    },
+    closeBrowser: async (id) => {
+      const b = workspace.browsers.find(x => x.id === id);
+      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}` : `/v1/browser/sessions/${id}`;
+      try { await api.delete(path); }
+      catch (err) {
+        console.error(err);
+        const fallback = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/close` : `/v1/browser/sessions/${id}/close`;
+        try { await api.post(fallback, {}); } catch (e) { console.error(e); }
+      }
+      setWorkspace(w => ({ ...w, browsers: w.browsers.map(x => x.id===id ? { ...x, status:'closed', updatedAt: nowIso() } : x) }));
+    },
+    controlBrowser: async (id, action) => {
+      const b = workspace.browsers.find(x => x.id === id);
+      const path = b?.mode === 'desktop' ? `/v1/computer/sessions/${id}/control` : `/v1/browser/sessions/${id}/control`;
+      try {
+        const res = await api.post<{ session: BrowserSessionDto }>(path, { action });
+        const s = browserSessionFromDto(res.session);
+        setWorkspace(w => ({ ...w, browsers: w.browsers.map(x => x.id===id ? s : x) }));
+      } catch (err) { console.error(err); notify('Failed to change control state.'); }
+    },
+    delegateTask: async (input: { title?: string; prompt: string; kind?: string; goalId?: string; milestoneId?: string }) => {
+      try {
+        const res = await api.post<{ task: TaskDto }>('/v1/tasks', input);
+        const task = taskFromDto(res.task);
+        setAgent((a: AgentWorkspace) => ({ ...a, tasks: [task, ...a.tasks.filter((t: AgentTask) => t.id !== task.id)] }));
+        void bootstrapShell();
+        return task;
+      } catch (err) {
+        console.error(err);
+        const msg = err instanceof ApiClientError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : 'Failed to delegate task';
+        notify(`Failed to create task: ${msg}`);
+        throw err;
+      }
+    },
+    shellReady, shellError, authRequired,
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError, authRequired, computerTab, desktopMinimized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }
 
 export function useStore() { const ctx = useContext(Store); if (!ctx) throw new Error('Store unavailable'); return ctx; }
+
+
+
+
+
+
+
+

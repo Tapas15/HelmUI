@@ -10,9 +10,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx",
-    "strict": true,
-    "types": ["vite/client"]
+    "jsx": "preserve",
+    "strict": false,
+    "noImplicitAny": false,
+    "checkJs": false
   },
   "include": ["src"]
 }

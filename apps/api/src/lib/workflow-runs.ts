@@ -1,0 +1,384 @@
+﻿import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { actionAudits, actions, activityEntries, playbookVersions, playbooks, workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { newId } from "./ids.js";
+import { enqueueJob } from "./jobs.js";
+import { AppError } from "../middleware/errors.js";
+import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
+
+import { workerFetch } from "./browser-worker.js";
+import { kdeControl } from "./kde-control.js";
+import { createHash } from "node:crypto";
+
+export type WorkflowRunStatus = "queued"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled";
+type StepState = { id:string; kind:string; title:string; status:"pending"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled"|"skipped"; attempt:number; startedAt?:string; finishedAt?:string; output?:any; error?:string; actionId?:string; evidence?:any[] };
+type RunRow = typeof workflowRuns.$inferSelect;
+
+function nowIso(){ return new Date().toISOString(); }
+function asObj(v:any): Record<string,unknown> { return v && typeof v==="object" && !Array.isArray(v) ? v as any : {}; }
+function asArr(v:any): any[] { return Array.isArray(v) ? v : []; }
+function normalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === "object") {
+    return Object.keys(value as Record<string, unknown>).sort().reduce<Record<string, unknown>>((acc, key) => {
+      acc[key] = normalize((value as Record<string, unknown>)[key]);
+      return acc;
+    }, {});
+  }
+  return value;
+}
+function computeActionHash(userId: string, kind: string, data: Record<string, unknown>) {
+  const payload = JSON.stringify({ userId, kind, data: normalize(data) });
+  return createHash("sha256").update(payload).digest("hex");
+}
+
+export function runDto(row: RunRow) {
+  return { id: row.id, playbookId: row.playbookId, playbookVersion: row.playbookVersion, status: row.status, trigger: row.trigger, input: row.input ?? {}, stepStates: asArr(row.stepStates), currentStepId: row.currentStepId ?? null, result: row.result ?? null, error: row.error ?? null, idempotencyKey: row.idempotencyKey ?? null, startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+}
+export function eventDto(row: typeof workflowRunEvents.$inferSelect) {
+  return { id: row.id, runId: row.runId, seq: row.seq, event: row.event, stepId: row.stepId ?? null, data: row.data ?? {}, createdAt: row.createdAt.toISOString() };
+}
+
+async function nextSeq(runId: string) {
+  const [r] = await getDb().select({ max: sql<number>`coalesce(max(${workflowRunEvents.seq}),0)` }).from(workflowRunEvents).where(eq(workflowRunEvents.runId, runId));
+  return Number(r?.max || 0) + 1;
+}
+
+export async function appendRunEvent(runId: string, userId: string, event: string, data: Record<string, unknown> = {}, stepId?: string | null) {
+  const row = { id: newId("wre"), runId, userId, seq: await nextSeq(runId), event, stepId: stepId ?? null, data, createdAt: new Date() };
+  await getDb().insert(workflowRunEvents).values(row as any);
+  return row;
+}
+
+export async function getOwnedRun(userId: string, id: string) {
+  const [row] = await getDb().select().from(workflowRuns).where(and(eq(workflowRuns.id, id), eq(workflowRuns.userId, userId))).limit(1);
+  if (!row) throw new AppError({ code: "not_found", message: "Workflow run not found", status: 404, retryable: false });
+  return row;
+}
+export async function getOwnedPlaybook(userId: string, id: string) {
+  const [row] = await getDb().select().from(playbooks).where(and(eq(playbooks.id, id), eq(playbooks.userId, userId))).limit(1);
+  if (!row) throw new AppError({ code: "not_found", message: "Playbook not found", status: 404, retryable: false });
+  return row;
+}
+
+export async function startWorkflowRun(args: { userId: string; playbookId: string; version?: number; input?: Record<string, unknown>; idempotencyKey?: string | null }) {
+  const db = getDb();
+  const pb = await getOwnedPlaybook(args.userId, args.playbookId);
+  const versionNum = args.version ?? pb.latestVersion;
+  if (!versionNum || versionNum < 1) throw new AppError({ code: "validation_error", message: "Playbook has no version to run", status: 400, retryable: false });
+  const [ver] = await db.select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, args.userId), eq(playbookVersions.version, versionNum))).limit(1);
+  if (!ver) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+  const idem = (args.idempotencyKey || "").trim() || null;
+  if (idem) {
+    const [existing] = await db.select().from(workflowRuns).where(and(eq(workflowRuns.userId, args.userId), eq(workflowRuns.playbookId, pb.id), eq(workflowRuns.idempotencyKey, idem))).limit(1);
+    if (existing) return { run: existing, created: false };
+  }
+  const steps = asArr(ver.steps).map((s:any, i:number) => ({ id: String(s?.id || `step_${i+1}`), kind: String(s?.kind || "api"), title: String(s?.title || `Step ${i+1}`), inputs: asObj(s?.inputs), dependsOn: asArr(s?.dependsOn), successCriteria: String(s?.successCriteria || ""), errorPolicy: String(s?.errorPolicy || "fail"), requiresApproval: !!s?.requiresApproval, evidence: asArr(s?.evidence) }));
+  if (!steps.length) throw new AppError({ code: "validation_error", message: "Playbook version has no steps", status: 400, retryable: false });
+  const now = new Date();
+  const runId = newId("wfr");
+  const stepStates: StepState[] = steps.map((s:any) => ({ id:s.id, kind:s.kind, title:s.title, status:"pending", attempt:0, output:null, evidence:[] }));
+  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: args.input ?? {}, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
+  await db.insert(workflowRuns).values(row as any);
+  await appendRunEvent(runId, args.userId, "run.queued", { playbookId: pb.id, version: versionNum, stepCount: steps.length });
+  await enqueueJob({ userId: args.userId, kind: "workflow.run", payload: { runId }, idempotencyKey: `workflow-run:${runId}:start`, maxAttempts: 8 });
+  const [saved] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
+  return { run: saved!, created: true };
+}
+
+function mergeStepStates(states: StepState[], stepId: string, patch: Partial<StepState>) {
+  return states.map((s) => s.id === stepId ? { ...s, ...patch } : s);
+}
+async function patchRun(runId: string, patch: Partial<typeof workflowRuns.$inferInsert>) {
+  await getDb().update(workflowRuns).set({ ...patch, updatedAt: new Date() } as any).where(eq(workflowRuns.id, runId));
+}
+async function loadVersionSteps(userId: string, playbookId: string, version: number) {
+  const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, playbookId), eq(playbookVersions.userId, userId), eq(playbookVersions.version, version))).limit(1);
+  if (!ver) throw new Error("Playbook version not found");
+  return asArr(ver.steps).map((s:any,i:number)=>({ id:String(s?.id||`step_${i+1}`), kind:String(s?.kind||"api"), title:String(s?.title||`Step ${i+1}`), inputs:asObj(s?.inputs), errorPolicy:String(s?.errorPolicy||"fail"), requiresApproval:!!s?.requiresApproval, successCriteria:String(s?.successCriteria||"") }));
+}
+
+async function maybeAutoSaveRunAsDraftPlaybook(run: RunRow) {
+  const input = asObj((run as any).input);
+  if (input.source === "chat-fast-path") return null;
+  const db = getDb();
+  const pb = await getOwnedPlaybook(run.userId, run.playbookId);
+  const pbMeta = asObj((pb as any).metadata);
+  if (pbMeta.savedFromRun || pbMeta.autoSavedFromRun) return null;
+  const [existing] = await db.select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, run.userId), sql`${playbooks.metadata} ->> 'sourcePlaybookId' = ${run.playbookId}`, sql`${playbooks.metadata} ->> 'sourceVersion' = ${String(run.playbookVersion)}`, sql`${playbooks.metadata} ->> 'autoSavedFromRun' = 'true'`)).limit(1);
+  if (existing) return existing.id;
+  const [ver] = await db.select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, run.userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+  if (!ver) return null;
+  const steps = asArr(ver.steps).map((s:any, i:number) => ({ ...(s && typeof s === "object" ? s : {}), id: String(s?.id || `step_${i+1}`) }));
+  if (!steps.length) return null;
+  // Heuristic: auto-convert only non-trivial successful runs (2+ steps) to avoid draft spam.
+  if (steps.length < 2) return null;
+  const now = new Date();
+  const playbookId = newId("pb");
+  const name = `${ver.name || pb.name} (auto draft)`.slice(0, 240);
+  const description = ver.description || pb.description || `Auto-saved from successful run ${run.id}`;
+  await db.insert(playbooks).values({ id: playbookId, userId: run.userId, name, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now, updatedAt: now } as any);
+  await db.insert(playbookVersions).values({ id: newId("pbv"), playbookId, userId: run.userId, version: 1, name, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now } as any);
+  cacheDel(playbookCacheKey(run.userId));
+  await appendRunEvent(run.id, run.userId, "run.auto_saved_playbook", { playbookId, sourcePlaybookId: pb.id, sourceVersion: ver.version });
+  return playbookId;
+}
+
+async function createWorkflowApprovalAction(userId: string, run: RunRow, step: any) {
+  const now = new Date();
+  const expiresAt = new Date(Date.now() + 24*60*60*1000);
+  const data = { workflowRunId: run.id, workflowStepId: step.id, playbookId: run.playbookId, playbookVersion: run.playbookVersion, stepTitle: step.title, stepKind: step.kind, note: "Approve to continue workflow run." };
+  const kind = "workflow.approval";
+  const hash = computeActionHash(userId, kind, data as any);
+  const row = { id: newId("action"), userId, title: `Workflow approval: ${step.title}`, kind, data, status: "awaiting_review" as const, hash, account: null, result: null, error: null, expiresAt, decidedAt: null, createdAt: now, updatedAt: now };
+  await getDb().insert(actions).values(row as any);
+  await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: row.id, userId, event: "created", idempotencyKey: null, requestHash: hash, detail: { source: "workflow_run", runId: run.id, stepId: step.id } } as any).onConflictDoNothing();
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Review requested: ${row.title}`, detail: `Workflow run ${run.id} is waiting for approval.`, status: "awaiting_review", actionId: row.id, taskId: null, metadata: { source: "workflow_run", runId: run.id, stepId: step.id } } as any);
+  return row;
+}
+
+async function executeStep(run: RunRow, step: any, states: StepState[]): Promise<{ ok: boolean; output?: any; error?: string; waitingApprovalActionId?: string }>{
+  const input = asObj(step.inputs);
+  const kind = String(step.kind);
+  const st = states.find((x) => x.id === step.id);
+  const approved = !!asObj(st?.output).approved;
+  if ((kind === "approval" || step.requiresApproval) && !approved) {
+    const action = await createWorkflowApprovalAction(run.userId, run, step);
+    return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
+  }
+  if (kind === "approval") {
+    return { ok: true, output: { ...(asObj(st?.output)), approved: true } };
+  }
+  if (kind === "condition") {
+    const expr = String(input.expression || input.value || "").trim();
+    const pass = expr ? expr !== "false" && expr !== "0" : true;
+    if (!pass) return { ok: false, error: `Condition failed: ${expr || "(empty expression evaluated false)"}` };
+    return { ok: true, output: { passed: true, expression: expr || true } };
+  }
+  if (kind === "api") {
+    const tool = String(input.tool || input.name || "").trim();
+    if (tool) {
+      const { executeAgentTool } = await import("../routes/agent-tools.js");
+      const out = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(input.input), idempotencyKey: `wfr:${run.id}:${step.id}` });
+      return { ok: true, output: out };
+    }
+    return { ok: false, error: "API step missing inputs.tool/name (no fake replay)." };
+  }
+  if (kind === "script") {
+    const cmd = String(input.command || "").trim();
+    if (!cmd) return { ok: false, error: "Script step missing inputs.command (no fake replay)." };
+    return { ok: false, error: "Script execution not supported in deterministic runner (no fake replay)." };
+  }
+  if (kind === "file") {
+    return { ok: false, error: "File step not supported in deterministic runner (no fake replay)." };
+  }
+  if (kind === "browser") {
+    const runInput = asObj((run as any).input);
+    const sessionId = String(input.sessionId || input.browserSessionId || runInput.browserSessionId || runInput.sessionId || "").trim();
+    const action = String(input.action || "navigate").trim();
+    if (!sessionId) return { ok: false, error: "Browser step missing sessionId. Select a browser session or set step input.sessionId (no fake replay)." };
+    if (action === "navigate" || action === "open_url") {
+      const url = String(input.url || "").trim();
+      if (!url) return { ok: false, error: "browser navigate requires inputs.url" };
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/navigate`, { method: "POST", body: JSON.stringify({ url }) });
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser navigate failed (${wf.status})` };
+      return { ok: true, output: { action: "navigate", sessionId, result: wf.body } };
+    }
+    if (action === "screenshot") {
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/screenshot`);
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser screenshot failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: { ok: true, note: "Screenshot captured (binary response not stored in run output)." } } };
+    }
+    if (action === "read") {
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/read`);
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser read failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: wf.body } };
+    }
+    if (["click","type","key","scroll","wait","select","navigate_back","navigate_forward"].includes(action)) {
+      const body: any = { type: action };
+      for (const k of ["x","y","text","key","deltaY","ms","selector","value","url"]) if ((input as any)[k] !== undefined) body[k] = (input as any)[k];
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/input`, { method: "POST", body: JSON.stringify(body) });
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser ${action} failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: wf.body } };
+    }
+    return { ok: false, error: `Browser action '${action}' not supported in deterministic runner (no fake replay).` };
+  }
+  if (kind === "desktop") {
+    const action = String(input.action || "observe").trim();
+    if (action === "observe") {
+      const r = await kdeControl("/observe");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop observe failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "open_url") {
+      const url = String(input.url || "").trim();
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      const r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop open_url failed (${r.status})` };
+      return { ok: true, output: { action, url, result: r.body } };
+    }
+    if (action === "wait") {
+      const seconds = Number(input.seconds ?? ((Number(input.ms || 500))/1000));
+      const r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ seconds }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop wait failed (${r.status})` };
+      return { ok: true, output: { action, seconds, result: r.body } };
+    }
+    if (action === "wait_for") {
+      const r = await kdeControl("/wait_for", { method: "POST", body: JSON.stringify({ window_name: input.window_name || input.name, window_name_contains: input.window_name_contains || input.contains, process: input.process, timeout: input.timeout ?? 20, interval: input.interval ?? 0.5 }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop wait_for failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "click") {
+      const r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y, button: input.button || "left" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop click failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "type") {
+      const r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: input.text || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop type failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "key") {
+      const r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: input.key || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop key failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "scroll") {
+      const r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: input.deltaY || 0, x: input.x, y: input.y }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop scroll failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "move") {
+      const r = await kdeControl("/move", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop move failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "drag") {
+      const r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: input.from_x, from_y: input.from_y, to_x: input.to_x, to_y: input.to_y, button: input.button || "left" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop drag failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "screenshot" || action === "observe_screen") {
+      const r = await kdeControl("/screenshot?pointer=1");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop screenshot failed (${r.status})` };
+      return { ok: true, output: { action, result: { ok: true, note: "Screenshot captured (binary response not stored in run output)." } } };
+    }
+    if (action === "launch") {
+      const r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: input.command || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop launch failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "bash") {
+      const r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: input.command || "", timeout: input.timeout ?? 30 }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop bash failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "window_focus") {
+      const r = await kdeControl("/window/focus", { method: "POST", body: JSON.stringify({ id: input.window_id || input.id, name: input.window_name || input.name }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop window_focus failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "windows") {
+      const r = await kdeControl("/windows");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop windows failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "clipboard_get") {
+      const r = await kdeControl("/clipboard");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop clipboard_get failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "clipboard_set") {
+      const r = await kdeControl("/clipboard", { method: "POST", body: JSON.stringify({ text: input.text || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop clipboard_set failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    return { ok: false, error: `Desktop action '${action}' not supported in deterministic runner (no fake replay).` };
+  }
+  return { ok: false, error: `Unknown step kind '${kind}' is not supported by deterministic runner (no fake replay).` };
+}
+
+export async function processWorkflowRun(runId: string, workerId: string) {
+  const db = getDb();
+  const [run] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
+  if (!run) return { ok: false, error: "run_not_found" };
+  if (["succeeded","failed","cancelled"].includes(run.status)) return { ok: true, skipped: true, status: run.status };
+  if (run.status === "waiting_approval") return { ok: true, skipped: true, status: run.status };
+  const steps = await loadVersionSteps(run.userId, run.playbookId, run.playbookVersion);
+  let states = asArr(run.stepStates) as StepState[];
+  if (!states.length) states = steps.map((s:any)=>({id:s.id,kind:s.kind,title:s.title,status:"pending" as const,attempt:0}));
+  const now = new Date();
+  if (run.status === "queued") {
+    await patchRun(run.id, { status: "running", startedAt: run.startedAt ?? now, error: null });
+    await appendRunEvent(run.id, run.userId, "run.started", { workerId });
+  }
+  for (const step of steps) {
+    const st = states.find((s)=>s.id===step.id);
+    if (!st || ["succeeded","skipped"].includes(st.status)) continue;
+    if (st.status === "waiting_approval") return { ok: true, status: "waiting_approval" };
+    const attempt = (st.attempt || 0) + 1;
+    states = mergeStepStates(states, step.id, { status: "running", attempt, startedAt: st.startedAt || nowIso(), error: undefined });
+    await patchRun(run.id, { status: "running", currentStepId: step.id, stepStates: states });
+    await appendRunEvent(run.id, run.userId, "step.started", { attempt, kind: step.kind, title: step.title }, step.id);
+    try {
+      const out = await executeStep({ ...run, stepStates: states } as any, step, states);
+      if (out.waitingApprovalActionId) {
+        states = mergeStepStates(states, step.id, { status: "waiting_approval", actionId: out.waitingApprovalActionId, output: out.output });
+        await patchRun(run.id, { status: "waiting_approval", currentStepId: step.id, stepStates: states });
+        await appendRunEvent(run.id, run.userId, "step.waiting_approval", { actionId: out.waitingApprovalActionId }, step.id);
+        await appendRunEvent(run.id, run.userId, "run.waiting_approval", { actionId: out.waitingApprovalActionId, stepId: step.id });
+        return { ok: true, status: "waiting_approval", actionId: out.waitingApprovalActionId };
+      }
+      if (!out.ok) throw Object.assign(new Error(out.error || "Step failed"), { retryable: step.errorPolicy === "retry" });
+      states = mergeStepStates(states, step.id, { status: "succeeded", finishedAt: nowIso(), output: out.output ?? null, error: undefined });
+      await patchRun(run.id, { status: "running", currentStepId: step.id, stepStates: states });
+      await appendRunEvent(run.id, run.userId, "step.succeeded", { output: out.output ?? null }, step.id);
+    } catch (err:any) {
+      const msg = err?.message || String(err);
+      const canRetry = step.errorPolicy === "retry" && attempt < 3;
+      states = mergeStepStates(states, step.id, { status: canRetry ? "pending" : "failed", finishedAt: canRetry ? undefined : nowIso(), error: msg });
+      if (canRetry) {
+        await patchRun(run.id, { status: "queued", currentStepId: step.id, stepStates: states, error: msg });
+        await appendRunEvent(run.id, run.userId, "step.retry_scheduled", { attempt, error: msg }, step.id);
+        await enqueueJob({ userId: run.userId, kind: "workflow.run", payload: { runId: run.id }, idempotencyKey: `workflow-run:${run.id}:retry:${step.id}:${attempt+1}`, maxAttempts: 8, runAfter: new Date(Date.now() + attempt * 1000) });
+        return { ok: false, retry: true, error: msg, stepId: step.id };
+      }
+      await patchRun(run.id, { status: "failed", currentStepId: step.id, stepStates: states, error: msg, finishedAt: new Date() });
+      await appendRunEvent(run.id, run.userId, "step.failed", { error: msg }, step.id);
+      await appendRunEvent(run.id, run.userId, "run.failed", { error: msg, stepId: step.id });
+      return { ok: false, status: "failed", error: msg };
+    }
+  }
+  await patchRun(run.id, { status: "succeeded", currentStepId: null, stepStates: states, result: { ok: true, completedSteps: states.filter(s=>s.status==="succeeded").length }, finishedAt: new Date(), error: null });
+  await appendRunEvent(run.id, run.userId, "run.succeeded", { completedSteps: states.filter(s=>s.status==="succeeded").length });
+  try { await maybeAutoSaveRunAsDraftPlaybook({ ...run, status: "succeeded", stepStates: states } as any); } catch {}
+  return { ok: true, status: "succeeded" };
+}
+
+export async function resumeWorkflowRunAfterApproval(args: { userId: string; runId: string; stepId: string; approved: boolean; actionId: string; reason?: string }) {
+  const [run] = await getDb().select().from(workflowRuns).where(and(eq(workflowRuns.id, args.runId), eq(workflowRuns.userId, args.userId))).limit(1);
+  if (!run) return null;
+  if (["succeeded","failed","cancelled"].includes(run.status)) return run;
+  const states = asArr(run.stepStates) as StepState[];
+  const st = states.find((s) => s.id === args.stepId);
+  if (!st) return run;
+  if (st.status === "succeeded" || st.status === "failed") return run;
+  if (args.approved) {
+    const nextStates = mergeStepStates(states, args.stepId, { status: "succeeded", finishedAt: nowIso(), actionId: args.actionId, output: { ...(asObj(st.output)), approved: true, approvalActionId: args.actionId } });
+    await patchRun(run.id, { status: "queued", stepStates: nextStates, error: null, finishedAt: null, currentStepId: null });
+    await appendRunEvent(run.id, run.userId, "step.approved", { actionId: args.actionId }, args.stepId);
+    await appendRunEvent(run.id, run.userId, "run.resumed", { actionId: args.actionId, stepId: args.stepId });
+    await enqueueJob({ userId: run.userId, kind: "workflow.run", payload: { runId: run.id }, idempotencyKey: `workflow-run:${run.id}:resume:${args.stepId}:${args.actionId}`, maxAttempts: 8 });
+  } else {
+    const nextStates = mergeStepStates(states, args.stepId, { status: "failed", finishedAt: nowIso(), actionId: args.actionId, error: args.reason || "Approval denied" });
+    await patchRun(run.id, { status: "failed", stepStates: nextStates, error: args.reason || "Approval denied", finishedAt: new Date(), currentStepId: args.stepId });
+    await appendRunEvent(run.id, run.userId, "step.denied", { actionId: args.actionId, reason: args.reason || "Approval denied" }, args.stepId);
+    await appendRunEvent(run.id, run.userId, "run.failed", { error: args.reason || "Approval denied", stepId: args.stepId });
+  }
+  const [updated] = await getDb().select().from(workflowRuns).where(eq(workflowRuns.id, run.id)).limit(1);
+  return updated || run;
+}
+
+
+
+

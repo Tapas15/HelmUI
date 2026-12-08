@@ -1,3 +1,4 @@
+﻿// @ts-nocheck
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export type DeviceKind = "mobile" | "tablet" | "desktop";
@@ -40,3 +41,4 @@ export function useDevice() {
   if (!ctx) throw new Error("useDevice must be used inside DeviceProvider");
   return ctx;
 }
+

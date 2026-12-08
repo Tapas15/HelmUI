@@ -1,0 +1,81 @@
+﻿import { and, desc, eq } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { actions, actionAudits, activityEntries } from "../db/schema.js";
+import { claimNextJob, completeJob, failJob } from "./jobs.js";
+import { executeApprovedAction } from "./executors.js";
+import { newId } from "./ids.js";
+import { refreshIdeasForUser } from "./ideas.js";
+import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
+import { processWorkflowRun } from "./workflow-runs.js";
+
+type Handler = (job: any) => Promise<Record<string, unknown> | void>;
+
+async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
+  const actionId = String(job.payload?.actionId || "");
+  const userId = String(job.userId || "");
+  if (!actionId || !userId) throw new Error("job missing actionId/userId");
+  const [action] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
+  if (!action) throw new Error("action not found for job");
+  if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
+  const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+  const now = new Date();
+  await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));
+  await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: action.id, userId, event: `job.${out.status}`, idempotencyKey: `job:${job.id}`, requestHash: action.hash, detail: { jobId: job.id, ...(out.metadata || {}) } } as any).onConflictDoNothing();
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Action job ${out.status}: ${action.title}`, detail: out.result, status: out.status, actionId: action.id, taskId: null, metadata: { jobId: job.id, ...(out.metadata || {}) } } as any);
+  return { status: out.status, result: out.result, ...(out.metadata || {}) };
+}
+
+async function handleMailSync(job: any): Promise<Record<string, unknown>> {
+  const userId = String(job.userId || ""); if (!userId) throw new Error("job missing userId");
+  return await syncMailForUser(userId);
+}
+async function handleCalendarSync(job: any): Promise<Record<string, unknown>> {
+  const userId = String(job.userId || ""); if (!userId) throw new Error("job missing userId");
+  return await syncCalendarForUser(userId);
+}
+async function handleIdeasRefresh(job: any): Promise<Record<string, unknown>> {
+  const userId = String(job.userId || ""); if (!userId) throw new Error("job missing userId");
+  const out = await refreshIdeasForUser(userId);
+  return { ok: true, created: out.created, updated: out.updated, count: out.ideas.length };
+}
+
+async function handleWorkflowRun(job: any): Promise<Record<string, unknown>> {
+  const runId = String(job.payload?.runId || "");
+  if (!runId) throw new Error("job missing runId");
+  const out = await processWorkflowRun(runId, String(job.lockedBy || `worker_${process.pid}`));
+  return (out || { ok: true }) as any;
+}
+
+const handlers: Record<string, Handler> = {
+  "action.execute.email.send": handleActionExecute,
+  "action.execute.calendar.create": handleActionExecute,
+  "action.execute.calendar.update": handleActionExecute,
+  "action.execute.calendar.delete": handleActionExecute,
+  "mail.sync": handleMailSync,
+  "calendar.sync": handleCalendarSync,
+  "ideas.refresh": handleIdeasRefresh,
+  "workflow.run": handleWorkflowRun,
+};
+
+export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
+  const job = await claimNextJob(workerId);
+  if (!job) return null;
+  const handler = handlers[job.kind];
+  if (!handler) {
+    await failJob(job.id, `No handler for job kind ${job.kind}`, { retry: false });
+    return { id: job.id, status: "failed", error: "no_handler" };
+  }
+  try {
+    const result = await handler(job);
+    await completeJob(job.id, (result as any) || {});
+    return { id: job.id, status: "succeeded", result };
+  } catch (err: any) {
+    const msg = err?.message || String(err);
+    const attempts = (job.attempts ?? 1);
+    const maxAttempts = job.maxAttempts ?? 5;
+    const retry = !!err?.retryable && attempts < maxAttempts;
+    await failJob(job.id, msg, { retry, attempts, maxAttempts, runAfter: new Date(Date.now() + Math.min(300000, attempts * 15000)) });
+    return { id: job.id, status: "failed", error: msg, retry };
+  }
+}
+

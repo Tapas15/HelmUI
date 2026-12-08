@@ -109,3 +109,19 @@ threadsRouter.post("/:id/archive", requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+
+threadsRouter.delete("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const id = String(req.params.id);
+    const [existing] = await getDb().select().from(threads).where(and(eq(threads.id, id), eq(threads.userId, userId))).limit(1);
+    if (!existing) return next(new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false }));
+    if (existing.isMain) {
+      return next(new AppError({ code: "invalid_request", message: "Main thread cannot be deleted", status: 400, retryable: false }));
+    }
+    await getDb().delete(threads).where(eq(threads.id, id));
+    res.json({ ok: true, id });
+  } catch (err) {
+    next(err);
+  }
+});

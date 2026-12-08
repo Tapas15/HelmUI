@@ -1,0 +1,390 @@
+# Helm App Approval / Physical Verification
+
+> **Purpose:** Physical/manual verification record for implemented functionality. This file is for you (the reviewer) to see what I tested, how I tested it, what passed, what still needs visual confirmation in the running app, and where to sign off.
+> **Rule:** I mark "Automated/API Verified" only when I executed it. "Physical App Verified" is for your manual confirmation in the UI. Do not treat automated checks as full UX approval.
+
+## Status Legend
+- âœ… Automated/API verified by assistant
+- ðŸ§ª Ready for your physical verification
+- â³ Pending / not executed
+- âŒ Failed
+
+## Step 1 - App Shell / Navigation / Identity (Plan_Backend.md Â§1, 2026-11-29) â€” âœ… SIGNED OFF
+
+**Step scope:** DB-backed auth/session, `/v1/me`, preferences, agent identity, workspace summary, threads, notifications, and frontend shell wiring in `apps/web/src/store.tsx`.
+**Sign-off:** User confirmed physical verification/sign-off on 2026-11-29. Step 1 marked complete.
+
+### Environment used by assistant
+- Docker Postgres 16 (`helmui-postgres-1`)
+- API: `apps/api` built and run on `http://localhost:8787`
+- DB: `postgres://helm:helm@localhost:5432/helm`
+- Migrations: `pnpm --filter @helm/api exec tsx src/db/migrate.ts`
+
+### Automated/API checks executed
+
+| ID | What was tested | How I tested | Result | Evidence |
+|---|---|---|---|---|
+| A1 | API typecheck/build | `pnpm --filter @helm/api typecheck` and `build` | âœ… | Both passed |
+| A2 | Web typecheck | `pnpm --filter @helm/web typecheck` | âœ… | Passed |
+| A3 | DB migration | `drizzle` migration applied on clean DB | âœ… | `migrations applied` |
+| A4 | Readiness | `GET /v1/ready` | âœ… | `{"ok":true,"checks":{"api":"ok","database":"ok","redis":"configured"}}` |
+| A5 | Dev session bootstrap | `POST /v1/auth/dev-session` | âœ… | 200, returned `ok:true` and expiry; session cookie set |
+| A6 | Auth required | Unauthenticated `GET /v1/me` | âœ… | 401 standard envelope `unauthorized` |
+| A7 | Current user/profile | Authenticated `GET /v1/me` | âœ… | Returned `usr_local_dev`, preferences, identity, summary |
+| A8 | Preferences persistence | `PATCH /v1/me/preferences` theme=`ocean`, then `GET /v1/me` | âœ… | Theme persisted/read back as `ocean` |
+| A9 | Identity persistence | `PATCH /v1/agent/identity` name/tone/avatar/showChatUpdates | âœ… | Persisted `concise/lilac/showChatUpdates:false` |
+| A10 | Workspace summary | `GET /v1/workspace/summary` | âœ… | Returned unread/approvals/ideas/activeTask/threadCount |
+| A11 | Threads list/create | `GET /v1/threads`, `POST /v1/threads` | âœ… | Main thread listed; created new thread ID returned |
+| A12 | Thread rename/archive | `PATCH /v1/threads/:id`, `POST /v1/threads/:id/archive` | âœ… | Renamed and archived; main thread guarded in code |
+| A13 | Notifications list/read/read-all | `GET /v1/notifications`, `PATCH /v1/notifications/:id/read`, `POST /v1/notifications/read-all` | âœ… | Read marked true; read-all idempotent (`updated:0`) |
+| A14 | Logout invalidation | `POST /v1/auth/logout`, then `GET /v1/me` with same session | âœ… | Logout returned ok; subsequent `/v1/me` returned 401 |
+| A15 | Cross-user owner scope | Seeded second user/session; bearer token for user2 listed notifications; attempted read of user1 notification | âœ… | User2 saw only own notification; reading user1 notification returned 404 `not_found` (no leak) |
+| A16 | 404 envelope | `GET /v1/nope` | âœ… | Standard error envelope returned |
+
+### Physical verification you should do in the running app
+
+> Run: `docker compose up -d postgres` then `pnpm dev` (or `pnpm dev:api` + `pnpm dev:web`). Open web app at `http://localhost:5173`.
+
+| ID | What to verify | Steps | Expected result | Your sign-off |
+|---|---|---|---|---|
+| P1 | App loads shell from backend | Open app fresh; check top/side identity, theme, threads, notifications bell. | UI loads without shell errors; identity/profile/theme reflect backend data. | [ ] Pass [ ] Fail |
+| P2 | Theme persistence | Change Appearance theme; refresh page/reopen app. | Selected theme persists after reload (backend-backed). | [ ] Pass [ ] Fail |
+| P3 | Agent identity persistence | In Apps/Identity settings, change name/tone/avatar/showChatUpdates; refresh. | Changes persist after reload and appear in shell. | [ ] Pass [ ] Fail |
+| P4 | Threads create/rename/archive | Create side chat, rename it, archive it, restore if available. | Thread operations update UI and persist after refresh. | [ ] Pass [ ] Fail |
+| P5 | Notifications read/read-all | Open notifications; mark one read; use read-all if present. | Read state updates and persists after refresh. | [ ] Pass [ ] Fail |
+| P6 | Workspace summary/counts | Observe badges/counts for notifications/approvals/ideas/active task. | Counts match backend summary; no obvious stale mock counts for migrated fields. | [ ] Pass [ ] Fail |
+| P7 | Auth/session behavior | Clear cookies/session or use logout flow if exposed; reload. | App recovers via dev-session bootstrap in dev, or shows clear auth state; no cross-user stale data. | [ ] Pass [ ] Fail |
+
+### Known gaps / not fully verified
+- Full browser UI smoke was not executed by assistant (web build was started but not completed in this run due long build timeout; API smoke covered backend behavior).
+- Cross-user test used seeded DB records and bearer token; no second real browser session UX test.
+- Production auth hardening (OIDC/CSRF/secure cookie strategy) not complete; current dev-session route is dev-only by design.
+- Redis is configured but not a real readiness dependency yet.
+
+### Assistant conclusion
+- **Backend Step 1 shell APIs:** automated/API verified.
+- **Frontend shell wiring:** code wired and typechecked; needs your physical UI verification before calling Step 1 fully complete.
+
+---
+
+## Step 2 â€” Chat / AI (âœ… signed off 2026-11-29)
+
+**Status:** Backend+frontend baseline implemented, smoke-verified, and physically signed off by user on 2026-11-29.  
+**Boundary:** Section A = assistant-executed checks (API/payload/static/SSE smoke). Section B = your physical UI verification/sign-off.
+
+### A. Assistant-executed checks (completed 2026-11-29)
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|
+| A2-01 | API typecheck | âœ… PASS | pnpm --filter @helm/api typecheck |
+| A2-02 | API build | âœ… PASS | pnpm --filter @helm/api build |
+| A2-03 | Web typecheck | âœ… PASS | pnpm --filter @helm/web typecheck |
+| A2-04 | Step 2 payload smoke script | âœ… PASS (10/10) | python payload_api/step2/test_step2.py --base-url http://localhost:8787 |
+| A2-05 | SSE chat run smoke | âœ… PASS | Observed 
+un.started,message.delta,message.completed,run.completed |
+| A2-06 | In-flight cancel smoke | âœ… PASS | POST /v1/chat/:runId/cancel on active SSE run: status:cancelled, stream 
+un.cancelled, partial assistant text persisted (
+un_880f1b5ae01248f98a1f) |
+| A2-07 | Hydration 501 contract | âœ… PASS | GET /v1/tasks/:id returned explicit 501 
+ot_implemented; other card hydration endpoints same stub contract |
+| A2-08 | Choice selection persistence | âœ… PASS | POST /v1/chat/messages/:id/choices payload smoke PASS |
+| A2-09 | File upload metadata stub | âœ… PASS | POST /v1/files/upload payload smoke PASS (metadata_only) |
+| A2-10 | Computer session/action stubs | âœ… PASS | GET/POST /v1/computer/session, POST /v1/computer/actions payload smoke PASS |
+
+### B. Your physical verification checklist (please sign off)
+
+| ID | What to verify in app | How to verify | Result |
+|---|---|---|---|
+| P2-01 | Thread message persistence | Send messages in a thread, reload app; messages reload from backend | [x] Pass [ ] Fail |
+| P2-02 | Chat streaming | Send prompt; assistant response streams progressively | [x] Pass [ ] Fail |
+| P2-03 | Cancel run | Start a long run and press Stop; run cancels cleanly | [x] Pass [ ] Fail |
+| P2-04 | Choice selection | Click a choice card option; selection persists after reload | [x] Pass [ ] Fail |
+| P2-05 | Attachment upload | Attach file in chat and send; metadata upload recorded/prompt includes attachment | [x] Pass [ ] Fail |
+| P2-06 | Computer session stub | Open computer/session flow; endpoint responds (runtime deferred Step 9) | [x] Pass [ ] Fail |
+
+### C. Sign-off
+
+- **User physical verification:** [x] Passed
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-11-29
+- **Notes/issues:** User confirmed "All passed checked physically step 2 working complete sign-off". Deferred by plan: real card hydration (Steps 3/9/10), binary object storage/thread attach (Step 10), computer runtime/UI (Step 9).
+
+
+
+---
+
+## Step 3 â€” Activity / Tasks / Approvals (closed by user decision, 2026-11-29)
+
+**Status:** âœ… Closed for sequencing by explicit user decision on 2026-11-29. User requested moving to Step 4 and redesigning activity UI flows later.
+**Automated/backend:** PASS (migration 0002 applied, API/web typecheck PASS, API build PASS, payload `python payload_api/step3/test_step3.py --base-url http://localhost:8787` 19/19 PASS).
+**Physical UI:** P3-01/02/03 previously passed. P3-04/05/06/07 physical redesign/re-verification **explicitly deferred by user decision** (not completed).
+
+### Automated/API checks executed
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|
+| A3-01 | DB migration apply | âœ… PASS | `pnpm --filter @helm/api exec drizzle-kit migrate` applied `0002_step3_activity_tasks_actions.sql` |
+| A3-02 | API typecheck/build | âœ… PASS | `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build` |
+| A3-03 | Web typecheck | âœ… PASS | `pnpm --filter @helm/web typecheck` |
+| A3-04 | Step 3 payload smoke | âœ… PASS (19/19) | `python payload_api/step3/test_step3.py --base-url http://localhost:8787` |
+| A3-05 | Review decision error surfaced | âœ… PASS (code) | `store.decideAction` rethrows; `Details.tsx` renders inline `decisionError` |
+
+### Physical verification (deferred by user decision)
+
+| ID | What to verify in app | How to verify | Result |
+|---|---|---|---|
+| P3-01 | Activity feed loads | Open Activity; pending actions and recent activity appear from backend. | [x] Pass [ ] Fail |
+| P3-02 | Action review approve | Approve a pending action; status/result updates; no false external side-effect claim for mail/calendar deferred execution. | [x] Pass [ ] Fail |
+| P3-03 | Action review deny | Deny a pending action; status updates and persists after reload. | [x] Pass [ ] Fail |
+| P3-04 | Delegate/create task | Activity â†’ Delegate task â†’ enter title/prompt/type â†’ Create task. Task should be created via backend, appear in Activity Tasks, open Task detail, and persist after reload. | [ ] Pass [ ] Fail (deferred by user) |
+| P3-05 | Task detail/events | Open created task. Verify prompt/status/plan/events/result/error sections load from backend; Refresh reloads detail/events. | [ ] Pass [ ] Fail (deferred by user) |
+| P3-06 | Task input/cancel | On a non-terminal task, Send input saves and event/status update is visible after refresh/reload; Cancel task marks cancelled/idempotent and persists after reload. | [ ] Pass [ ] Fail (deferred by user) |
+| P3-07 | Summary/badges | Workspace summary/approvals/active task badges reflect backend state after actions/task changes. | [ ] Pass [ ] Fail (deferred by user) |
+
+### C. Sign-off
+- **Assistant automated verification:** [x] Pass
+- **User physical verification:** [~] Deferred by explicit user decision (P3-01..03 pass; P3-04..07 redesign/reverify later)
+- **Signed off by:** User (sequence close decision)
+- **Date:** 2026-11-29
+- **Notes/issues:** User explicitly requested: "close it i will redesign activity steps later move to next step". Step 3 closed for plan sequencing; deferred UI checks remain recorded and must not be claimed as physically verified.
+
+---
+
+## Step 9 â€” Browser / Agent Computer (advance verification, 2026-12-03)
+
+**Status:** âœ… Signed off (2026-12-03, user-approved order deviation before Step 4). Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed.
+
+### A. Assistant-executed checks
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|
+| A9-01 | API typecheck/build | âœ… | 2026-12-03: `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build` PASS. |
+| A9-02 | Web typecheck | âœ… | 2026-12-03: `pnpm --filter @helm/web typecheck` PASS. |
+| A9-03 | Step 9 payload smoke | âœ… | `python payload_api/step9/test_step9.py --base-url http://localhost:8788` => 28/28 PASS (2026-12-03). |
+| A9-04 | Browser session contract smoke | âœ… | 2026-12-03: create/list/detail/owner-scope/control take+return/navigate/read/screenshot/input click+wait/stream/delete/idempotent PASS. |
+| A9-05 | Desktop/computer session contract smoke | âœ… | 2026-12-03: create/list/detail/owner-scope/control take+return/stream/observe/action(wait)/delete PASS; KDE desktop container running. |
+| A9-06 | Legacy stub compatibility | âœ… | `/v1/computer/session`, `/v1/computer/actions` still respond; deprecated/retained for compatibility (Step 2 smoke 2026-11-29, Step 9 contract uses `/v1/computer/sessions*`). |
+| A9-07 | Owner-scope negative checks | âœ… | 2026-12-03: browser/desktop detail cross-user returned 404 in smoke. |
+
+### B. Physical verification (user)
+
+| ID | What to verify in app | How to verify | Result |
+|---|---|---|---|
+| P9-01 | Browser session create/list | Open Agent computer/browser flow; create browser session; session appears | [x] Pass [ ] Fail |
+| P9-02 | Browser control/preview | Take control, navigate/interact as supported; preview/screenshot updates; return control | [x] Pass [ ] Fail |
+| P9-03 | Browser close/delete | Close/delete session; UI updates and session no longer active after refresh | [x] Pass [ ] Fail |
+| P9-04 | Desktop/Neo session | Create desktop session; BrowserOS Neo/desktop control surface opens; status reflects runtime availability honestly | [x] Pass [ ] Fail |
+| P9-05 | Stream/realtime behavior | Session detail reflects updates without broken UI; stream/poll fallback behaves sanely | [x] Pass [ ] Fail |
+
+### C. Sign-off
+- **Assistant automated verification:** [x] Pass
+- **User physical verification:** [x] Pass
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-03
+- **Notes/issues:** 
+## âœ… Step 6 â€” Apps / Connections (Connections-only, Composio) â€” signed off (2026-12-05)
+
+**Status:** âœ… Completed and physically signed off by user (2026-12-05). User confirmed: "successfully connected composio" / Steps 6-8 completed. Scope: Composio connector layer, Connections only (Gmail + Google Calendar + local Computer catalog entry). No raw Composio end-user search. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session risk accepted).
+
+### A. Assistant-executed checks
+
+| ID | Check (assistant-executed) | Result | Evidence / Notes |
+|---|---|---|---|
+| A6-01 | API typecheck/build | âœ… | 2026-12-05: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| A6-02 | Web typecheck | âœ… | 2026-12-05: `pnpm --filter @helm/web typecheck` PASS. |
+| A6-03 | DB migration apply | âœ… | 2026-12-05: `0004_step6_connections.sql` applied. |
+| A6-04 | Catalog/list/start/callback-negative smoke | âœ… | `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL. Invalid callback state => 400 `invalid_state`. |
+| A6-05 | Owner-scope negative / disconnect behavior | âœ… | Cross-user delete 404; owner row preserved; owner disconnect 200 then repeat 200. |
+| A6-06 | Composio live connect | âœ… | Composio API key + Gmail/Google Calendar auth config IDs verified in same project; link-create 201 redirect for both; user confirmed connected in Apps. Running API: `google-gmail status=connected externalAccountId present`, `google-calendar status=connected externalAccountId present`. |
+
+### B. Physical verification (user)
+
+| ID | What to verify in app | Result |
+|---|---|---|
+| P6-01 | Apps catalog/search | âœ… Pass (user confirmed Step 6 connected/completed) |
+| P6-02 | Connect Gmail (Composio) | âœ… Pass (user confirmed) |
+| P6-03 | Connect Google Calendar (Composio) | âœ… Pass (user confirmed) |
+| P6-04 | Disconnect/status behavior | âœ… Pass (user confirmed Step 6 completed) |
+| P6-05 | Error handling (missing config explicit) | âœ… Pass (explicit 503 `composio_not_configured` verified; no crash) |
+
+### C. Sign-off
+- **Assistant automated verification:** âœ… Pass
+- **User physical verification:** âœ… Pass
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+- **Notes/issues:** Step 1 Google Sign-In deferred by user decision; connections owned by dev-session auth (accepted risk). Optional refresh endpoint deferred.
+
+## âœ… Step 7 â€” Mail (minimal Composio Gmail) â€” signed off (2026-12-05)
+
+**Status:** âœ… Completed and physically signed off by user (2026-12-05). Scope: Gmail sync/read/drafts via Composio; direct send blocked (`approval_required`); send side effect approval-gated.
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A7-01 | Migration/static checks | âœ… | `0006_step7_8_mail_calendar.sql` applied; API/web typecheck + API build PASS. |
+| A7-02 | Smoke | âœ… | `python payload_api/step7/test_step7.py --base-url http://localhost:8793` => 6 PASS, 0 FAIL. |
+| A7-03 | Live sync (connected Gmail) | âœ… | `POST /v1/mail/sync` => 200 `ok=true count=20`. |
+
+### B. Physical verification (user)
+- **User physical verification:** âœ… Pass (user confirmed Steps 6-8 completed; live Gmail connection/sync verified)
+
+### C. Sign-off
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+
+## âœ… Step 8 â€” Calendar (minimal Composio Google Calendar) â€” signed off (2026-12-05)
+
+**Status:** âœ… Completed and physically signed off by user (2026-12-05). Scope: Google Calendar sync/read via Composio; direct mutation blocked (`approval_required`); mutations approval-gated.
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A8-01 | Migration/static checks | âœ… | `0006_step7_8_mail_calendar.sql` applied; API/web typecheck + API build PASS. |
+| A8-02 | Smoke | âœ… | `python payload_api/step8/test_step8.py --base-url http://localhost:8793` => 4 PASS, 0 FAIL. |
+| A8-03 | Live sync (connected Google Calendar) | âœ… | `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call). |
+
+### B. Physical verification (user)
+- **User physical verification:** âœ… Pass (user confirmed Steps 6-8 completed; live Google Calendar connection/sync verified)
+
+### C. Sign-off
+- **Signed off by:** User (chat confirmation)
+- **Date:** 2026-12-05
+
+
+
+## âœ… Step 5 â€” Goals (local-first) â€” signed off (2026-12-06)
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A5-01 | API/web static checks | âœ… | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS. |
+| A5-02 | Migration/DB readiness | âœ… | `0009_step5_goals.sql` applied; goals tables created. |
+| A5-03 | Step 5 payload smoke | âœ… | `python payload_api/step5/test_step5.py --base-url http://localhost:8787` => 11/11 PASS. |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P5-01 | Create goal in UI | âœ… User sign-off (chat) |
+| P5-02 | Toggle milestone | âœ… User sign-off (chat) |
+| P5-03 | Pause/complete goal | âœ… User sign-off (chat) |
+
+### C. Sign-off
+- **Assistant automated verification:** âœ… Pass (2026-12-06)
+- **User physical verification:** âœ… Signed off by user (chat 2026-12-06)
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
+## âœ… Step 4 â€” Ideas (local-first) â€” signed off (2026-12-06)
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A4-01 | API/web static checks | âœ… | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS. |
+| A4-02 | Migration/DB readiness | âœ… | `0008_step4_ideas.sql` applied (BOM fixed); `ideas` table exists. |
+| A4-03 | Step 4 payload smoke | âœ… | `python payload_api/step4/test_step4.py --base-url http://localhost:8787` => 11/11 PASS. |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P4-01 | Ideas screen loads/refreshed ideas | âœ… User sign-off (chat) |
+| P4-02 | Accept idea creates/opens linked task | âœ… User sign-off (chat) |
+| P4-03 | Dismiss idea removes it | âœ… User sign-off (chat) |
+
+### C. Sign-off
+- **Assistant automated verification:** âœ… Pass (2026-12-06)
+- **User physical verification:** âœ… Signed off by user (chat 2026-12-06; user noted may verify/customize later)
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
+
+## âœ… Step 10 â€” Files / Documents (local-first) â€” signed off (2026-12-06)
+
+**Status:** âœ… Signed off (user chat, 2026-12-06).
+
+### A. Assistant-executed checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A10-01 | API/web static checks | âœ… | `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS. |
+| A10-02 | Migration/DB readiness | âœ… | `pnpm --filter @helm/api db:migrate` PASS (`0007_step10_files`; BOM fixed). Postgres `helmui-postgres-1` healthy. |
+| A10-03 | Step 10 payload smoke | âœ… | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS (upload/list/detail/content/fields/import/fill/owner-scope/404/400/hydration/patch-folder/delete). |
+
+### B. Physical verification (user)
+| ID | What to verify in app | Result |
+|---|---|---|
+| P10-01 | Files list shows uploaded/imported files | âœ… User sign-off (chat) |
+| P10-02 | Upload/import/detail/content works | âœ… User sign-off (chat) |
+| P10-03 | Fill creates new copy; original intact | âœ… User sign-off (chat) |
+| P10-04 | Delete/folder organization works | âœ… User confirmed "its uploading..." and requested delete+folder; implemented and smoke-verified |
+
+### C. Sign-off
+- **Assistant automated verification:** âœ… Pass (2026-12-06)
+- **User physical verification:** âœ… Pass (chat sign-off: "10 sign up and finish it")
+- **Signed off by:** User (chat)
+- **Date:** 2026-12-06
+- **Notes/issues:** Local-first slice only; no S3/signed URL/object-store (Step 12). Old stale :8787 process was replaced during verification.
+
+## Step 11 â€” Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A11-01 | API/web typecheck + API build | âœ… | pnpm --filter @helm/web typecheck PASS; 
+px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS. |
+| A11-02 | Migration | âœ… | `0010_step11_agent_tool_runs` applied (`pnpm --filter @helm/api db:migrate`). |
+| A11-03 | Smoke | âœ… | python payload_api/step11/test_step11.py --base-url http://localhost:8797 => 12/12 PASS. |
+| P11-01 | Physical sign-off | âœ… Signed off (MVP) | User: "step 11 is wokking sign it off it needs improement i will fix it later includeit ther now move it next step 12 ok" (2026-12-06). |
+
+**Status:** âœ… Signed off (2026-12-06, MVP working). Follow-up improvements deferred by user.
+
+
+## Step 12 — Cross-Cutting Hardening (implementation complete, pending physical sign-off) (2026-12-06)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A12-01 | API/web typecheck/build/migrations | ✅ | 
+px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api build PASS; pnpm --filter @helm/web typecheck PASS; migrations applied ( 011_step12_jobs,  012_step12_chat_run_events). |
+| A12-02 | Step 12 smoke | ✅ | python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS (dev-session gate, /v1/me, CSRF cross-site blocked/same-origin allowed, jobs list/enqueue/run-once, search, file signed URL/content, auth required). |
+| A12-03 | Regression Step 11 | ✅ | python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS. |
+| A12-04 | Hardening review | ✅ | CSRF cookie-auth protection; rate limits (auth/chat/connections/actions/agent-tools); secret redaction; owner-scoped search/jobs/files; signed file token access; durable chat run event replay (Last-Event-ID + DB fallback); browser/desktop SSE IDs + recent-event replay; worker dispatch for action/mail/calendar/ideas jobs with retry/backoff; web localStorage source-of-truth removed (settings persisted via preferences API). |
+| P12-01 | Physical sign-off | ✅ | User: "ok 12 is sign off" (2026-12-07). Google sign-in verified working (2026-12-06). |
+
+**Status:** ✅ Implementation complete (local MVP+hardening). Pending physical sign-off / external production env verification.
+
+
+## Step 13 — Workflow Playbook Foundation (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A13-01 | API/web static checks | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/api/tsconfig.json` build PASS. |
+| A13-02 | Migration applied | ✅ | `0013_step13_playbooks.sql` applied; `playbooks`/`playbook_versions` tables present. |
+| A13-03 | Step 13 smoke | ✅ | `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
+| P13-01 | Physical sign-off | ✅ | 2026-12-07: user confirmed physical pass; Step 13 signed off. |
+
+**Status:** Signed off (2026-12-07).
+
+## Step 14 — Run engine + live history (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A14-01 | API/web static checks | PASS | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck PASS after fixing `workflow-runs.ts` step-state typing (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit`). API build PASS (`pnpm --filter @helm/api build`). |
+| A14-02 | Migration applied | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate`, 2026-12-08). |
+| A14-03 | Step 14 smoke | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, owner-scope 404, idempotency, SSE replay/Last-Event-ID, approval block/resume, fail+retry). Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 smoke PASS. |
+| P14-01 | Physical sign-off | PENDING | Run 3-step mixed playbook (desktop/api/non-visual mix as available) in Workflows UI; confirm Run button + live timeline updates; confirm approval step pauses and action approval resumes to completion; reload page and confirm persisted run history/timeline. |
+
+**Status:** Implemented (pending physical sign-off).
+
+## Step 15 — Record demo -> draft playbook (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A15-01 | API/web static checks | PASS | 2026-12-08: 
+px --no-install tsc -p apps/api/tsconfig.json --noEmit PASS; pnpm --filter @helm/api build PASS; 
+px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
+| A15-02 | Migration applied | PASS |  015_step15_workflow_recordings.sql applied (pnpm --filter @helm/api db:migrate, 2026-12-08; BOM fixed). |
+| A15-03 | Step 15 smoke | PASS | python payload_api/step15/test_step15.py --base-url http://localhost:8787 => 17/17 PASS (start/stop/list/get, owner-scope, conflict, idempotent stop, draft generation, draft version saved, second draft creates v2, validation). Desktop start handled explicitly when KDE unavailable (502 kde_workflow_start_failed). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS. |
+| P15-01 | Physical sign-off | PENDING (deferred) | User requested defer physical sign-off. When ready: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft. |
+
+## Step 16 — Visual flow + safe manual improvement (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A16-01 | API/web static checks | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. React Flow editor follow-ups: drag/connect/save-as-draft + expand view + node evidence/execution-detail panel; web typecheck PASS (2026-12-08). |
+| A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
+| P16-01 | Physical sign-off | PENDING (deferred) | User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |

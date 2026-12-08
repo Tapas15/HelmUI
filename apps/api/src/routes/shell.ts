@@ -1,9 +1,9 @@
-﻿import { and, desc, eq, sql } from "drizzle-orm";
+﻿import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { agentIdentities, notifications, threads, userPreferences, users } from "../db/schema.js";
+import { actions, agentIdentities, ideas, notifications, tasks, threads, userPreferences, users } from "../db/schema.js";
 
-export const themeSchema = z.enum(["sand", "dusk", "ocean", "forest"]);
+export const themeSchema = z.enum(["muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
 export const toneSchema = z.enum(["warm", "concise", "thoughtful"]);
 export const avatarSchema = z.enum(["sky", "sand", "lilac"]);
 
@@ -22,7 +22,7 @@ export async function getOrCreatePreferences(userId: string) {
   const db = getDb();
   const rows = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
   if (rows[0]) return rows[0];
-  await db.insert(userPreferences).values({ userId, theme: "sand" }).onConflictDoNothing();
+  await db.insert(userPreferences).values({ userId, theme: "muse" }).onConflictDoNothing();
   return (await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1))[0]!;
 }
 
@@ -40,11 +40,18 @@ export async function getShellSummary(userId: string) {
     .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
   const [threadRow] = await db.select({ count: sql<number>`count(*)::int` }).from(threads)
     .where(and(eq(threads.userId, userId), eq(threads.archived, false)));
+  const [actionRow] = await db.select({ count: sql<number>`count(*)::int` }).from(actions)
+    .where(and(eq(actions.userId, userId), eq(actions.status, "awaiting_review")));
+  const [activeTask] = await db.select({ id: tasks.id, title: tasks.title, status: tasks.status }).from(tasks)
+    .where(and(eq(tasks.userId, userId), inArray(tasks.status, ["running", "waiting_approval", "waiting_input", "queued", "paused", "scheduled"])))
+    .orderBy(desc(tasks.updatedAt)).limit(1);
+  const [ideaRow] = await db.select({ count: sql<number>`count(*)::int` }).from(ideas)
+    .where(and(eq(ideas.userId, userId), eq(ideas.status, "new")));
   return {
     unreadNotifications: unreadRow?.count ?? 0,
-    awaitingApprovals: 0,
-    newIdeas: 0,
-    activeTask: null as null | { id: string; title: string; status: string },
+    awaitingApprovals: actionRow?.count ?? 0,
+    newIdeas: ideaRow?.count ?? 0,
+    activeTask: activeTask ? { id: activeTask.id, title: activeTask.title, status: activeTask.status } : null,
     threadCount: threadRow?.count ?? 0,
   };
 }

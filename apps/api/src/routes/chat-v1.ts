@@ -1,0 +1,628 @@
+﻿import { Router } from "express";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { requireAuth } from "../middleware/auth.js";
+import { AppError, validateBody } from "../middleware/errors.js";
+import { getDb } from "../db/client.js";
+import { actionAudits, actions, activityEntries, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
+import { newId } from "../lib/ids.js";
+import { env, aiConfig } from "../config/env.js";
+import OpenAI from "openai";
+import { workerFetch } from "../lib/browser-worker.js";
+import { kdeControl } from "../lib/kde-control.js";
+import { computeActionHash } from "./actions.js";
+import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
+import { ensureAutoRecording } from "../lib/auto-record.js";
+import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
+import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
+import { playbookVersions, playbooks } from "../db/schema.js";
+import { startWorkflowRun, getOwnedRun, runDto, getOwnedPlaybook } from "../lib/workflow-runs.js";
+
+export const chatV1Router = Router();
+
+const runSchema = z.object({
+  threadId: z.string().min(1),
+  prompt: z.string().min(1).max(20000),
+  computeMode: z.enum(["browser","desktop"]).optional(),
+}).strict();
+
+const activeRuns = new Map<string, AbortController>();
+const runEventBuffers = new Map<string, Array<{ id: number; event: string; data: unknown }>>();
+function bufferEvent(runId: string, id: number, event: string, data: unknown) {
+  const arr = runEventBuffers.get(runId) || [];
+  arr.push({ id, event, data });
+  if (arr.length > 500) arr.splice(0, arr.length - 500);
+  runEventBuffers.set(runId, arr);
+}
+
+async function assertThread(userId: string, threadId: string) {
+  const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, threadId), eq(threads.userId, userId))).limit(1);
+  if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
+  return thread;
+}
+
+function sse(res: import("express").Response, event: string, data: unknown, id?: string | number) {
+  if (id !== undefined) res.write(`id: ${id}\n`);
+  res.write(`event: ${event}\n`);
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+type UiCard = Record<string, unknown> & { kind?: string; type?: string };
+
+async function recordAction(userId: string, title: string, kind: string, data: Record<string, unknown>) {
+  const now = new Date();
+  const hash = computeActionHash(userId, kind, data);
+  const row = { id: newId("action"), userId, title, kind, data, status: "awaiting_review", hash, account: null, result: null, error: null, expiresAt: new Date(Date.now()+24*60*60*1000), decidedAt: null, createdAt: now, updatedAt: now } as any;
+  await getDb().insert(actions).values(row);
+  await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: row.id, userId, event: "created", idempotencyKey: null, requestHash: hash, detail: { kind } }).onConflictDoNothing();
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Review requested: ${title}`, detail: "Action is awaiting your review.", status: "awaiting_review", actionId: row.id, taskId: null, metadata: { kind } });
+  return row;
+}
+
+async function createBrowserSession(userId: string, threadId: string, url: string, mode: "browser"|"desktop", title?: string) {
+  const now = new Date();
+  const id = mode === "desktop" ? newId("dks") : newId("brs");
+  const row = { id, userId, threadId, mode, provider: mode==="desktop" ? "kde-desktop" : "playwright-worker", status: "starting", controlState: "agent", title: title?.trim() || (mode==="desktop"?"Desktop session":"Browser session"), url, screenshotArtifactId: null, lastError: null, metadata: {}, createdAt: now, updatedAt: now, closedAt: null } as any;
+  await getDb().insert(browserSessions).values(row);
+  await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "created", title: "Session created", detail: url, metadata: { mode, provider: row.provider }, createdAt: now });
+  if (mode === "browser") {
+    const wf = await workerFetch("/sessions", { method: "POST", body: JSON.stringify({ id, url: url || "about:blank" }) });
+    if (wf.ok) {
+      const ws: any = (wf.body as any).session || {};
+      await getDb().update(browserSessions).set({ status: ws.status || "active", title: ws.title || row.title, url: ws.url || url, updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
+    } else {
+      const err = (wf.body as any)?.error || { code: "worker_error", message: "Browser worker unavailable", retryable: wf.status >= 500 || wf.status === 503 };
+      await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+      await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Session create failed", detail: String(err.message || "Worker error"), metadata: { mode, status: wf.status, error: err }, createdAt: new Date() });
+    }
+  } else {
+    const wake = await kdeControl("/info");
+    if (wake.ok) {
+      await getDb().update(browserSessions).set({ status: "active", lastError: null, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+      const escapedUrl = (url || "").replace(/'/g, "'\\''");
+      const cmd = url
+        ? `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`
+        : "true";
+      if (cmd !== "true") {
+        const bash = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+        if (!bash.ok) {
+          const err = (bash.body as any)?.error || { code: "kde_error", message: "Desktop command failed", retryable: true };
+          await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+          await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session command failed", detail: String(err.message || "KDE error"), metadata: { mode, status: bash.status, error: err }, createdAt: new Date() });
+        }
+      }
+    } else {
+      const err = (wake.body as any)?.error || { code: "kde_unavailable", message: "KDE control unavailable", retryable: true };
+      await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, id));
+      await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session unavailable", detail: String(err.message || "KDE unavailable"), metadata: { mode, status: wake.status, error: err }, createdAt: new Date() });
+    }
+  }
+  try { await ensureAutoRecording({ userId, sessionId: id, sessionMode: mode, sessionTitle: row.title, sessionUrl: url }); } catch {}
+  const [saved] = await getDb().select().from(browserSessions).where(eq(browserSessions.id, id)).limit(1);
+  return saved;
+}
+
+const agentToolDefs: any[] = listAgentToolManifests().map((t) => ({
+  type: "function",
+  function: { name: t.name, description: `[Agent tool] ${t.description}${t.requiresApproval ? " (requires approval; creates Step 3 action, no direct side effect)." : ""}`, parameters: t.inputSchema },
+}));
+
+const uiToolDefs: any[] = [
+  { type:"function", function:{ name:"show_choice_card", description:"Render interactive choice card in chat.", parameters:{ type:"object", properties:{ title:{type:"string"}, options:{type:"array", items:{type:"object", properties:{id:{type:"string"},label:{type:"string"},description:{type:"string"}}, required:["id","label"]}} }, required:["title","options"] } } },
+  { type:"function", function:{ name:"show_form_card", description:"Render a form card for structured user input.", parameters:{ type:"object", properties:{ title:{type:"string"}, submitLabel:{type:"string"}, fields:{type:"array", items:{type:"object", properties:{name:{type:"string"},label:{type:"string"},type:{type:"string",enum:["text","email","number","textarea"]},placeholder:{type:"string"},required:{type:"boolean"}}, required:["name","label"]}} }, required:["title","fields"] } } },
+  { type:"function", function:{ name:"show_buttons_card", description:"Render quick action buttons that send prompts back to chat.", parameters:{ type:"object", properties:{ title:{type:"string"}, buttons:{type:"array", items:{type:"object", properties:{id:{type:"string"},label:{type:"string"},variant:{type:"string",enum:["primary","secondary","danger"]},prompt:{type:"string"}}, required:["id","label"]}} }, required:["buttons"] } } },
+  { type:"function", function:{ name:"show_table_card", description:"Render a table.", parameters:{ type:"object", properties:{ title:{type:"string"}, columns:{type:"array", items:{type:"string"}}, rows:{type:"array", items:{type:"array", items:{}}} }, required:["columns","rows"] } } },
+  { type:"function", function:{ name:"show_chart_card", description:"Render a simple bar/line chart.", parameters:{ type:"object", properties:{ title:{type:"string"}, chartType:{type:"string",enum:["bar","line"]}, labels:{type:"array",items:{type:"string"}}, values:{type:"array",items:{type:"number"}} }, required:["labels","values"] } } },
+  { type:"function", function:{ name:"show_progress_card", description:"Render progress indicator.", parameters:{ type:"object", properties:{ title:{type:"string"}, value:{type:"number"}, max:{type:"number"}, status:{type:"string"}, detail:{type:"string"} }, required:["title","value"] } } },
+  { type:"function", function:{ name:"open_browser_session", description:"Open a real browser/desktop session and render live interactive browser preview card. Uses selected mode.", parameters:{ type:"object", properties:{ url:{type:"string"}, mode:{type:"string",enum:["browser","desktop"]}, title:{type:"string"} }, required:["url"] } } },
+  { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
+  { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
+  { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
+  ...agentToolDefs,
+];
+
+async function executeUiTool(name: string, args: any, ctx: { userId: string; threadId: string; computeMode: "browser"|"desktop" }) {
+  const cards: any[] = [];
+  // Step 11 agent tool registry (real backend execution / approval-gated side effects)
+  if (registryToolNames.has(name)) {
+    const out = await executeAgentTool({ userId: ctx.userId, name, input: (args && typeof args === 'object') ? args : {} });
+    const actionId = (out as any)?.output?.action?.id || (out as any)?.actionId;
+    if (actionId) cards.push({ type: "review", actionId });
+    return { cards, result: out };
+  }
+  if (name === "show_choice_card") cards.push({ type:"ui", card:{ kind:"choice", title:String(args.title||"Choose"), options:Array.isArray(args.options)?args.options.slice(0,8).map((o:any,i:number)=>({id:String(o.id||`opt${i+1}`),label:String(o.label||`Option ${i+1}`),description:o.description?String(o.description):undefined})):[] } });
+  else if (name === "show_form_card") cards.push({ type:"ui", card:{ kind:"form", title:String(args.title||"Form"), submitLabel: args.submitLabel?String(args.submitLabel):"Submit", fields:Array.isArray(args.fields)?args.fields.slice(0,12).map((f:any)=>({name:String(f.name||"field"),label:String(f.label||f.name||"Field"),type:["text","email","number","textarea"].includes(f.type)?f.type:"text",placeholder:f.placeholder?String(f.placeholder):undefined,required:!!f.required})):[] } });
+  else if (name === "show_buttons_card") cards.push({ type:"ui", card:{ kind:"buttons", title: args.title?String(args.title):undefined, buttons:Array.isArray(args.buttons)?args.buttons.slice(0,8).map((b:any,i:number)=>({id:String(b.id||`btn${i+1}`),label:String(b.label||`Button ${i+1}`),variant:["primary","secondary","danger"].includes(b.variant)?b.variant:"secondary",prompt:b.prompt?String(b.prompt):undefined})):[] } });
+  else if (name === "show_table_card") cards.push({ type:"ui", card:{ kind:"table", title: args.title?String(args.title):undefined, columns:Array.isArray(args.columns)?args.columns.map((c:any)=>String(c)).slice(0,12):[], rows:Array.isArray(args.rows)?args.rows.slice(0,30).map((r:any)=>Array.isArray(r)?r.slice(0,12):[r]):[] } });
+  else if (name === "show_chart_card") cards.push({ type:"ui", card:{ kind:"chart", title: args.title?String(args.title):undefined, chartType: args.chartType==="line"?"line":"bar", labels:Array.isArray(args.labels)?args.labels.map((l:any)=>String(l)).slice(0,20):[], values:Array.isArray(args.values)?args.values.map((v:any)=>Number(v)||0).slice(0,20):[] } });
+  else if (name === "show_progress_card") cards.push({ type:"ui", card:{ kind:"progress", title:String(args.title||"Progress"), value:Number(args.value)||0, max: args.max==null?100:Number(args.max)||100, status: args.status?String(args.status):undefined, detail: args.detail?String(args.detail):undefined } });
+  else if (name === "open_browser_session") {
+    const raw = String(args.url || args.query || args.prompt || "").trim();
+    let url = raw;
+    if (!/^https?:\/\//i.test(url)) {
+      if (/hacker\s*news|hn/i.test(raw)) url = "https://news.ycombinator.com";
+      else if (/chart|graph|plot|dashboard/i.test(raw)) url = "https://quickchart.io/chart?c={type:'bar',data:{labels:['A','B','C'],datasets:[{label:'Demo',data:[12,19,7]}]}}";
+      else if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(raw)) url = `https://${raw}`;
+      else if (raw) url = `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+      else throw new Error("Invalid url");
+    }
+    const mode = ctx.computeMode;
+    const session = await createBrowserSession(ctx.userId, ctx.threadId, url, mode, args.title?String(args.title):undefined);
+    if (session) cards.push({ type:"browser", browserId: session.id });
+    if (/chart|graph|plot/i.test(raw)) cards.push({ type:"ui", card:{ kind:"chart", title:"Chart", chartType:"bar", labels:["A","B","C","D"], values:[12,19,7,15] } });
+    return { cards, result: { ok:true, sessionId: session?.id, mode, url } };
+  }
+  else if (name === "desktop_action") {
+    const sessionId = String(args.sessionId || "").trim();
+    const type = String(args.type || "").trim();
+    if (!sessionId || !type) throw new Error("sessionId and type are required");
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, sessionId), eq(browserSessions.userId, ctx.userId), eq(browserSessions.mode, "desktop"))).limit(1);
+    if (!session) throw new Error("Desktop session not found");
+    if (session.controlState === "human" || session.status === "human_control") {
+      return { cards, result: { ok:false, error: { code:"human_control", message:"Session is under human control" } } };
+    }
+    const body: any = { ...args, type, actor: "agent" };
+    // deterministic primary path hint: agent_desktop args => /agent-desktop/cmd; others => KDE primitives
+    let r: any;
+    if (type === "open_url") {
+      const url = String(args.url || "");
+      if (!/^https?:\/\//i.test(url)) throw new Error("open_url requires http(s) url");
+      const cmd = `export DISPLAY=:1; nohup xdg-open ${JSON.stringify(url)} >/tmp/desktop-open.log 2>&1 &`;
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: cmd, timeout: 15 }) });
+      if (r.ok) await getDb().update(browserSessions).set({ url, status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
+    } else if (type === "click") {
+      r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: args.x, y: args.y, button: args.button || "left" }) });
+    } else if (type === "type") {
+      r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: args.text || "" }) });
+    } else if (type === "key") {
+      r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: args.key || "" }) });
+    } else if (type === "scroll") {
+      r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: args.deltaY || 0, x: args.x, y: args.y }) });
+    } else if (type === "wait") {
+      const seconds = typeof args.seconds === "number" ? args.seconds : ((Number(args.ms) || 500) / 1000);
+      r = await kdeControl("/wait", { method: "POST", body: JSON.stringify({ seconds }) });
+    } else if (type === "wait_for") {
+      r = await kdeControl("/wait_for", { method: "POST", body: JSON.stringify({ name: args.name, contains: args.contains, timeout: args.timeout, gone: args.gone, appear: args.appear }) });
+    } else if (type === "move") {
+      r = await kdeControl("/move", { method: "POST", body: JSON.stringify({ x: args.x, y: args.y }) });
+    } else if (type === "drag") {
+      r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: args.from_x, from_y: args.from_y, to_x: args.to_x, to_y: args.to_y, button: args.button || "left" }) });
+    } else if (type === "observe") {
+      r = await kdeControl("/observe");
+    } else if (type === "launch") {
+      r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: args.command || "" }) });
+    } else if (type === "bash") {
+      r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: args.command || "", timeout: args.timeout || 30 }) });
+    } else if (type === "clipboard_get") {
+      r = await kdeControl("/clipboard");
+    } else if (type === "clipboard_set") {
+      r = await kdeControl("/clipboard", { method: "POST", body: JSON.stringify({ text: args.text || "" }) });
+    } else if (type === "window_focus") {
+      r = await kdeControl("/window/focus", { method: "POST", body: JSON.stringify({ id: args.window_id || args.id, name: args.window_name || args.name }) });
+    } else if (type === "windows") {
+      r = await kdeControl("/windows");
+    } else if (type === "agent_desktop") {
+      const cmdArgs = Array.isArray(args.args) ? args.args : [];
+      r = await kdeControl("/agent-desktop/cmd", { method: "POST", body: JSON.stringify({ args: cmdArgs, timeout: args.timeout, mode: args.mode || "auto" }) });
+    } else if (type === "screenshot") {
+      r = await kdeControl("/screenshot?pointer=1");
+    } else {
+      throw new Error("Unsupported desktop action");
+    }
+    await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Desktop action", detail: type, metadata: { action: body, ok: r.ok, status: r.status }, createdAt: new Date() });
+    await getDb().update(browserSessions).set({ status: r.ok ? "active" : "error", updatedAt: new Date(), lastError: r.ok ? null : ((r.body as any)?.error || { code: "desktop_action_failed", message: "Desktop action failed", retryable: true }) }).where(eq(browserSessions.id, sessionId));
+    if (!r.ok) return { cards, result: { ok:false, sessionId, type, error: (r.body as any)?.error || r.body, fallback: "Use KDE primitive action (click/type/key/bash) if agent_desktop semantic action failed." } };
+    return { cards, result: { ok:true, sessionId, type, result: r.body } };
+  }
+  else if (name === "desktop_workflow") {
+    const sessionId = String(args.sessionId || "").trim();
+    const op = String(args.op || "").trim();
+    if (!sessionId || !op) throw new Error("sessionId and op are required");
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, sessionId), eq(browserSessions.userId, ctx.userId), eq(browserSessions.mode, "desktop"))).limit(1);
+    if (!session) throw new Error("Desktop session not found");
+    let r: any;
+    if (op === "start") r = await kdeControl("/workflow/start", { method: "POST", body: JSON.stringify({ name: args.name, video: args.video ?? true, fps: args.fps ?? 10 }) });
+    else if (op === "step") r = await kdeControl("/workflow/step", { method: "POST", body: JSON.stringify({ label: args.label, note: args.note }) });
+    else if (op === "stop") r = await kdeControl("/workflow/stop", { method: "POST", body: JSON.stringify({}) });
+    else if (op === "status") r = await kdeControl("/workflow/status");
+    else if (op === "list") r = await kdeControl("/workflows");
+    else throw new Error("Unsupported workflow op");
+    await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "workflow", title: `Workflow ${op}`, detail: String(args.name || args.label || ""), metadata: { op, ok: r.ok, status: r.status }, createdAt: new Date() });
+    if (!r.ok) return { cards, result: { ok:false, sessionId, op, error: (r.body as any)?.error || r.body } };
+    return { cards, result: { ok:true, sessionId, op, result: r.body } };
+  }
+  else if (name === "create_approval_action") {
+    const kind = String(args.kind||"");
+    if (!["email.send","calendar.create","calendar.update","calendar.delete"].includes(kind)) throw new Error("Unsupported action kind");
+    const action = await recordAction(ctx.userId, String(args.title||"Approval required"), kind, (args.data && typeof args.data==="object") ? args.data as Record<string,unknown> : {});
+    cards.push({ type:"review", actionId: action.id });
+    return { cards, result: { ok:true, actionId: action.id, status: action.status } };
+  }
+  return { cards, result: { ok:true } };
+}
+chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res, next) => {
+  const userId = req.user!.id;
+  const body = req.body as z.infer<typeof runSchema>;
+  try {
+    await assertThread(userId, body.threadId);
+    const now = new Date();
+    const runId = newId("run");
+    const promptMessageId = newId("msg");
+    const assistantMessageId = newId("msg");
+
+    await getDb().insert(threadMessages).values({
+      id: promptMessageId, threadId: body.threadId, userId, role: "user", text: body.prompt, cards: [], toolTrace: [], runId, createdAt: now, updatedAt: now,
+    });
+    await getDb().insert(threadMessages).values({
+      id: assistantMessageId, threadId: body.threadId, userId, role: "assistant", text: "", cards: [], toolTrace: [], runId, createdAt: new Date(now.getTime() + 1), updatedAt: new Date(now.getTime() + 1),
+    });
+    await getDb().insert(chatRuns).values({
+      id: runId, threadId: body.threadId, userId, status: "running", model: aiConfig.model, provider: aiConfig.provider,
+      promptMessageId, assistantMessageId, startedAt: now, createdAt: now,
+    });
+    await getDb().update(threads).set({ updatedAt: now }).where(eq(threads.id, body.threadId));
+
+    const wantsStream = String(req.headers.accept || "").includes("text/event-stream");
+    const controller = new AbortController();
+    activeRuns.set(runId, controller);
+    const cards: any[] = [];
+    let full = "";
+    let seq = 0;
+    const nextId = () => ++seq;
+    const emit = (event: string, data: unknown) => {
+      const id = nextId();
+      bufferEvent(runId, id, event, data);
+      if (wantsStream) sse(res, event, data, id);
+      void getDb().insert(chatRunEvents).values({ id: newId("crev"), runId, userId, seq: id, event, data: (data ?? {}) as any, createdAt: new Date() }).catch(() => {});
+    };
+    const heartbeat = wantsStream ? setInterval(() => { try { res.write(`: ping\n\n`); } catch {} }, 15000) : null;
+    const persistMessageState = async (text: string) => {
+      await getDb().update(threadMessages).set({ text, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+    };
+    const finalize = async (status: string, text: string, error?: Record<string, unknown> | null) => {
+      if (heartbeat) clearInterval(heartbeat);
+      activeRuns.delete(runId);
+      await persistMessageState(text);
+      await getDb().update(chatRuns).set({ status, error: error ?? null, finishedAt: new Date() }).where(eq(chatRuns.id, runId));
+    };
+    const pushCard = async (card: any) => {
+      cards.push(card);
+      await persistMessageState(full);
+      if (wantsStream) emit("message.card", { runId, assistantMessageId, card });
+    };
+
+    // Deterministic Step 11 tool execution for explicit chat commands (works even without LLM key).
+    const tryDeterministicTool = async (): Promise<{ handled: boolean; text?: string }> => {
+      const p = body.prompt.trim();
+      const m = p.match(/^\/tool\s+([a-z_]+)\s*([\s\S]*)$/i);
+      let name = "";
+      let input: any = {};
+      if (m) {
+        name = m[1].toLowerCase();
+        const rest = (m[2] || "").trim();
+        if (rest) { try { input = JSON.parse(rest); } catch { return { handled: true, text: `Invalid JSON for /tool ${name}. Use: /tool ${name} {"key":"value"}` }; } }
+      } else {
+        const lower = p.toLowerCase();
+        const saveRun = p.match(/^save\s+(?:workflow\s+)?run\s+([A-Za-z0-9_-]+)(?:\s+as\s+playbook)?\s*$/i);
+        const goal = p.match(/^(?:create\s+goal|goal)\s*[:\-]\s*(.+)$/i) || p.match(/^create\s+goal\s+(.+)$/i);
+        const remember = p.match(/^remember\s*[:\-]?\s+(.+)$/i);
+        const search = p.match(/^(?:search\s+email|find\s+email)\s*[:\-]?\s+(.+)$/i);
+        const open = p.match(/^open\s+(today|chat|activity|ideas|goals|apps|mail|calendar|computer|files|workflow|workflows|playbooks)\s*$/i);
+        if (saveRun) {
+          try {
+            const run = await getOwnedRun(userId, saveRun[1]);
+            if (run.status !== "succeeded") return { handled: true, text: `Run ${run.id} is ${run.status}; only succeeded runs can be saved as a draft playbook.` };
+            const pb = await getOwnedPlaybook(userId, run.playbookId);
+            const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+            if (!ver) return { handled: true, text: `Playbook version not found for run ${run.id}.` };
+            const now = new Date();
+            const playbookId = newId("pb");
+            const pname = `${ver.name || pb.name} (from run)`.slice(0, 240);
+            const description = ver.description || pb.description || `Saved from successful run ${run.id}`;
+            const steps = (Array.isArray(ver.steps) ? ver.steps : []).map((s:any, i:number) => ({ ...(s && typeof s === "object" ? s : {}), id: String(s?.id || `step_${i+1}`) }));
+            await getDb().insert(playbooks).values({ id: playbookId, userId, name: pname, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now, updatedAt: now } as any);
+            const versionRow = { id: newId("pbv"), playbookId, userId, version: 1, name: pname, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now };
+            await getDb().insert(playbookVersions).values(versionRow as any);
+            cacheDel(playbookCacheKey(userId));
+            await pushCard({ type: 'ui', card: { kind: 'buttons', title: `Saved draft playbook: ${pname}`, buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }] } });
+            return { handled: true, text: `Saved successful run ${run.id} as draft playbook \"${pname}\" (v1). Draft only; not published.` };
+          } catch (e:any) {
+            return { handled: true, text: `Save run failed: ${e?.message || String(e)}` };
+          }
+        }
+        if (goal) { name = "create_goal"; input = { title: goal[1].trim() }; }
+        else if (/^(list\s+goals|show\s+goals)$/i.test(lower)) { name = "list_goals"; input = {}; }
+        else if (/^(list\s+tasks|show\s+tasks)$/i.test(lower)) { name = "list_tasks"; input = {}; }
+        else if (search) { name = "search_email"; input = { q: search[1].trim() }; }
+        else if (remember) { const v = remember[1].trim(); const parts = v.split(/\s*[:=]\s*/); input = parts.length > 1 ? { key: parts[0].trim().slice(0,120), value: parts.slice(1).join(":").trim() } : { key: "note", value: v }; name = "remember"; }
+        else if (open) { name = "open_screen"; input = { screen: open[1].toLowerCase().replace(/s$/, '') === 'workflow' ? 'workflow' : open[1].toLowerCase() }; }
+      }
+      if (!name) return { handled: false };
+      try {
+        const out: any = await executeAgentTool({ userId, name, input });
+        const actionId = out?.output?.action?.id || out?.actionId;
+        if (actionId) await pushCard({ type: "review", actionId });
+        const summary = out?.status === "approval_required"
+          ? `Executed ${name}. Approval required (action ${actionId}) before any external side effect.`
+          : `Executed ${name}.\n\nResult:\n${JSON.stringify(out.output ?? out, null, 2)}`;
+        return { handled: true, text: summary };
+      } catch (e: any) {
+        return { handled: true, text: `Tool ${name} failed: ${e?.message || String(e)}` };
+      }
+    };
+
+    const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
+      const raw = body.prompt.trim();
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
+      const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
+      if (!nameQuery || nameQuery.length > 160) return { handled: false };
+      // only fast-path explicit run commands or exact-ish name matches
+      if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
+      const cacheKey = playbookCacheKey(userId);
+      let rows = cacheGet<any[]>(cacheKey);
+      if (!rows) {
+        rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
+        cacheSet(cacheKey, rows, 30_000);
+      }
+      if (!rows.length) return { handled: false };
+      const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+      const q = norm(nameQuery);
+      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      if (!match) return { handled: false };
+      // prefer published latest version, else latest version
+      const verKey = `${cacheKey}:v:${match.id}`;
+      let ver = cacheGet<any>(verKey);
+      if (!ver) {
+        const versions = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, match.id), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(20);
+        ver = versions.find((v:any)=>v.status==='published') || versions[0] || null;
+        if (ver) cacheSet(verKey, ver, 30_000);
+      }
+      if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
+      const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
+      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String((run as any).status)], ['Mode', 'deterministic fast path']] } });
+      await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
+
+      const terminal = new Set(['succeeded','failed','cancelled']);
+      const base = `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${(run as any).id}\nOpen Workflows to watch live timeline/evidence.`;
+      full = base + `\nStatus: ${(run as any).status}`;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: full });
+        await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+      }
+
+      const started = Date.now();
+      let last = String((run as any).status || '');
+      let latest: any = run;
+      while (Date.now() - started < 60_000) {
+        const row = await getOwnedRun(userId, String((run as any).id));
+        latest = runDto(row as any);
+        const stepStates = Array.isArray(latest.stepStates) ? latest.stepStates : [];
+        const done = stepStates.filter((s:any)=>['succeeded','failed','skipped','cancelled'].includes(String(s?.status))).length;
+        const running = stepStates.find((s:any)=>s?.status==='running') || stepStates.find((s:any)=>s?.status==='waiting_approval') || null;
+        const line = `Status: ${latest.status} (${done}/${stepStates.length}${running ? `, current: ${running.title||running.id} ${running.status}` : ''})`;
+        if (line !== last) {
+          last = line;
+          const delta = `\n${line}`;
+          full += delta;
+          if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
+          await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+        }
+        if (terminal.has(String(latest.status))) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+
+      const finalStatus = String((latest as any)?.status || (run as any)?.status || 'running');
+      if (!last.includes(finalStatus)) {
+        const tail = `\nFinal status: ${finalStatus}`;
+        full += tail;
+        if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta: tail });
+      }
+      if (finalStatus === 'succeeded') {
+        await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Run succeeded', buttons: [{ id: 'save-run-playbook', label: 'Save as playbook', variant: 'primary', prompt: `save run ${String((latest as any)?.id || (run as any).id)} as playbook` }, { id: 'open-workflows', label: 'Open Workflows', openSection: 'workflow' }] } });
+      }
+      await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+
+      if (wantsStream) {
+        await finalize('succeeded', full);
+        emit('message.completed', { runId, assistantMessageId, text: full, cards });
+        emit('run.completed', { runId, status: 'succeeded' });
+        res.end();
+        return { handled: true, done: true, text: full };
+      }
+      await finalize('succeeded', full);
+      res.status(201).json({ run: { id: runId, status: 'succeeded', threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: 'assistant', text: full, cards } });
+      return { handled: true, done: true, text: full };
+    };
+
+    const fast = await tryPlaybookFastPath();
+    if (fast.handled) {
+      if ((fast as any).done) return;
+      const text = fast.text || "Done.";
+      full = text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
+        await finalize("succeeded", text);
+        emit("message.completed", { runId, assistantMessageId, text, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
+    }
+
+    const deterministic = await tryDeterministicTool();
+    if (deterministic.handled) {
+      const text = deterministic.text || "Done.";
+      full = text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
+        await finalize("succeeded", text);
+        emit("message.completed", { runId, assistantMessageId, text, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
+    }
+
+    if (!aiConfig.apiKey) {
+      const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        let sent = "";
+        const chunks = text.match(/[\s\S]{1,24}/g) || [text];
+        try {
+          for (const delta of chunks) {
+            if (controller.signal.aborted) {
+              const abortErr = new Error("AbortError");
+              abortErr.name = "AbortError";
+              throw abortErr;
+            }
+            sent += delta;
+            emit("message.delta", { runId, assistantMessageId, delta });
+            await new Promise((resolve) => setTimeout(resolve, 60));
+          }
+          await finalize("succeeded", text);
+          emit("message.completed", { runId, assistantMessageId, text });
+          emit("run.completed", { runId, status: "succeeded" });
+        } catch (err) {
+          if (controllerAborted(err) || controller.signal.aborted) {
+            await finalize("cancelled", sent, null);
+            emit("run.cancelled", { runId, status: "cancelled" });
+            return res.end();
+          }
+          throw err;
+        }
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text } });
+    }
+
+    if (wantsStream) {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+    }
+
+    const openai = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
+    const history = await getDb().select().from(threadMessages)
+      .where(and(eq(threadMessages.threadId, body.threadId), eq(threadMessages.userId, userId)))
+      .orderBy(desc(threadMessages.createdAt)).limit(20);
+    const messages: any[] = [
+      { role: "system", content: "You are Helm assistant. Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results." },
+      ...history.reverse().filter(m => m.role === "user" || m.role === "assistant").map(m => ({ role: m.role as "user" | "assistant", content: m.text })),
+    ];
+    const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser"|"desktop";
+    // full declared above
+    for (let round = 0; round < 5; round++) {
+      const completion = await openai.chat.completions.create({ model: aiConfig.model, messages, tools: uiToolDefs, tool_choice: "auto" }, { signal: controller.signal });
+      const msg: any = completion.choices[0]?.message || {};
+      if (msg.tool_calls?.length) {
+        messages.push(msg);
+        for (const tc of msg.tool_calls) {
+          let args: any = {};
+          try { args = JSON.parse(tc.function?.arguments || "{}"); } catch {}
+          try {
+            const out = await executeUiTool(tc.function?.name || "", args, { userId, threadId: body.threadId, computeMode });
+            for (const card of out.cards || []) await pushCard(card);
+            messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(out.result || { ok:true }) });
+          } catch (e:any) {
+            messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ ok:false, error: e?.message || String(e) }) });
+          }
+        }
+        continue;
+      }
+      full = String(msg.content || "");
+      if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
+      break;
+    }
+    await finalize("succeeded", full || (cards.length ? "Rendered interactive UI." : "Done."));
+    if (wantsStream) {
+      sse(res, "message.completed", { runId, assistantMessageId, text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards });
+      emit("run.completed", { runId, status: "succeeded" });
+      return res.end();
+    }
+    return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards } });
+  } catch (err) {
+    if (controllerAborted(err)) {
+      if (String(req.headers.accept || "").includes("text/event-stream")) return res.end();
+      return res.status(200).json({ ok: true, status: "cancelled" });
+    }
+    next(err);
+  }
+});
+
+function controllerAborted(err: unknown) {
+  return err instanceof Error && (err.name === "AbortError" || /abort/i.test(err.message));
+}
+
+chatV1Router.post("/:runId/cancel", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const runId = String(req.params.runId);
+    const [run] = await getDb().select().from(chatRuns).where(and(eq(chatRuns.id, runId), eq(chatRuns.userId, userId))).limit(1);
+    if (!run) return next(new AppError({ code: "not_found", message: "Run not found", status: 404, retryable: false }));
+    if (run.status === "cancelled" || run.status === "succeeded" || run.status === "failed") {
+      return res.json({ run: { id: run.id, status: run.status } });
+    }
+    activeRuns.get(runId)?.abort();
+    activeRuns.delete(runId);
+    await getDb().update(chatRuns).set({ status: "cancelled", finishedAt: new Date() }).where(eq(chatRuns.id, runId));
+    res.json({ run: { id: runId, status: "cancelled" } });
+  } catch (err) { next(err); }
+});
+
+chatV1Router.get("/runs/:runId", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const runId = String(req.params.runId);
+    const [run] = await getDb().select().from(chatRuns).where(and(eq(chatRuns.id, runId), eq(chatRuns.userId, userId))).limit(1);
+    if (!run) return next(new AppError({ code: "not_found", message: "Run not found", status: 404, retryable: false }));
+    const wantsStream = String(req.headers.accept || "").includes("text/event-stream");
+    if (!wantsStream) return res.json({ run });
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    const lastEventId = Number(req.header("Last-Event-ID") || req.query.lastEventId || 0);
+    let buf = runEventBuffers.get(runId) || [];
+    if (buf.length === 0) {
+      const rows = await getDb().select().from(chatRunEvents).where(and(eq(chatRunEvents.runId, runId), eq(chatRunEvents.userId, userId))).orderBy(asc(chatRunEvents.seq)).limit(1000);
+      buf = rows.map((r) => ({ id: r.seq, event: r.event, data: (r.data ?? {}) as any }));
+    }
+    for (const ev of buf) {
+      if (ev.id > lastEventId) sse(res, ev.event, ev.data, ev.id);
+    }
+    if (["succeeded","failed","cancelled"].includes(String(run.status))) {
+      sse(res, "run.snapshot", { runId, status: run.status }, (buf[buf.length-1]?.id || 0) + 1);
+      return res.end();
+    }
+    res.write(`: ping\n\n`);
+    sse(res, "run.snapshot", { runId, status: run.status }, (buf[buf.length-1]?.id || 0) + 1);
+    return res.end();
+  } catch (err) { next(err); }
+});
+
+
+
+
+
+
+
+

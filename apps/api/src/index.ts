@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { closeDb } from "./db/client.js";
 import { ensureDevSeed } from "./db/bootstrap.js";
+import { runWorkerOnce } from "./lib/worker.js";
 
 async function main() {
   if (env.DATABASE_URL) {
@@ -16,12 +17,39 @@ async function main() {
   const app = createApp();
   const server = createServer(app);
 
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      logger.error({ port: env.PORT }, `[helm-api] port ${env.PORT} already in use. Stop the other process (python port_killer.py 8787) or close the existing pnpm dev.`);
+      process.exit(1);
+    }
+    logger.error({ err }, "server listen error");
+    process.exit(1);
+  });
+
+  const workerId = `api-worker_${process.pid}`;
+  const inlineWorker = process.env.INLINE_WORKER ? process.env.INLINE_WORKER !== "false" : env.NODE_ENV !== "production";
+  let workerTimer: NodeJS.Timeout | null = null;
+  const tickWorker = async () => {
+    try {
+      const r = await runWorkerOnce(workerId);
+      if (r) setImmediate(() => { void tickWorker(); });
+    } catch (err) {
+      logger.error({ err }, "inline worker tick failed");
+    }
+  };
+  if (inlineWorker) {
+    workerTimer = setInterval(() => { void tickWorker(); }, 1500);
+    void tickWorker();
+    logger.info({ workerId }, "inline worker enabled");
+  }
+
   server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, `[helm-api] listening on http://localhost:${env.PORT}`);
   });
 
   const shutdown = async () => {
     logger.info("shutting down");
+    if (workerTimer) clearInterval(workerTimer);
     server.close();
     await closeDb().catch((err) => logger.error({ err }, "error closing db"));
     process.exit(0);

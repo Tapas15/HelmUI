@@ -1,0 +1,312 @@
+# Helm Backend Test Plan
+
+> **Purpose:** Manual and automated verification checklist for backend implementation steps.  
+> **Rule:** Mark items âœ… only when executed and verified with evidence (command, response, log, or screenshot reference). Record failures with issue notes.
+
+## How to use
+
+- Run tests after each implementation slice; do not mark complete based on code intent alone.
+- Capture evidence in `book-apr.md` for API-level checks and summarize status in `implement.md`.
+- Physical/manual UI sign-off is tracked in `appprove.md`.
+- Use local dev environment unless a test explicitly requires cloud/staging.
+- For destructive or external side-effect tests, use mocks/sandbox accounts first.
+
+## Immediate testing workflow (after implementation)
+
+> **Boundary:** `steps.md` = implementation steps. `test.md` = verification/test execution only. `appprove.md` = physical/manual app verification for the user.
+
+Follow immediately after each implementation slice, before marking anything âœ…:
+
+1. **Static checks** - `pnpm --filter @helm/api typecheck`, `build`, and relevant web checks.
+2. **Apply DB/migrations and restart API** - confirm `/v1/ready` reports real DB ok.
+3. **Happy-path smoke** - test new/changed endpoints with valid auth/session.
+4. **Negative/security checks** - 401, owner-scope denial, 400 validation, 404 envelope.
+5. **Frontend smoke** - if UI wired, verify backend-backed behavior; record physical checks in `appprove.md`.
+6. **Record evidence/status** - update `test.md`, `book-apr.md`, `implement.md`, `appprove.md`.
+7. **Regression smoke** - run regression section before declaring step complete.
+
+## Environment / prerequisites
+
+- [x] `pnpm install` completed
+- [x] `apps/api/.env` configured (safe local values)
+- [x] DB running (Postgres via docker-compose)
+- [x] API built/run for smoke
+- [x] Auth context available (dev session)
+
+## Step 0 - Backend Installation and Setup
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S0-01 | API liveness | `GET /health` | `200`, `{ok:true,service:"helm-api"}` | âœ… | Verified 2026-11-28 |
+| S0-02 | v1 liveness | `GET /v1/health` | `200`, versioned ok response | âœ… | Verified 2026-11-28 |
+| S0-03 | Readiness scaffold | `GET /v1/ready` | `200`, dependency statuses reported | âœ… | 2026-11-29: real DB check, `database:ok` |
+| S0-04 | Chat config | `GET /api/chat` | `200`, `{configured, model}` | âœ… | Verified without key |
+| S0-05 | Chat proxy | `POST /api/chat` with valid key | Stream/response from model; structured errors on failure | [ ] | Needs real `OPENAI_API_KEY` smoke |
+| S0-06 | CopilotKit runtime | `ALL /api/copilotkit` | Endpoint responds; 503 when key missing, works with key | [ ] | Needs real key smoke |
+| S0-07 | Me scaffold | `GET /v1/me` | `200`, dev user/preferences shape | âœ… | 2026-11-29: DB-backed session payload |
+| S0-08 | Preferences scaffold | `PATCH /v1/me/preferences` | `200`, validated theme update | âœ… | 2026-11-29: persisted to DB |
+| S0-09 | 404 envelope | `GET /v1/does-not-exist` | `404`, standard error envelope, `x-request-id` | âœ… | Rechecked 2026-11-29 |
+| S0-10 | Request ID | Any request | Response includes `x-request-id`; logs correlate | âœ… | 2026-11-29: error responses include `x-request-id` |
+| S0-11 | Typecheck/build | `pnpm --filter @helm/api typecheck && pnpm --filter @helm/api build` | Both pass | âœ… | Reverified 2026-11-29 |
+
+## Step 1 - App Shell / Navigation / Identity
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S1-01 | DB-backed auth/session | Authenticated request to `/v1/me` | Real user from DB/session; unauthorized returns 401 envelope | âœ… | 2026-11-29 dev session + 401 unauthenticated |
+| S1-02 | Get me/profile | `GET /v1/me` | User profile, preferences, identity summary as designed | âœ… | 2026-11-29 payload verified |
+| S1-03 | Patch preferences | `PATCH /v1/me/preferences` | Persists theme/preferences; cross-session readback | âœ… | 2026-11-29 theme `ocean` persisted |
+| S1-04 | Agent identity get | `GET /v1/agent/identity` | Persisted identity fields returned | âœ… | 2026-11-29 verified |
+| S1-05 | Agent identity patch | `PATCH /v1/agent/identity` | Persists name/tone/avatar/showChatUpdates | âœ… | 2026-11-29 persisted |
+| S1-06 | Workspace summary | `GET /v1/workspace/summary` | Counts/badges/active task derived correctly | âœ… | 2026-11-29 verified |
+| S1-07 | List threads | `GET /v1/threads` | User-scoped threads, pagination/order | âœ… | 2026-11-29 verified |
+| S1-08 | Create thread | `POST /v1/threads` | Creates thread, returns ID/model | âœ… | 2026-11-29 verified |
+| S1-09 | Rename thread | `PATCH /v1/threads/:id` | Updates title/name; owner-scoped | âœ… | 2026-11-29 verified |
+| S1-10 | Archive thread | `POST /v1/threads/:id/archive` | Archived state persisted/excluded appropriately | âœ… | 2026-11-29 verified; main guarded |
+| S1-11 | List notifications | `GET /v1/notifications` | User-scoped notifications, deep link fields | âœ… | 2026-11-29 verified |
+| S1-12 | Read notification | `PATCH /v1/notifications/:id/read` | Marks read; idempotent | âœ… | 2026-11-29 verified |
+| S1-13 | Read all notifications | `POST /v1/notifications/read-all` | Marks all unread as read | âœ… | 2026-11-29 verified |
+| S1-14 | Frontend shell wiring | UI smoke | `store.tsx` loads shell data from backend; no localStorage source-of-truth for migrated fields | âœ… | 2026-11-29: user physically verified/sign-off in `appprove.md` P1-P7 |
+| S1-15 | Logout/session invalidation | `POST /v1/auth/logout` | Session removed; subsequent auth request 401 | âœ… | 2026-11-29 verified |
+| S1-16 | Cross-user owner scope | Second user cannot read other user's notification/thread data | 404/not found, no data leak | âœ… | 2026-11-29 seeded second user; read other notification returned 404 |
+
+
+## Step 2 - Chat / AI
+
+> **Advance test plan (filled 2026-11-29):** Tests below are the Step 2 verification targets to execute before Step 2 sign-off. Status/evidence updated as executed.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S2-01 | Persist thread messages | POST/GET /v1/threads/:id/messages via payload_api/step2/test_step2.py | Owner-scoped messages/cards/tool traces persisted and reloadable | âœ… | 2026-11-29: payload smoke PASS; frontend loads persisted messages; user physical sign-off PASS. |
+| S2-02 | Chat streaming | POST /v1/chat/runs with Accept: text/event-stream smoke script | SSE emits ordered run/message events | âœ… | 2026-11-29: SSE smoke PASS; observed 
+un.started,message.delta,message.completed,run.completed; cancel path observed 
+un.cancelled. Frontend streamChatRun wired. Browser/manual sign-off pending. |
+| S2-03 | Cancel run | Start in-flight SSE run then POST /v1/chat/:runId/cancel | Server-side run cancelled; terminal event/status persisted | âœ… | 2026-11-29: in-flight smoke PASS. Run 
+un_880f1b5ae01248f98a1f returned status:cancelled, stream ended 
+un.cancelled, assistant partial text persisted. |
+| S2-04 | Card hydration contracts | GET /v1/tasks/:id (and same contract for browsers/files/artifacts/actions) | Explicit 501 
+ot_implemented until domain services exist | [~] | 2026-11-29: /v1/tasks/:id payload smoke returned 501 contract. Other endpoints same stub pattern; real hydration deferred Steps 3/9/10. |
+| S2-05 | Choice selection | POST /v1/chat/messages/:id/choices | Selection persisted; message card selectedId updated; owner-scoped | âœ… | 2026-11-29: payload smoke PASS; frontend chooseOption wired; user physical sign-off PASS. |
+| S2-06 | Attachments upload stub | POST /v1/files/upload + frontend attach flow | Metadata upload recorded; permission/size/type policy enforced as implemented | âœ… | 2026-11-29: metadata stub payload PASS; frontend wired; user physical sign-off PASS. Binary/object storage + thread attach deferred Step 10. |
+| S2-07 | Computer session endpoints | GET/POST /v1/computer/session, POST /v1/computer/actions | Owner-scoped session create/get/action stub with explicit deferred runtime | âœ… | 2026-11-29: payload smoke PASS; user physical sign-off PASS. Real computer runtime/UI deferred Step 9. |
+| S2-08 | API/web static checks | pnpm --filter @helm/api typecheck/build, pnpm --filter @helm/web typecheck | All pass | âœ… | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
+| S2-09 | Step 2 payload smoke script | python payload_api/step2/test_step2.py --base-url http://localhost:8787 | All implemented checks pass | âœ… | 2026-11-29: 10/10 PASS. |
+
+## Step 3 - Activity / Tasks / Approvals
+
+> **Advance test plan (filled 2026-11-29):** Step 3 verification targets. Execute and record evidence before Step 3 sign-off.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S3-01 | DB migration/schema | `pnpm --filter @helm/api exec drizzle-kit migrate` / migration apply; inspect tables | `actions`, `action_audits`, `activity_entries`, `tasks`, `task_events` created with indexes/FKs; additive only | âœ… | 2026-11-29: `drizzle-kit migrate` applied `0002_step3_activity_tasks_actions.sql` successfully; additive tables/indexes/FKs per migration. |
+| S3-02 | Action create/list | `POST /v1/actions` (or create helper path) + `GET /v1/actions?status=awaiting_review` | Owner-scoped action proposal persisted with hash/expiry/status | âœ… | 2026-11-29: `payload_api/step3/test_step3.py` PASS create action 201, list awaiting 200 count>=1. |
+| S3-03 | Action approve idempotent | `POST /v1/actions/:id/approve` twice (same idempotency key) | Same outcome; no duplicate side effect/audit corruption; hash/expiry enforced | âœ… | 2026-11-29: payload smoke PASS; second approve returned 200 `idempotent:true`, same `outcome_unknown` deferred result. |
+| S3-04 | Action deny idempotent | `POST /v1/actions/:id/deny` twice | Idempotent denied state; audited | âœ… | 2026-11-29: payload smoke `deny action idempotent` PASS (d1=200 d2=200 idempotent). |
+| S3-05 | Action audit trail | `GET /v1/actions/:id/audit` | Ordered audit events include create/approve-or-deny with idempotency/hash details | âœ… | 2026-11-29: payload smoke PASS GET audit 200. |
+| S3-06 | Action expiry/hash guard | Approve expired or hash-mismatched action | 409/410-style domain error; no execution; audited rejection | âœ… | 2026-11-29: expiry guard PASS (past expiresAt rejected 400). Hash mismatch PASS via controlled DB tamper fixture (`docker exec helmui-postgres-1 psql ... UPDATE actions SET hash='tampered...'`) -> approve 409 `action_hash_mismatch`. |
+| S3-07 | Task create | `POST /v1/tasks` | Task row + initial plan/events created; owner-scoped DTO returned | âœ… | 2026-11-29: payload smoke PASS create task 201 running status with plan/events. |
+| S3-08 | Task detail/events replay | `GET /v1/tasks/:id`, `GET /v1/tasks/:id/events` | Detail and ordered event replay match persisted state | âœ… | 2026-11-29: payload smoke PASS get task 200, events 200. |
+| S3-09 | Task input | `POST /v1/tasks/:id/input` | Input persisted, event appended, status transition valid | âœ… | 2026-11-29: payload smoke PASS 200 after task lifecycle adjusted to running on create. |
+| S3-10 | Task cancel idempotent | `POST /v1/tasks/:id/cancel` twice | Cancelled/terminal-safe response; idempotent; event recorded appropriately | âœ… | 2026-11-29: payload smoke PASS cancel 200, second 200 `idempotent:true`. |
+| S3-11 | Activity feed | `GET /v1/activity` | Owner-scoped action/task/system entries ordered by date; includes deep-link IDs | âœ… | 2026-11-29: payload smoke PASS GET /v1/activity 200. |
+| S3-12 | Agent status/summary | `GET /v1/agent/status` or `/v1/events` + `GET /v1/workspace/summary` | Status/counts reflect real task/action state; no fabricated worker claims | âœ… | 2026-11-29: Added `GET /v1/agent/status` (derived from persisted task state, explicit note that SSE/worker runtime not implemented). Payload smoke PASS; `/v1/workspace/summary` PASS. |
+| S3-13 | Owner-scope negative | User B reads/approves User A action/task | 404/not found; no data leak | âœ… | 2026-11-29: payload smoke PASS owner scope action GET returned 404 for second dev-session user. |
+| S3-14 | Frontend wiring | UI smoke: Activity/Task/Review screens | Backend-backed list/detail/approve/deny/delegate; loading/error states sane | [~] | 2026-11-29: redesign pass implemented; web/api typecheck+build and payload 19/19 PASS. **P3-04/05/06/07 physical UI re-verification deferred by explicit user decision at Step 3 close (2026-11-29); redesign later.** |
+| S3-15 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | âœ… | 2026-11-29: API typecheck/build PASS; web typecheck PASS. |
+| S3-16 | Step 3 payload smoke | `python payload_api/step3/test_step3.py --base-url http://localhost:8787` | All implemented checks pass | âœ… | 2026-11-29: **19/19 PASS** (includes agent status, deny idempotent, expiry guard, hash-mismatch guard, owner-scope). |
+
+## Step 9 - Browser / Agent Computer (advance targets, 2026-12-03)
+
+> **Completed:** 2026-12-03. User approved Step 9 completion pass before Step 4 and provided physical sign-off. Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S9-01 | Browser sessions list/create/detail | `GET/POST /v1/browser/sessions`, `GET /v1/browser/sessions/:id` | Owner-scoped session CRUD baseline works; 404 on other user | âœ… | 2026-12-03: `payload_api/step9/test_step9.py --base-url http://localhost:8788` PASS (create/list/detail/owner-scope). |
+| S9-02 | Browser control/navigate/read/screenshot/input | POST navigate/input/control, GET read/screenshot | Actions execute or return explicit worker-unavailable error; no 500 on expected missing worker | âœ… | 2026-12-03: targeted smoke against temp API `:8788` PASS â€” control take/return, navigate `https://example.org` (200, url reflected), read (200, title "Example Domain", text length 917), screenshot (200, `image/png`, 75786 bytes), input click (200), input wait (200). `payload_api/step9/test_step9.py` extended with these assertions. |
+| S9-03 | Browser close/delete contract | `POST /v1/browser/sessions/:id/close`, `DELETE /v1/browser/sessions/:id` | Owner-scoped; close/delete idempotent or clear; session marked closed | âœ… | 2026-12-03: DELETE PASS and second DELETE idempotent/closed PASS. `/close` retained for compatibility (code path present, not individually smoke-asserted). |
+| S9-04 | Browser SSE stream | `GET /v1/browser/sessions/:id/stream` Accept:text/event-stream | SSE snapshot/event/heartbeat frames; owner-scope enforced | âœ… | 2026-12-03: smoke received 200 `text/event-stream` with `event:` snapshot frame. |
+| S9-05 | Desktop/computer sessions contract | `/v1/computer/sessions*` create/list/get/action/observe/screenshot/control/close/delete/stream | Same contract/owner-scope; KDE-unavailable returns explicit error, not crash | âœ… | 2026-12-03: smoke PASS create/list/detail/owner-scope/take_control/return/stream/observe/action(wait, actor=human)/delete. KDE desktop container running locally. |
+| S9-06 | Hydration contract | `GET /v1/browsers/:id` | Real owner-scoped hydration for browser_sessions row | âœ… | 2026-12-03: smoke PASS. |
+| S9-07 | Legacy stubs deprecated but intact | `GET/POST /v1/computer/session`, `POST /v1/computer/actions` | Still respond as Step 2-compatible stubs; docs/code marked deprecated | âœ… | 2026-12-03: smoke PASS; `routes/computer.ts` marked deprecated comment. |
+| S9-08 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | âœ… | 2026-12-03: API typecheck/build PASS; web typecheck PASS. |
+| S9-09 | Step 9 payload smoke | `python payload_api/step9/test_step9.py --base-url http://localhost:8787` | All runnable checks pass; env-dependent checks explicitly reported | âœ… | 2026-12-03: 28/28 PASS, 0 WARN, 0 FAIL against temp API `http://localhost:8788` (8787 already occupied). Extended smoke covers S9-02 navigate/read/screenshot/input. |
+| S9-10 | Physical UI sign-off | `approve.md` P9-* | User verifies browser/desktop session UI, control, stream/preview, close/delete behavior | âœ… | User physical sign-off 2026-12-03 (see approve.md Step 9). |
+## Regression smoke (run after major slices)
+
+- [x] `/health`, `/v1/health`, `/v1/ready` respond with expected shape
+- [x] Auth required endpoints reject unauthorized requests
+- [x] Owner scoping prevents cross-user access (Step 1 notification case)
+- [x] Error envelope includes `code`, `message`, `retryable`, optional `details`
+- [x] `x-request-id` present and logged
+- [ ] No secrets/tokens/PII in logs (spot-check only)
+- [x] `pnpm --filter @helm/api typecheck` passes
+- [x] `pnpm --filter @helm/api build` passes
+
+
+
+
+
+
+## âœ… Step 6 - Apps / Connections (Connections-only, Composio) â€” signed off (2026-12-05)
+
+> **Scope:** Connections only (Gmail + Google Calendar) via Composio connector layer. No raw Composio end-user search. No Memory CRUD. Step 1 Google Sign-In deferred (dev-session risk accepted).
+
+| ID | Test | Result | Evidence / Notes |
+|---|---|---|---|
+| S6-01 | Connections schema migration | âœ… | `0004_step6_connections.sql` applied (`pnpm --filter @helm/api db:migrate`). |
+| S6-02 | Catalog list | âœ… | `payload_api/step6/test_step6.py --base-url http://localhost:8791` PASS (3 items: gmail/calendar/computer). |
+| S6-03 | Connections list owner-scoped | âœ… | Smoke list shape PASS; owner-scope negative covered (cross-user delete 404, owner row preserved). |
+| S6-04 | Start connect (Composio) | âœ… | Missing-env path returns explicit 503 `composio_not_configured`. Live: Composio auth config IDs/API key verified in same project; link-create returned 201 redirect for Gmail+Google Calendar. |
+| S6-05 | Callback finalize | âœ… | Invalid state -> 400 `invalid_state`. Live connect completed by user; running API showed `google-gmail status=connected externalAccountId present`, `google-calendar status=connected externalAccountId present`. |
+| S6-06 | Disconnect | âœ… | Missing id 404; owner disconnect 200 then repeat 200 (idempotent). |
+| S6-07 | Owner-scope negative | âœ… | Two dev sessions: user B delete user A connection -> 404; user A still sees own row. |
+| S6-08 | Frontend Apps UI | âœ… | Apps catalog/search/connect/disconnect wired; user confirmed Composio connected in Apps. |
+| S6-09 | Static checks | âœ… | `pnpm --filter @helm/api typecheck/build` PASS; `pnpm --filter @helm/web typecheck` PASS. |
+| S6-10 | Step 6 payload smoke | âœ… | `python payload_api/step6/test_step6.py --base-url http://localhost:8791` => 7 PASS, 0 FAIL, 0 SKIP. |
+
+## âœ… Step 7 - Mail (minimal Composio Gmail) â€” signed off (2026-12-05)
+
+| ID | Test | Result | Evidence / Notes |
+|---|---|---|---|
+| S7-01 | Mail schema migration | âœ… | `0006_step7_8_mail_calendar.sql` applied (`mail_drafts`, `mail_messages`). |
+| S7-02 | Mail list/detail/patch | âœ… | Smoke PASS: `GET /v1/mail` list shape 200. |
+| S7-03 | Draft create/patch | âœ… | Smoke PASS: create draft 200/201 + patch 200. |
+| S7-04 | Direct send blocked | âœ… | `POST /v1/mail/send` => 409 `approval_required`. |
+| S7-05 | Sync (Composio) | âœ… | Smoke: explicit not-configured path handled. Live (connected Gmail): `POST /v1/mail/sync` => 200 `ok=true count=20`. |
+| S7-06 | Step 7 smoke | âœ… | `python payload_api/step7/test_step7.py --base-url http://localhost:8793` => 6 PASS, 0 FAIL, 0 SKIP. |
+| S7-07 | Approval boundary | âœ… | Executor wired for approved `email.send` via Composio; direct send blocked. |
+
+## âœ… Step 8 - Calendar (minimal Composio Google Calendar) â€” signed off (2026-12-05)
+
+| ID | Test | Result | Evidence / Notes |
+|---|---|---|---|
+| S8-01 | Calendar schema migration | âœ… | `0006_step7_8_mail_calendar.sql` applied (`calendar_events_cache`). |
+| S8-02 | Events list | âœ… | Smoke PASS: `GET /v1/calendar/events` 200 list shape. |
+| S8-03 | Direct create blocked | âœ… | `POST /v1/calendar/events` => 409 `approval_required`. |
+| S8-04 | Sync (Composio) | âœ… | Smoke: explicit not-configured path handled. Live (connected Google Calendar): `POST /v1/calendar/sync` => 200 `ok=true count=0` (successful call; no events returned). |
+| S8-05 | Step 8 smoke | âœ… | `python payload_api/step8/test_step8.py --base-url http://localhost:8793` => 4 PASS, 0 FAIL, 0 SKIP. |
+| S8-06 | Approval boundary | âœ… | Executor wired for approved `calendar.create|update|delete` via Composio; direct mutation blocked. |
+
+**Implementation note (2026-12-05):** fixed Step 7/8 Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id` (old `/actions/.../execute` path returned 404). API typecheck/build PASS.
+
+
+## âœ… Step 5 â€” Goals (local-first) â€” signed off (2026-12-06)
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S5-01 | Create/list goals | `POST/GET /v1/goals` | Owner-scoped goal persisted with milestones | âœ… | 2026-12-06: `payload_api/step5/test_step5.py --base-url http://localhost:8787` 11/11 PASS. |
+| S5-02 | Toggle milestone | `PATCH /v1/goals/:id/milestones/:milestoneId` | Done toggles; completedAt set/cleared | âœ… | 2026-12-06: smoke PASS. |
+| S5-03 | Status transitions | `PATCH /v1/goals/:id` | active/paused/completed validated | âœ… | 2026-12-06: smoke PASS (pause/complete; bad status 400). |
+| S5-04 | Owner-scope/validation | negatives | cross-user 404; missing 404; invalid status 400 | âœ… | 2026-12-06: smoke PASS. |
+| S5-05 | Static checks | typecheck | Pass | âœ… | 2026-12-06: web typecheck PASS; API `tsc --noEmit` PASS. |
+| S5-06 | Physical UI sign-off | `approve.md` P5-* | User verifies Goals create/toggle/status in UI | âœ… | 2026-12-06: user sign-off (chat). |
+
+## âœ… Step 4 â€” Ideas (local-first) â€” signed off (2026-12-06)
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S4-01 | Ideas refresh/list | `POST /v1/ideas/refresh`, `GET /v1/ideas` | Owner-scoped ideas generated/listed | âœ… | 2026-12-06: `python payload_api/step4/test_step4.py --base-url http://localhost:8787` 11/11 PASS. |
+| S4-02 | Accept idea | `POST /v1/ideas/:id/accept` | Idea accepted; task created/linked | âœ… | 2026-12-06: smoke PASS (201, status=accepted, taskId linked). |
+| S4-03 | Dismiss idea | `POST /v1/ideas/:id/dismiss` | Dismissed with reason | âœ… | 2026-12-06: smoke PASS. |
+| S4-04 | Summary/owner-scope/validation | summary + negatives | `newIdeas` real; cross-user 404; missing 404; bad filter 400 | âœ… | 2026-12-06: smoke PASS. |
+| S4-05 | Static checks | typecheck | Pass | âœ… | 2026-12-06: web typecheck PASS; API `tsc --noEmit` PASS. |
+| S4-06 | Physical UI sign-off | `approve.md` P4-* | User verifies Ideas refresh/accept/dismiss in UI | âœ… | 2026-12-06: user sign-off (chat: "ok sign off move to next i will verify and customize it later if passed the smoke test"). |
+
+## âœ… Step 10 - Files / Documents â€” signed off (2026-12-06)
+
+> **Signed off:** User confirmed "10 sign up and finish it" (2026-12-06). Local-first slice (filesystem + metadata folders); no S3/signed URLs.
+
+| ID | Test | Method / Command | Expected | Status | Evidence / Notes |
+|---|---|---|---|---|---|
+| S10-01 | Files schema/storage migration | apply migration / DB check | `files` table exists with owner/indexes; local storage path safe | âœ… | 2026-12-06: `pnpm --filter @helm/api db:migrate` PASS (applied `0007_step10_files` after BOM fix). |
+| S10-02 | Upload/list/detail/content/fields | `payload_api/step10/test_step10.py` | Authenticated upload persists bytes+metadata; list/detail/content/fields return owner-scoped data | âœ… | 2026-12-06: PASS (15/15 on :8796, then 17/17 on :8787 after delete/folder extension). |
+| S10-03 | Import + fill copy | `payload_api/step10/test_step10.py` | Import creates file record; fill creates new copy, original intact | âœ… | 2026-12-06: PASS (import/fill/fill-copy downloadable). |
+| S10-04 | Owner-scope/404/validation negatives | payload smoke | Cross-user file access denied/404; bad payload 400; missing 404 | âœ… | 2026-12-06: PASS (owner-scope 404/404, missing 404, bad payload 400). |
+| S10-05 | Hydration/delete/folder contract | `payload_api/step10/test_step10.py` | Real hydration; patch folder; delete then 404 | âœ… | 2026-12-06: PASS (hydration 200, patch folder 200, delete 200 then GET 404). |
+| S10-06 | Static checks | `pnpm --filter @helm/api typecheck/build`, `pnpm --filter @helm/web typecheck` | Pass | âœ… | 2026-12-06: `pnpm --filter @helm/web typecheck` PASS; `npx tsc --noEmit` (apps/api) PASS; `pnpm --filter @helm/api build` PASS. |
+| S10-07 | Physical UI sign-off | `approve.md` P10-* | User verifies Files list/detail/upload/fill flows | âœ… | 2026-12-06: user chat sign-off "10 sign up and finish it". Live smoke also confirmed on restarted/running :8787 API. |
+
+## Step 11 - Agent Tools / Capability Mapping (MVP, 2026-12-06)
+
+| ID | Test | Result | Evidence |
+|---|---|---|---|
+| S11-01 | Tool manifests listed | âœ… | GET /v1/agent/tools returns 10 manifests with schema/risk/approval. |
+| S11-02 | Read/write tool execution | âœ… | create_goal, list_goals, draft_email, 
+emember, open_screen executed; owner-scoped. |
+| S11-03 | Side effect gated | âœ… | `propose_event` returned `approval_required` and created Step 3 `calendar.create` action (`awaiting_review`); no direct calendar mutation. |
+| S11-04 | Idempotency + receipts | âœ… | same Idempotency-Key replayed same `runId`; `GET /v1/agent/tools/runs/list` returned receipts. |
+| S11-05 | Validation/unknown tool | âœ… | unknown tool => 404. |
+| S11-06 | Build/migrate | âœ… | API typecheck/build PASS; web typecheck PASS; migration `0010_step11_agent_tool_runs` applied. |
+
+Smoke: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
+Chat wiring: Step 11 tool manifests dispatched by `/v1/chat/runs`; deterministic `/tool <name> <json>` and shortcut commands added for real execution without LLM key (API typecheck PASS).
+Physical sign-off: âœ… user signed off MVP 2026-12-06 (improvements later).
+
+## Step 12 - Cross-Cutting Hardening (Plan Â§12) â€” implementation complete (MVP+hardening, pending physical sign-off) (2026-12-06)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S12-01 | Session hardening/dev-session gate | `/v1/me` preserved; dev-session works in controlled dev/test mode; prod gate in code | ✅ | `payload_api/step12/test_step12.py --base-url http://localhost:8799` 12/12 PASS (dev session + /v1/me). Prod block is code-gated (`ALLOW_DEV_SESSION`/NODE_ENV). Google sign-in verified working by user (2026-12-06). |
+| S12-02 | CSRF/rate limits/redaction | Mutating cookie routes CSRF-protected; limits configured; secrets redacted | âœ… | Smoke: cross-site Origin => 403 `csrf_blocked`; same-origin => 200. Rate-limit middleware wired for auth/chat/connections/actions/agent-tools. Logger redaction expanded. |
+| S12-03 | Durable jobs/outbox | Jobs table/API + approved action execution records job + worker dispatch/retry | âœ… | Migration `0011_step12_jobs` applied; `/v1/jobs` list/get/enqueue/run-once owner-scoped; approved side-effect actions enqueue `action.execute.*` jobs; worker dispatches action/mail/calendar/ideas handlers with retry/backoff. Smoke: enqueue ideas.refresh + worker run-once PASS. |
+| S12-04 | Object storage signed URLs/ACL | Upload/download uses storage interface + signed URL/ACL checks | âœ… (local adapter) | `GET /v1/files/:id/signed-url` issues HMAC token URL (5 min); `/v1/files/:id/content` allows owner session or signed token+uid; raw bytes verified. Local FS adapter active; S3 provider adapter/env wiring remains for production credentials. |
+| S12-05 | Realtime replay | SSE event IDs/cursor replay/heartbeat verified | âœ… | Chat SSE emits IDs+heartbeat; chat run events persisted (`chat_run_events`, migration `0012_step12_chat_run_events`) and replayed via `Last-Event-ID`/`lastEventId` with DB fallback. Browser/desktop session streams emit IDs and replay recent `browser_session_events` on reconnect. |
+| S12-06 | Search/indexing/observability | Search endpoints + structured logs/request IDs/metrics smoke | âœ… (MVP) | `GET /v1/search?q=` owner-scoped keyword search across tasks/messages/files/mail/goals/ideas/activity. Request IDs (`x-request-id`), structured pino logs, secret redaction, rate limits, CSRF, action/tool audit receipts in place. Metrics/tracing external exporter not added (logs/request IDs provide baseline). |
+
+Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:8799` => 6/6 PASS. Regression: Step 11 smoke 12/12 PASS on same build.
+
+
+## Step 13 - Workflow Playbook Foundation (post-Step-12 extension) — implemented (pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S13-01 | Migration/schema | `playbooks` + `playbook_versions` tables exist; owner FKs/indexes | ✅ | `0013_step13_playbooks.sql` applied (`pnpm --filter @helm/api db:migrate` PASS, 2026-12-07); tables present in Postgres (`playbooks`, `playbook_versions`). |
+| S13-02 | Playbook CRUD/version APIs | Create/list/get/patch/delete + create/list/get version owner-scoped | ✅ | `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (create/list/get/patch/version/delete). |
+| S13-03 | Mixed step kinds validation | Accepts desktop/browser/api/script/file/condition/approval; rejects invalid kind/payload | ✅ | Smoke PASS: mixed `desktop+api` accepted; bad kind rejected 400. |
+| S13-04 | Owner-scope/404/400 | Cross-user 404; missing 404; invalid body 400 | ✅ | Smoke PASS: cross-user get/patch/delete 404; missing version/pb 404; bad create/kind 400. |
+| S13-05 | Static checks | API/web typecheck/build pass | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (exit 0); `npx --no-install tsc -p apps/api/tsconfig.json` build PASS (exit 0); smoke rerun `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
+| S13-06 | Physical UI sign-off | Create mixed playbook (1 desktop + 1 api), save, reload, same data shown | ✅ | 2026-12-07: user confirmed Step 13 physical pass (“step 13 is done sign it up”). |
+
+## Step 14 - Run engine + live history (post-Step-12 extension) - implemented (pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S14-01 | Migration/schema | `workflow_runs` + `workflow_run_events` tables exist; owner FKs/indexes | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate` PASS, 2026-12-08); tables created. |
+| S14-02 | Start/get/list run APIs | Owner-scoped start/list/get; invalid/missing 400/404; cross-user 404 | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, missing playbook 404, invalid version 404, cross-user get/list 404). |
+| S14-03 | Events SSE replay | `GET /v1/workflow-runs/:id/events` returns event stream; `Last-Event-ID` replays remaining events | PASS | Smoke PASS: SSE stream contained run/step events; reconnect with `Last-Event-ID:1` replayed ids from 2 onward. |
+| S14-04 | Success path | Mixed/simple playbook run completes with step states + history persisted | PASS | Smoke PASS: 3-step mixed playbook (api+script+approval) completed after approval; step states persisted. |
+| S14-05 | Forced fail + retry | Failing step retries via worker job backoff and final state recorded | PASS | Smoke PASS: failing api-tool step retried (attempt>=2) and ended failed with recorded error. |
+| S14-06 | Approval blocked/resume | Approval step creates Step 3 action and blocks run; approve resumes/completes, deny fails/cancels safely | PASS (approve path) | Smoke PASS: approval step created Step 3 action and run moved to `waiting_approval`; approving action resumed run to `succeeded`. Deny path implemented in actions route (code) but not separately smoke-asserted. |
+| S14-07 | Idempotency | Same run idempotencyKey returns same run; side-effecting step not duplicated | PASS | Smoke PASS: same idempotencyKey returned same run (`idempotent=true`). Step side-effect key stable (`wfr:<run>:<step>`). |
+| S14-08 | Static checks | API/web typecheck/build pass | PASS | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck PASS after fixing `workflow-runs.ts` step-state `error:null` typing (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit`, exit 0). API build PASS (`pnpm --filter @helm/api build`). Migration PASS. |
+| S14-10 | Fast-path cache read (partial) | chat fast path uses cache read/set; DB remains source of truth; invalidation already wired | PASS (static) | 2026-12-08: chat-v1.ts uses cacheGet/cacheSet for playbook list + selected version key (TTL 30s) with DB fallback; npx --no-install tsc -p apps/api/tsconfig.json --noEmit PASS; pnpm --filter @helm/api build PASS. Redis not added. |
+| S14-11 | Chat fast-path run status | matched playbook command starts run directly and reports/polls run status in chat | PASS (code+smoke baseline) | 2026-12-08: chat-v1 starts workflow run directly, pushes run/status card+buttons, polls owned run status and emits chat deltas until terminal/60s timeout. API typecheck PASS. Step 14/15/16 smokes PASS after change (21/21, 17/17, 14/14). |
+| S14-12 | Deterministic runner action coverage (partial) | common browser/desktop recorded actions execute deterministically; unsupported actions explicit no-fake-replay | PASS (code+smoke baseline) | 2026-12-08: workflow-runs runner supports browser navigate/read/screenshot/input actions and desktop observe/open_url/wait/wait_for/click/type/key/scroll/move/drag/screenshot; unsupported actions return explicit note. API typecheck/build PASS; Step 13/14/15/16 smokes PASS (10/10,21/21,17/17,14/14). |
+| S14-13 | Save successful run as playbook | succeeded run can be saved as new draft playbook/version (owner-scoped) | PASS (code+manual API smoke) | 2026-12-08: POST /v1/workflow-runs/:id/save-playbook returns 201 draft playbook/version for succeeded run; 404 owner-scope; 409 for failed/non-succeeded. Web typecheck PASS. Step 14/16 smokes PASS after change. |
+| S14-09 | Physical sign-off | Run 3-step mixed playbook, live updates, approval pause then complete, reload shows history | PENDING | Needs user physical sign-off in running web UI. |
+
+## Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S15-01 | Migration/schema | `workflow_recordings` exists; owner/session/status indexes | PASS | `0015_step15_workflow_recordings.sql` applied (`pnpm --filter @helm/api db:migrate` PASS, 2026-12-08, after BOM fix). |
+| S15-02 | Start/stop recording APIs | Owner-scoped start/stop; desktop starts/stops KDE workflow; invalid/missing/cross-user rejected | PASS (API) | `payload_api/step15/test_step15.py --base-url http://localhost:8787` => 17/17 PASS: start missing session 404, start browser recording 201, stop 200, stop idempotent. Desktop start/stop path returned explicit `502 kde_workflow_start_failed` when KDE not configured/running (handled explicitly). |
+| S15-03 | Events/evidence capture | Recording captures session/KDE workflow events with timestamps + evidence refs | PASS (MVP) | Smoke: browser recording captured session/source metadata; draft/evidence arrays persisted (empty event window in smoke). Desktop path uses KDE workflow artifact/event collector when KDE workflow is available (code path present; not live-KDE-verified in this run). |
+| S15-04 | Draft generation | Stop -> draft produces ordered playbook steps with evidence; saves NEW draft version/playbook; never auto-publish | PASS | Smoke: draft generated+saved 201 (`v1`, steps>=1), recording linked to draft, draft playbook/version exists, version status `draft`, ordered steps present. Second draft created new version `v2` (no mutation). |
+| S15-05 | Owner-scope/validation negatives | cross-user 404; missing 404; invalid mode/body 400; duplicate active recording 409/explicit | PASS | Smoke: owner-scope get/stop 404, missing session 404, bad body 400, duplicate active recording 409 `conflict`. |
+| S15-08 | Auto-record junk guard | empty auto-record finalize should not create junk draft playbook | PASS (code+typecheck) | 2026-12-08: uto-record.ts skips draft playbook/version creation when no meaningful events/evidence captured; marks recording stopped with metadata skippedEmptyDraft. API typecheck PASS; Step 15 smoke 17/17 PASS. |
+| S15-06 | Static checks | API/web typecheck/build pass | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS. |
+| S15-07 | Physical sign-off | Record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft | PENDING | Deferred by user (physical signoff later). |
+## Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S16-01 | Graph payload API | Owner-scoped graph for playbook version: nodes by step kind (visual/non-visual), edges by dependsOn/order; backend-only => backend nodes only | PASS | 2026-12-08: `payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS (`GET /v1/playbooks/:id/graph?version=` returns nodes/edges/backendOnly; mixed visual+backend). |
+| S16-02 | Run-state mapping | Run step states map onto graph nodes by step id/status | PASS (UI/code) | Playbooks UI maps `activeRun.stepStates` onto graph nodes by step id and colors status (queued/running/succeeded/failed/waiting_approval). React Flow editor supports drag/connect/add/remove nodes and "Save graph as new draft" (new draft version, no auto-publish). Node details show action/input, output/error, approval/action IDs, timestamps, and embedded step evidence links/media when available. Web typecheck PASS (2026-12-08). |
+| S16-03 | Suggest fix draft version | Failed run creates NEW draft version with reason+proposed edits metadata; does not mutate published version; no permission/approval auto-expansion | PASS | Smoke: failed run -> `POST /v1/workflow-runs/:id/suggest-fix` created draft v2 (no publish), source v1 unchanged, suggestedFix metadata present. |
+| S16-04 | Publish immutability/rollback | Publish is explicit; selected version publish only; prior versions remain selectable | PASS (API/UI) | Smoke: `POST /v1/playbooks/:id/versions/:version/publish` explicit publish PASS. UI has version selector + Publish button; versions remain listable/selectable. |
+| S16-05 | Owner-scope/validation negatives | cross-user 404; missing 404; invalid 400 | PASS | Smoke: graph owner-scope 404, suggest-fix owner-scope 404, suggest-fix non-failed 409. |
+| S16-06 | Static checks | API/web typecheck/build pass | PASS | 2026-12-08: API/web typecheck PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. |
+| S16-07 | Physical sign-off | graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable | PENDING (deferred) | User asked to skip sign-off for now. |
+
+- 2026-12-08: Step 14 deterministic/no-fake-replay hardening + auto ad-hoc->draft conversion. workflow-runs: unsupported/under-specified steps now fail explicitly (no fake replay) for unknown kind, missing browser sessionId, missing api tool, script/file/unsupported browser-desktop actions; successful non-chat-fast-path runs with >=2 steps auto-save as NEW draft playbook/version (deduped by source playbook+version, metadata autoSavedFromRun) and emit run.auto_saved_playbook. playbooks list DTO now includes metadata. Step 14 smoke extended (31/31 PASS, includes auto-save heuristic). Regressions: Step 15 17/17, Step 16 14/14 PASS. API/web TS PASS; API build PASS.
