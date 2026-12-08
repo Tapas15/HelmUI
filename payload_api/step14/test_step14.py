@@ -197,6 +197,29 @@ s,b,_ = rA('GET', f'/v1/workflow-runs/{rid2}')
 st = (b.get('run',{}).get('stepStates') or [{}])[0]
 ok('retry attempts recorded', int(st.get('attempt') or 0) >= 2, f'attempt={st.get("attempt")} status={st.get("status")} err={(st.get("error") or "")[:60]}')
 
+# save successful run as draft playbook (manual deterministic conversion)
+s,b,_ = rA('POST','/v1/playbooks', {'name':'Step14 SaveRun','description':'save as playbook smoke','steps':[{'id':'sv1','kind':'api','title':'List goals','inputs':{'tool':'list_goals','input':{}}}]})
+ok('create save-run playbook', s==201, f'status={s}')
+pb_sv = b.get('playbook',{}).get('id')
+s,b,_ = rA('POST', f'/v1/playbooks/{pb_sv}/runs', {'idempotencyKey':'run-save-1'})
+ok('start save-run run', s==201, f'status={s}')
+rid_sv = b.get('run',{}).get('id')
+status='queued'
+for i in range(30):
+    rA('POST','/v1/jobs/worker/run-once', {})
+    time.sleep(0.2)
+    s,b,_ = rA('GET', f'/v1/workflow-runs/{rid_sv}')
+    if s==200: status=b.get('run',{}).get('status')
+    if status in ('succeeded','failed','cancelled','waiting_approval'): break
+ok('save-run run succeeded', status=='succeeded', f'status={status}')
+s,b,_ = rA('POST', f'/v1/workflow-runs/{rid_sv}/save-playbook', {})
+ok('save-playbook 201', s==201 and b.get('saved') is True and (b.get('version') or {}).get('status')=='draft', f'status={s} saved={b.get("saved")} v={(b.get("version") or {}).get("version")}')
+new_pb = (b.get('playbook') or {}).get('id')
+s,b,_ = rB('POST', f'/v1/workflow-runs/{rid_sv}/save-playbook', {})
+ok('save-playbook owner-scope 404', s==404, f'status={s}')
+s,b,_ = rA('POST', f'/v1/workflow-runs/{rid2}/save-playbook', {})
+ok('save-playbook non-succeeded 409', s==409, f'status={s}')
+
 passed = sum(1 for _,c,_ in results if c)
 total = len(results)
 print(f'--- {passed}/{total} PASS ---')
