@@ -94,11 +94,16 @@ async function getOwnedPlaybook(userId: string, id: string) {
 playbooksRouter.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
+    const key = `${playbookCacheKey(userId)}:list`;
+    const cached = cacheGet<any>(key);
+    if (cached) return res.json(cached);
     const rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
     const versions = rows.length ? await getDb().select().from(playbookVersions).where(eq(playbookVersions.userId, userId)).orderBy(desc(playbookVersions.version)) : [];
     const latest = new Map<string, typeof playbookVersions.$inferSelect>();
     for (const v of versions) if (!latest.has(v.playbookId)) latest.set(v.playbookId, v);
-    res.json({ playbooks: rows.map((p) => playbookDto(p, latest.get(p.id))) });
+    const payload = { playbooks: rows.map((p) => playbookDto(p, latest.get(p.id))) };
+    cacheSet(key, payload, 30_000);
+    res.json(payload);
   } catch (err) { next(err); }
 });
 

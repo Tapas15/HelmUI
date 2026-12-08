@@ -146,7 +146,8 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     return { ok: true, output: { note: "File step recorded.", fileId: input.fileId ?? null, action: input.action ?? null } };
   }
   if (kind === "browser") {
-    const sessionId = String(input.sessionId || input.browserSessionId || "").trim();
+    const runInput = asObj((run as any).input);
+    const sessionId = String(input.sessionId || input.browserSessionId || runInput.browserSessionId || runInput.sessionId || "").trim();
     const action = String(input.action || "navigate").trim();
     if (!sessionId) return { ok: true, output: { note: "Browser step skipped: no sessionId provided.", input } };
     if (action === "navigate") {
@@ -156,7 +157,24 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser navigate failed (${wf.status})` };
       return { ok: true, output: { action, sessionId, result: wf.body } };
     }
-    return { ok: true, output: { note: `Browser action '${action}' not executed in Step 14 MVP.`, sessionId, input } };
+    if (action === "screenshot") {
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/screenshot`);
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser screenshot failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: wf.body } };
+    }
+    if (action === "read") {
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/read`);
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser read failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: wf.body } };
+    }
+    if (["click","type","key","scroll","wait","select","navigate_back","navigate_forward"].includes(action)) {
+      const body: any = { type: action };
+      for (const k of ["x","y","text","key","deltaY","ms","selector","value","url"]) if ((input as any)[k] !== undefined) body[k] = (input as any)[k];
+      const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/input`, { method: "POST", body: JSON.stringify(body) });
+      if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser ${action} failed (${wf.status})` };
+      return { ok: true, output: { action, sessionId, result: wf.body } };
+    }
+    return { ok: true, output: { note: `Browser action '${action}' not supported in deterministic runner (no fake replay).`, sessionId, input } };
   }
   if (kind === "desktop") {
     const action = String(input.action || "observe").trim();
@@ -178,7 +196,47 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop wait failed (${r.status})` };
       return { ok: true, output: { action, seconds, result: r.body } };
     }
-    return { ok: true, output: { note: `Desktop action '${action}' recorded (limited Step 14 MVP).`, input } };
+    if (action === "wait_for") {
+      const r = await kdeControl("/wait_for", { method: "POST", body: JSON.stringify({ window_name: input.window_name || input.name, window_name_contains: input.window_name_contains || input.contains, process: input.process, timeout: input.timeout ?? 20, interval: input.interval ?? 0.5 }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop wait_for failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "click") {
+      const r = await kdeControl("/click", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y, button: input.button || "left" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop click failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "type") {
+      const r = await kdeControl("/type", { method: "POST", body: JSON.stringify({ text: input.text || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop type failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "key") {
+      const r = await kdeControl("/key", { method: "POST", body: JSON.stringify({ key: input.key || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop key failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "scroll") {
+      const r = await kdeControl("/scroll", { method: "POST", body: JSON.stringify({ deltaY: input.deltaY || 0, x: input.x, y: input.y }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop scroll failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "move") {
+      const r = await kdeControl("/move", { method: "POST", body: JSON.stringify({ x: input.x, y: input.y }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop move failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "drag") {
+      const r = await kdeControl("/drag", { method: "POST", body: JSON.stringify({ from_x: input.from_x, from_y: input.from_y, to_x: input.to_x, to_y: input.to_y, button: input.button || "left" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop drag failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "screenshot" || action === "observe_screen") {
+      const r = await kdeControl("/screenshot?pointer=1");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop screenshot failed (${r.status})` };
+      return { ok: true, output: { action, result: { ok: true, note: "Screenshot captured (binary response not stored in run output)." } } };
+    }
+    return { ok: true, output: { note: `Desktop action '${action}' not supported in deterministic runner (no fake replay).`, input } };
   }
   return { ok: true, output: { note: `Unknown step kind '${kind}' treated as no-op.` } };
 }
