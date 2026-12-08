@@ -638,6 +638,43 @@ export const playbookVersions = pgTable("playbook_versions", {
   userPlaybookIdx: index("playbook_versions_user_playbook_idx").on(table.userId, table.playbookId),
 }));
 
+export const workflowRuns = pgTable("workflow_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  playbookId: varchar("playbook_id", { length: 64 }).notNull().references(() => playbooks.id, { onDelete: "cascade" }),
+  playbookVersion: integer("playbook_version").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  trigger: varchar("trigger", { length: 32 }).notNull().default("manual"),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  stepStates: jsonb("step_states").$type<Record<string, unknown>[]>().notNull().default([]),
+  currentStepId: varchar("current_step_id", { length: 64 }),
+  result: jsonb("result").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  requestedBy: varchar("requested_by", { length: 64 }),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("workflow_runs_user_created_idx").on(table.userId, table.createdAt),
+  playbookIdx: index("workflow_runs_playbook_idx").on(table.playbookId, table.createdAt),
+  statusIdx: index("workflow_runs_status_idx").on(table.status, table.updatedAt),
+}));
+
+export const workflowRunEvents = pgTable("workflow_run_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  event: varchar("event", { length: 120 }).notNull(),
+  stepId: varchar("step_id", { length: 64 }),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runSeqIdx: index("workflow_run_events_run_seq_idx").on(table.runId, table.seq),
+}));
+
 export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
   task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
   user: one(users, { fields: [taskEvents.userId], references: [users.id] }),

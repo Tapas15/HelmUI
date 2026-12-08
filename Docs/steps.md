@@ -576,3 +576,14 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 
 **Sign-off:** ✅ User physical sign-off recorded ("ok 12 is sign off", 2026-12-07). Google sign-in verified working (2026-12-06).
 
+
+## Step 14 - Run engine + live history (post-Step-12 extension) - in progress
+
+- Data: workflow_runs, workflow_run_events (owner-scoped, run/step state, event seq).
+- APIs: POST /v1/playbooks/:id/runs (start, idempotencyKey), GET /v1/playbooks/:id/runs, GET /v1/workflow-runs/:id, GET /v1/workflow-runs/:id/events (SSE replay via Last-Event-ID), POST /v1/workflow-runs/:id/cancel.
+- Runner: DB job workflow.run claimed by existing worker (no second job system). States queued/running/succeeded/failed/blocked/waiting_approval/cancelled. Per-run step execution with step states/outputs/errors.
+- Approval step: creates Step 3 action (workflow.approval) with workflow run metadata; run moves to waiting_approval; action approve/deny resumes/cancels run via existing action decision flow. No side effect before approval.
+- Visual/non-visual: desktop/browser steps dispatch through existing session/control paths when session context provided; non-visual/api/file/condition/script handled by internal safe handlers/agent tools.
+- Idempotency: run idempotencyKey per playbook owner; side-effecting steps carry run+step idempotency keys.
+- UI: run button + live timeline + run history on Workflows screen.
+- Verify: static checks, migration apply, payload_api/step14/test_step14.py smoke; physical mixed run/approval/reload evidence required before sign-off.

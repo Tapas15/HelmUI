@@ -27,12 +27,12 @@ export default defineConfig({
   customLogger: logger,
   plugins: [react()],
   server: {
-    host: true,
+    host: "0.0.0.0",
     port: 5173,
     proxy: {
-      "/api/copilotkit": quietProxy("http://localhost:8787"),
-      "/api/chat": quietProxy("http://localhost:8787"),
-      "/v1": quietProxy("http://localhost:8787"),
+      "/api/copilotkit": quietProxy("http://127.0.0.1:8787"),
+      "/api/chat": quietProxy("http://127.0.0.1:8787"),
+      "/v1": quietProxy("http://127.0.0.1:8787"),
       "/desktop": {
         target: "http://localhost:3000",
         changeOrigin: true,

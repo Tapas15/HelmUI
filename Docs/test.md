@@ -266,3 +266,17 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S13-04 | Owner-scope/404/400 | Cross-user 404; missing 404; invalid body 400 | ✅ | Smoke PASS: cross-user get/patch/delete 404; missing version/pb 404; bad create/kind 400. |
 | S13-05 | Static checks | API/web typecheck/build pass | ✅ | 2026-12-07: `pnpm --filter @helm/web typecheck` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (exit 0); `npx --no-install tsc -p apps/api/tsconfig.json` build PASS (exit 0); smoke rerun `python payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS. |
 | S13-06 | Physical UI sign-off | Create mixed playbook (1 desktop + 1 api), save, reload, same data shown | ✅ | 2026-12-07: user confirmed Step 13 physical pass (“step 13 is done sign it up”). |
+
+## Step 14 - Run engine + live history (post-Step-12 extension) - implemented (pending physical sign-off)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S14-01 | Migration/schema | `workflow_runs` + `workflow_run_events` tables exist; owner FKs/indexes | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate` PASS, 2026-12-08); tables created. |
+| S14-02 | Start/get/list run APIs | Owner-scoped start/list/get; invalid/missing 400/404; cross-user 404 | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, missing playbook 404, invalid version 404, cross-user get/list 404). |
+| S14-03 | Events SSE replay | `GET /v1/workflow-runs/:id/events` returns event stream; `Last-Event-ID` replays remaining events | PASS | Smoke PASS: SSE stream contained run/step events; reconnect with `Last-Event-ID:1` replayed ids from 2 onward. |
+| S14-04 | Success path | Mixed/simple playbook run completes with step states + history persisted | PASS | Smoke PASS: 3-step mixed playbook (api+script+approval) completed after approval; step states persisted. |
+| S14-05 | Forced fail + retry | Failing step retries via worker job backoff and final state recorded | PASS | Smoke PASS: failing api-tool step retried (attempt>=2) and ended failed with recorded error. |
+| S14-06 | Approval blocked/resume | Approval step creates Step 3 action and blocks run; approve resumes/completes, deny fails/cancels safely | PASS (approve path) | Smoke PASS: approval step created Step 3 action and run moved to `waiting_approval`; approving action resumed run to `succeeded`. Deny path implemented in actions route (code) but not separately smoke-asserted. |
+| S14-07 | Idempotency | Same run idempotencyKey returns same run; side-effecting step not duplicated | PASS | Smoke PASS: same idempotencyKey returned same run (`idempotent=true`). Step side-effect key stable (`wfr:<run>:<step>`). |
+| S14-08 | Static checks | API/web typecheck/build pass | PARTIAL | 2026-12-08: `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS. `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` timed out at 120s in shell (no error output before timeout). Migration PASS. Smoke 21/21 PASS on running API. |
+| S14-09 | Physical sign-off | Run 3-step mixed playbook, live updates, approval pause then complete, reload shows history | PENDING | Needs user physical sign-off in running web UI. |

@@ -19,6 +19,7 @@ import { actionsRouter } from "./routes/actions.js";
 import { jobsRouter } from "./routes/jobs.js";
 import { searchRouter } from "./routes/search.js";
 import { playbooksRouter } from "./routes/playbooks.js";
+import { playbookRunsRouter, workflowRunsRouter } from "./routes/workflow-runs.js";
 import { activityRouter } from "./routes/activity.js";
 import { agentRouter } from "./routes/agent.js";
 import { agentToolsRouter } from "./routes/agent-tools.js";
@@ -80,6 +81,8 @@ export function createApp() {
   app.use("/v1/tasks", tasksRouter);
   app.use("/v1/ideas", ideasRouter);
   app.use("/v1/goals", goalsRouter);
+  app.use("/v1/playbooks/:id/runs", playbookRunsRouter);
+  app.use("/v1/workflow-runs", workflowRunsRouter);
   app.use("/v1/playbooks", playbooksRouter);
   app.use("/v1/threads/:id/messages", threadMessagesRouter);
   app.use("/v1/threads", threadsRouter);
@@ -123,3 +126,4 @@ export function createApp() {
 
   return app;
 }
+

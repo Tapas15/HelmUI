@@ -358,3 +358,14 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | P13-01 | Physical sign-off | ✅ | 2026-12-07: user confirmed physical pass; Step 13 signed off. |
 
 **Status:** Signed off (2026-12-07).
+
+## Step 14 — Run engine + live history (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A14-01 | API/web static checks | PARTIAL | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck command timed out at 120s in shell with no error output; smoke 21/21 PASS on running API. |
+| A14-02 | Migration applied | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate`, 2026-12-08). |
+| A14-03 | Step 14 smoke | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, owner-scope 404, idempotency, SSE replay/Last-Event-ID, approval block/resume, fail+retry). Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 PASS. |
+| P14-01 | Physical sign-off | PENDING | Run mixed playbook in Workflows UI, confirm live updates, approval pause/resume, reload shows history. |
+
+**Status:** Implemented (pending physical sign-off).

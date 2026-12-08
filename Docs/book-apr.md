@@ -195,3 +195,12 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | GET/PATCH/DELETE | `/v1/playbooks/:id` | ✅ | 2026-12-07: smoke PASS | Owner-scoped detail/update/delete; cross-user 404. |
 | GET/POST | `/v1/playbooks/:id/versions` | ✅ | 2026-12-07: smoke PASS | Draft versions, immutable per version number. |
 | GET | `/v1/playbooks/:id/versions/:version` | ✅ | 2026-12-07: smoke PASS | Version detail; missing 404. |
+
+## Step 14 - Run engine + live history (implemented, pending physical sign-off)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| POST/GET | `/v1/playbooks/:id/runs` | Implemented | 2026-12-08: `payload_api/step14/test_step14.py` 21/21 PASS | Start/list runs for playbook (owner-scoped, idempotencyKey supported). |
+| GET | `/v1/workflow-runs/:id` | Implemented | 2026-12-08: smoke PASS | Run detail with step states/history. |
+| GET | `/v1/workflow-runs/:id/events` | Implemented | 2026-12-08: smoke PASS | SSE + `Last-Event-ID` replay. |
+| POST | `/v1/workflow-runs/:id/cancel` | Implemented | 2026-12-08: smoke PASS (terminal idempotent) | Owner-scoped cancel. |

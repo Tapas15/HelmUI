@@ -139,6 +139,14 @@
 - [x] Owner-scoped APIs: `GET/POST /v1/playbooks`, `GET/PATCH/DELETE /v1/playbooks/:id`, `GET/POST /v1/playbooks/:id/versions`, `GET /v1/playbooks/:id/versions/:version`.
 - [x] Minimal Workflows UI (`apps/web/src/PlaybooksScreen.tsx`) wired to Workflow nav: create/edit mixed visual+non-visual steps, save version, reload/list.
 - [x] Verification: web typecheck PASS; API typecheck/build PASS (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit` exit 0, build exit 0); migration applied; smoke `payload_api/step13/test_step13.py --base-url http://localhost:8787` => 10/10 PASS (2026-12-07).
+
+### Step 14 - Run engine + live history (implemented, pending physical sign-off)
+- [x] `0014_step14_workflow_runs.sql` + schema: `workflow_runs`, `workflow_run_events` (owner-scoped, step states, event seq).
+- [x] APIs: `POST/GET /v1/playbooks/:id/runs`, `GET /v1/workflow-runs/:id`, `GET /v1/workflow-runs/:id/events` (SSE + `Last-Event-ID` replay), `POST /v1/workflow-runs/:id/cancel`.
+- [x] Runner: DB job `workflow.run` handled by existing worker; approval step creates Step 3 `workflow.approval` action and pauses run; approve resumes, deny fails. Mixed step dispatch: api/script/file/condition/approval + limited browser/desktop actions.
+- [x] Web: Workflows screen run button, run history, timeline/step states, live event stream.
+- [x] Verification: migration applied 2026-12-08; `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS; regressions Step 11 12/12, Step 12 12/12, Step 13 PASS; web typecheck PASS. API typecheck command timed out at 120s in shell (no error output).
+- [ ] Physical sign-off P14-01 (run mixed playbook in UI, live updates, approval pause/resume, reload shows history).
 - [x] Physical sign-off: P13-01 PASS (user confirmed, 2026-12-07).
 
 ### Step 14 - Run engine + live history (planned)

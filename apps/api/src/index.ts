@@ -16,6 +16,15 @@ async function main() {
   const app = createApp();
   const server = createServer(app);
 
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      logger.error({ port: env.PORT }, `[helm-api] port ${env.PORT} already in use. Stop the other process (python port_killer.py 8787) or close the existing pnpm dev.`);
+      process.exit(1);
+    }
+    logger.error({ err }, "server listen error");
+    process.exit(1);
+  });
+
   server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, `[helm-api] listening on http://localhost:${env.PORT}`);
   });

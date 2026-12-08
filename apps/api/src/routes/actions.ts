@@ -1,4 +1,4 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -9,10 +9,11 @@ import { actionAudits, actions, activityEntries } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { executeApprovedAction } from "../lib/executors.js";
 import { enqueueJob, completeJob, failJob } from "../lib/jobs.js";
+import { resumeWorkflowRunAfterApproval } from "../lib/workflow-runs.js";
 
 export const actionsRouter = Router();
 
-const actionKindSchema = z.enum(["email.send", "calendar.create", "calendar.update", "calendar.delete"]);
+const actionKindSchema = z.enum(["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval"]);
 const actionStatusSchema = z.enum(["awaiting_review", "executing", "succeeded", "failed", "denied", "cancelled", "expired", "outcome_unknown"]);
 
 const createActionSchema = z.object({
@@ -207,6 +208,12 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       await getDb().update(actions).set({ status: "denied", decidedAt: now, updatedAt: now, result: "Denied by user." }).where(eq(actions.id, id));
       await recordAudit({ actionId: id, userId, event: "denied", idempotencyKey, requestHash: action.hash, detail: {} });
       await recordActivity(userId, { title: `Declined: ${action.title}`, detail: "You declined this action.", status: "denied", actionId: id });
+      if (action.kind === "workflow.approval") {
+        const d = (action.data ?? {}) as any;
+        if (d.workflowRunId && d.workflowStepId) {
+          await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: false, actionId: id, reason: "Denied by user." });
+        }
+      }
       const [updated] = await getDb().select().from(actions).where(eq(actions.id, id)).limit(1);
       return res.json({ action: actionDto(updated!) });
     }
@@ -218,7 +225,11 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     let execMeta: Record<string, unknown> = {};
     let jobId: string | null = null;
     const isSideEffect = ["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind);
-    if (isSideEffect) {
+    const isWorkflowApproval = action.kind === "workflow.approval";
+    if (isWorkflowApproval) {
+      result = "Approved. Workflow will continue.";
+      execMeta = { workflowRunId: (action.data as any)?.workflowRunId, workflowStepId: (action.data as any)?.workflowStepId };
+    } else if (isSideEffect) {
       const job = await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any).id || null;
       try {
@@ -238,6 +249,12 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     await recordAudit({ actionId: id, userId, event: "approved", idempotencyKey, requestHash: action.hash, detail: { execution: status, ...execMeta } });
     await recordAudit({ actionId: id, userId, event: status, idempotencyKey: idempotencyKey ? `${idempotencyKey}:${status}` : null, requestHash: action.hash, detail: { result, ...execMeta } });
     await recordActivity(userId, { title: `${status === "succeeded" ? "Approved" : status === "outcome_unknown" ? "Approved (needs setup)" : "Approval failed"}: ${action.title}`, detail: result, status, actionId: id, metadata: execMeta });
+    if (isWorkflowApproval && status === "succeeded") {
+      const d = (action.data ?? {}) as any;
+      if (d.workflowRunId && d.workflowStepId) {
+        await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: true, actionId: id });
+      }
+    }
     const [updated] = await getDb().select().from(actions).where(eq(actions.id, id)).limit(1);
     return res.json({ action: actionDto(updated!) });
   } catch (err) { next(err); }
@@ -245,3 +262,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
 
 actionsRouter.post("/:id/approve", requireAuth, (req, res, next) => decide(req, res, next, "approve"));
 actionsRouter.post("/:id/deny", requireAuth, (req, res, next) => decide(req, res, next, "deny"));
+
+
+
+

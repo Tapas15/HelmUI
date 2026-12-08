@@ -1,0 +1,91 @@
+﻿import { and, desc, eq } from "drizzle-orm";
+import { Router } from "express";
+import { z } from "zod";
+import { getDb } from "../db/client.js";
+import { workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { requireAuth } from "../middleware/auth.js";
+import { AppError, validateBody } from "../middleware/errors.js";
+import { appendRunEvent, eventDto, getOwnedPlaybook, getOwnedRun, runDto, startWorkflowRun } from "../lib/workflow-runs.js";
+import { enqueueJob } from "../lib/jobs.js";
+
+export const workflowRunsRouter = Router();
+
+const startRunSchema = z.object({
+  version: z.number().int().min(1).optional(),
+  input: z.record(z.unknown()).optional().default({}),
+  idempotencyKey: z.string().trim().max(200).optional(),
+}).strict();
+
+export const playbookRunsRouter = Router({ mergeParams: true });
+
+playbookRunsRouter.post("/", requireAuth, validateBody(startRunSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const playbookId = String(req.params.id);
+    const body = req.body as z.infer<typeof startRunSchema>;
+    const { run, created } = await startWorkflowRun({ userId, playbookId, version: body.version, input: body.input ?? {}, idempotencyKey: body.idempotencyKey ?? null });
+    res.status(created ? 201 : 200).json({ run: runDto(run as any), idempotent: !created });
+  } catch (err) { next(err); }
+});
+
+playbookRunsRouter.get("/", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const pb = await getOwnedPlaybook(userId, String(req.params.id));
+    const rows = await getDb().select().from(workflowRuns).where(and(eq(workflowRuns.playbookId, pb.id), eq(workflowRuns.userId, userId))).orderBy(desc(workflowRuns.createdAt)).limit(100);
+    res.json({ runs: rows.map(runDto) });
+  } catch (err) { next(err); }
+});
+
+workflowRunsRouter.get("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const run = await getOwnedRun(req.user!.id, String(req.params.id));
+    res.json({ run: runDto(run) });
+  } catch (err) { next(err); }
+});
+
+workflowRunsRouter.get("/:id/events", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const run = await getOwnedRun(userId, String(req.params.id));
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+    let closed = false;
+    req.on("close", () => { closed = true; });
+    const lastEventId = Number(req.header("Last-Event-ID") || req.query.lastEventId || 0) || 0;
+    const send = (ev: any) => { res.write(`id: ${ev.seq}\n`); res.write(`event: ${ev.event}\n`); res.write(`data: ${JSON.stringify(eventDto(ev))}\n\n`); };
+    const existing = await getDb().select().from(workflowRunEvents).where(and(eq(workflowRunEvents.runId, run.id), eq(workflowRunEvents.userId, userId))).orderBy(desc(workflowRunEvents.seq)).limit(500);
+    for (const ev of existing.reverse()) { if (ev.seq > lastEventId) send(ev); }
+    let lastSeq = existing.length ? Math.max(...existing.map((e) => e.seq), lastEventId) : lastEventId;
+    const timer = setInterval(async () => {
+      if (closed) return;
+      try {
+        const rows = await getDb().select().from(workflowRunEvents).where(and(eq(workflowRunEvents.runId, run.id), eq(workflowRunEvents.userId, userId))).orderBy(desc(workflowRunEvents.seq)).limit(100);
+        const fresh = rows.reverse().filter((e) => e.seq > lastSeq);
+        for (const ev of fresh) { send(ev); lastSeq = Math.max(lastSeq, ev.seq); }
+        const [current] = await getDb().select().from(workflowRuns).where(eq(workflowRuns.id, run.id)).limit(1);
+        if (current && ["succeeded","failed","cancelled"].includes(current.status)) {
+          res.write(`event: done\ndata: ${JSON.stringify({ runId: run.id, status: current.status })}\n\n`);
+          clearInterval(timer); if (!closed) res.end();
+        } else {
+          res.write(`: ping\n\n`);
+        }
+      } catch { /* keep stream alive */ }
+    }, 1000);
+    req.on("close", () => clearInterval(timer));
+  } catch (err) { next(err); }
+});
+
+workflowRunsRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const run = await getOwnedRun(userId, String(req.params.id));
+    if (["succeeded","failed","cancelled"].includes(run.status)) return res.json({ run: runDto(run), idempotent: true });
+    await getDb().update(workflowRuns).set({ status: "cancelled", error: "Cancelled by user", finishedAt: new Date(), updatedAt: new Date() }).where(eq(workflowRuns.id, run.id));
+    await appendRunEvent(run.id, userId, "run.cancelled", { by: "user" });
+    const updated = await getOwnedRun(userId, run.id);
+    res.json({ run: runDto(updated) });
+  } catch (err) { next(err); }
+});

@@ -97,3 +97,14 @@ cd apps/api; pnpm db:migrate
 
 docker exec -i $(docker compose ps -q postgres) psql -U helm -d helm -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 cd apps/api; pnpm db:migrate
+
+
+
+# 1. Kill all HelmUI node processes
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'HelmUI' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; "killed $($_.ProcessId)" }
+
+# 2. Wait for ports to free
+Start-Sleep -Seconds 2
+
+# 3. Restart one clean dev instance
+pnpm dev

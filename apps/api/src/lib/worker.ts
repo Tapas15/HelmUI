@@ -6,6 +6,7 @@ import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
 import { refreshIdeasForUser } from "./ideas.js";
 import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
+import { processWorkflowRun } from "./workflow-runs.js";
 
 type Handler = (job: any) => Promise<Record<string, unknown> | void>;
 
@@ -38,6 +39,13 @@ async function handleIdeasRefresh(job: any): Promise<Record<string, unknown>> {
   return { ok: true, created: out.created, updated: out.updated, count: out.ideas.length };
 }
 
+async function handleWorkflowRun(job: any): Promise<Record<string, unknown>> {
+  const runId = String(job.payload?.runId || "");
+  if (!runId) throw new Error("job missing runId");
+  const out = await processWorkflowRun(runId, String(job.lockedBy || `worker_${process.pid}`));
+  return (out || { ok: true }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
@@ -46,6 +54,7 @@ const handlers: Record<string, Handler> = {
   "mail.sync": handleMailSync,
   "calendar.sync": handleCalendarSync,
   "ideas.refresh": handleIdeasRefresh,
+  "workflow.run": handleWorkflowRun,
 };
 
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
@@ -69,3 +78,4 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     return { id: job.id, status: "failed", error: msg, retry };
   }
 }
+
