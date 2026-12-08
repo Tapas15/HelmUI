@@ -95,14 +95,18 @@ export async function captureAutoBrowserAction(args: { userId: string; sessionId
   } catch { /* best-effort */ }
 }
 
-function stepFromBrowserEvent(ev: any, i: number) {
+function stepFromBrowserEvent(ev: any, i: number, sessionId?: string | null) {
   const kind = String(ev?.kind || "event");
   const meta = (ev?.metadata && typeof ev.metadata === "object") ? ev.metadata : {};
   const input = (meta as any).input && typeof (meta as any).input === "object" ? (meta as any).input : {};
   const action = kind === "navigated" ? "navigate" : kind === "input" ? String(input.type || "input") : kind;
   const inputs: Record<string, unknown> = { action };
+  if (sessionId) inputs.sessionId = sessionId;
   if (kind === "navigated") inputs.url = redact(ev?.detail || meta?.url || "");
-  if (kind === "input") for (const k of ["type","x","y","text","key","deltaY","ms"]) if (input[k] !== undefined) inputs[k] = redact(input[k]);
+  if (kind === "input") {
+    for (const k of ["type","x","y","text","key","deltaY","ms","selector","value","url"]) if (input[k] !== undefined) inputs[k] = redact(input[k]);
+    if (input.type === "text" && typeof input.text === "string") inputs.text = input.text.length > 80 ? "[text entered]" : input.text;
+  }
   const title = kind === "navigated" ? `Navigate to ${String(ev?.detail || "page").slice(0, 70)}` : kind === "input" ? `Browser ${String(input.type || "input")}` : `Browser ${kind}`;
   return { id: `step_${i + 1}`, kind: "browser", title, inputs, dependsOn: [], successCriteria: "", errorPolicy: "fail", requiresApproval: false, evidence: [{ type: "browser_event", eventId: ev?.id ?? null, ts: ev?.createdAt ?? null, kind, detail: redact(ev?.detail ?? "") }] };
 }
@@ -149,7 +153,7 @@ export async function finalizeAutoRecordingForSession(args: { userId: string; se
         steps = actionEvents.slice(0,200).map((ev:any,i:number)=>{
           const a = (ev?.action && typeof ev.action === 'object') ? ev.action : {};
           const action = String((a as any).action || (a as any).type || 'action');
-          const inputs: Record<string, unknown> = { action };
+          const inputs: Record<string, unknown> = { action, sessionId: args.sessionId };
           for (const k of ['url','x','y','text','key','deltaY','ms','selector','value']) if ((a as any)[k] !== undefined) inputs[k] = redact((a as any)[k]);
           return { id:`step_${i+1}`, kind:'browser', title: action==='navigate' ? `Navigate to ${String((a as any).url||'page').slice(0,70)}` : `Browser ${action}`, inputs, dependsOn:[], successCriteria:'', errorPolicy:'fail', requiresApproval:false, evidence:[{type:'browser_action', ts: ev?.ts || null, action }] };
         });

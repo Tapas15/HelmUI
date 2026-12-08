@@ -149,18 +149,18 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     const runInput = asObj((run as any).input);
     const sessionId = String(input.sessionId || input.browserSessionId || runInput.browserSessionId || runInput.sessionId || "").trim();
     const action = String(input.action || "navigate").trim();
-    if (!sessionId) return { ok: true, output: { note: "Browser step skipped: no sessionId provided.", input } };
-    if (action === "navigate") {
+    if (!sessionId) return { ok: true, output: { note: "Browser step skipped: no sessionId provided. Select a browser session when running or set step input.sessionId.", input } };
+    if (action === "navigate" || action === "open_url") {
       const url = String(input.url || "").trim();
       if (!url) return { ok: false, error: "browser navigate requires inputs.url" };
       const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/navigate`, { method: "POST", body: JSON.stringify({ url }) });
       if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser navigate failed (${wf.status})` };
-      return { ok: true, output: { action, sessionId, result: wf.body } };
+      return { ok: true, output: { action: "navigate", sessionId, result: wf.body } };
     }
     if (action === "screenshot") {
       const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/screenshot`);
       if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser screenshot failed (${wf.status})` };
-      return { ok: true, output: { action, sessionId, result: wf.body } };
+      return { ok: true, output: { action, sessionId, result: { ok: true, note: "Screenshot captured (binary response not stored in run output)." } } };
     }
     if (action === "read") {
       const wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/read`);

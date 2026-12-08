@@ -113,15 +113,16 @@ function nowTitle(path: string, req: any): string {
   return `Desktop ${p.replace(/^\//, "").replace(/_/g, " ") || "action"}`;
 }
 
-function stepFromBrowserEvent(ev: any, i: number) {
+function stepFromBrowserEvent(ev: any, i: number, sessionId?: string | null) {
   const kind = String(ev?.kind || "event");
   const meta = (ev?.metadata && typeof ev.metadata === "object") ? ev.metadata : {};
   const input = (meta as any).input && typeof (meta as any).input === "object" ? (meta as any).input : {};
   const action = kind === "navigated" ? "navigate" : kind === "input" ? String(input.type || "input") : kind;
   const inputs: Record<string, unknown> = { action };
+  if (sessionId) inputs.sessionId = sessionId;
   if (kind === "navigated") inputs.url = redact(ev?.detail || meta?.url || "");
   if (kind === "input") {
-    for (const k of ["type", "x", "y", "text", "key", "deltaY", "ms"]) if (input[k] !== undefined) inputs[k] = redact(input[k]);
+    for (const k of ["type", "x", "y", "text", "key", "deltaY", "ms", "selector", "value", "url"]) if (input[k] !== undefined) inputs[k] = redact(input[k]);
     if (input.type === "text" && typeof input.text === "string") inputs.text = input.text.length > 80 ? "[text entered]" : input.text;
   }
   const title = kind === "navigated" ? `Navigate to ${String(ev?.detail || "page").slice(0, 70)}`
@@ -179,7 +180,7 @@ async function collectBrowserEvidence(userId: string, sessionId: string, rec: Re
   const rows = await getDb().select().from(browserSessionEvents).where(and(...where)).orderBy(asc(browserSessionEvents.createdAt)).limit(500);
   const keepKinds = new Set(["navigated", "input", "screenshot", "read"]);
   const filtered = rows.filter((r) => keepKinds.has(r.kind));
-  const steps = filtered.map((r, i) => stepFromBrowserEvent({ id: r.id, kind: r.kind, title: r.title, detail: r.detail, metadata: r.metadata, createdAt: r.createdAt.toISOString() }, i));
+  const steps = filtered.map((r, i) => stepFromBrowserEvent({ id: r.id, kind: r.kind, title: r.title, detail: r.detail, metadata: r.metadata, createdAt: r.createdAt.toISOString() }, i, sessionId));
   const evidence = filtered.map((r) => ({ type: "browser_event", eventId: r.id, kind: r.kind, ts: r.createdAt.toISOString(), detail: redact(r.detail || "") }));
   return { source: { sessionId, eventCount: rows.length, usedEventCount: filtered.length }, events: filtered.map((r) => redact({ id: r.id, kind: r.kind, title: r.title, detail: r.detail, metadata: r.metadata, createdAt: r.createdAt.toISOString() })), evidence, steps };
 }
