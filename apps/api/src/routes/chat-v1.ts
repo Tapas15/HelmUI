@@ -356,7 +356,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
-      await pushCard({ type: 'ui', card: { kind: 'buttons', title: `Playbook ${created ? 'started' : 'reused'}: ${match.name} (v${ver.version})`, buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }] } });
+      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String(run.status)], ['Mode', 'deterministic fast path']] } });
+      await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
       return { handled: true, text: `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${run.id}\nStatus: ${run.status}\nOpen Workflows to watch live timeline/evidence.` };
     };
 
