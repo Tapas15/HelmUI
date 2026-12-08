@@ -13,10 +13,10 @@ import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
 import { ensureAutoRecording } from "../lib/auto-record.js";
-import { cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
+import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
 import { playbookVersions, playbooks } from "../db/schema.js";
-import { startWorkflowRun, getOwnedRun, runDto } from "../lib/workflow-runs.js";
+import { startWorkflowRun, getOwnedRun, runDto, getOwnedPlaybook } from "../lib/workflow-runs.js";
 
 export const chatV1Router = Router();
 
@@ -303,16 +303,39 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         if (rest) { try { input = JSON.parse(rest); } catch { return { handled: true, text: `Invalid JSON for /tool ${name}. Use: /tool ${name} {"key":"value"}` }; } }
       } else {
         const lower = p.toLowerCase();
+        const saveRun = p.match(/^save\s+(?:workflow\s+)?run\s+([A-Za-z0-9_-]+)(?:\s+as\s+playbook)?\s*$/i);
         const goal = p.match(/^(?:create\s+goal|goal)\s*[:\-]\s*(.+)$/i) || p.match(/^create\s+goal\s+(.+)$/i);
         const remember = p.match(/^remember\s*[:\-]?\s+(.+)$/i);
         const search = p.match(/^(?:search\s+email|find\s+email)\s*[:\-]?\s+(.+)$/i);
-        const open = p.match(/^open\s+(today|chat|activity|ideas|goals|apps|mail|calendar|computer|files)\s*$/i);
+        const open = p.match(/^open\s+(today|chat|activity|ideas|goals|apps|mail|calendar|computer|files|workflow|workflows|playbooks)\s*$/i);
+        if (saveRun) {
+          try {
+            const run = await getOwnedRun(userId, saveRun[1]);
+            if (run.status !== "succeeded") return { handled: true, text: `Run ${run.id} is ${run.status}; only succeeded runs can be saved as a draft playbook.` };
+            const pb = await getOwnedPlaybook(userId, run.playbookId);
+            const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+            if (!ver) return { handled: true, text: `Playbook version not found for run ${run.id}.` };
+            const now = new Date();
+            const playbookId = newId("pb");
+            const pname = `${ver.name || pb.name} (from run)`.slice(0, 240);
+            const description = ver.description || pb.description || `Saved from successful run ${run.id}`;
+            const steps = (Array.isArray(ver.steps) ? ver.steps : []).map((s:any, i:number) => ({ ...(s && typeof s === "object" ? s : {}), id: String(s?.id || `step_${i+1}`) }));
+            await getDb().insert(playbooks).values({ id: playbookId, userId, name: pname, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now, updatedAt: now } as any);
+            const versionRow = { id: newId("pbv"), playbookId, userId, version: 1, name: pname, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now };
+            await getDb().insert(playbookVersions).values(versionRow as any);
+            cacheDel(playbookCacheKey(userId));
+            await pushCard({ type: 'ui', card: { kind: 'buttons', title: `Saved draft playbook: ${pname}`, buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }] } });
+            return { handled: true, text: `Saved successful run ${run.id} as draft playbook \"${pname}\" (v1). Draft only; not published.` };
+          } catch (e:any) {
+            return { handled: true, text: `Save run failed: ${e?.message || String(e)}` };
+          }
+        }
         if (goal) { name = "create_goal"; input = { title: goal[1].trim() }; }
         else if (/^(list\s+goals|show\s+goals)$/i.test(lower)) { name = "list_goals"; input = {}; }
         else if (/^(list\s+tasks|show\s+tasks)$/i.test(lower)) { name = "list_tasks"; input = {}; }
         else if (search) { name = "search_email"; input = { q: search[1].trim() }; }
         else if (remember) { const v = remember[1].trim(); const parts = v.split(/\s*[:=]\s*/); input = parts.length > 1 ? { key: parts[0].trim().slice(0,120), value: parts.slice(1).join(":").trim() } : { key: "note", value: v }; name = "remember"; }
-        else if (open) { name = "open_screen"; input = { screen: open[1].toLowerCase() }; }
+        else if (open) { name = "open_screen"; input = { screen: open[1].toLowerCase().replace(/s$/, '') === 'workflow' ? 'workflow' : open[1].toLowerCase() }; }
       }
       if (!name) return { handled: false };
       try {
