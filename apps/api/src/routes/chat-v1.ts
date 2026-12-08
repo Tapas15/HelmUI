@@ -13,6 +13,7 @@ import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
 import { ensureAutoRecording } from "../lib/auto-record.js";
+import { cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
 import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
 import { playbookVersions, playbooks } from "../db/schema.js";
 import { startWorkflowRun } from "../lib/workflow-runs.js";
@@ -334,15 +335,25 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!nameQuery || nameQuery.length > 160) return { handled: false };
       // only fast-path explicit run commands or exact-ish name matches
       if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
-      const rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
+      const cacheKey = playbookCacheKey(userId);
+      let rows = cacheGet<any[]>(cacheKey);
+      if (!rows) {
+        rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
+        cacheSet(cacheKey, rows, 30_000);
+      }
       if (!rows.length) return { handled: false };
       const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
       const q = norm(nameQuery);
       const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
       if (!match) return { handled: false };
       // prefer published latest version, else latest version
-      const versions = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, match.id), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(20);
-      const ver = versions.find((v:any)=>v.status==='published') || versions[0];
+      const verKey = `${cacheKey}:v:${match.id}`;
+      let ver = cacheGet<any>(verKey);
+      if (!ver) {
+        const versions = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, match.id), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(20);
+        ver = versions.find((v:any)=>v.status==='published') || versions[0] || null;
+        if (ver) cacheSet(verKey, ver, 30_000);
+      }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
       return { handled: true, text: `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${run.id}\nStatus: ${run.status}\nOpen Workflows to watch live timeline/evidence.` };

@@ -149,7 +149,7 @@
 - [ ] Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history).
 - [ ] OPEN (2026-12-08 user direction): Chat-to-playbook fast path. When user command matches a saved/published playbook, run it directly (deterministic, no re-reasoning/token planning) and stream run status. New/unknown tasks fall back to normal agent reasoning.
 - [ ] OPEN: Deterministic-first execution split. Deterministic supported steps run by runner (0 LLM tokens). Non-deterministic agent reasoning only for new/unknown/missing-input cases; convert successful runs into reusable draft playbooks.
-- [ ] OPEN: Faster execution cache/index (Redis/in-memory fallback) for published playbook lookup + latest-version metadata; DB remains source of truth; invalidate on create/update/publish/delete.
+- [x] OPEN (2026-12-08, partial): In-memory cache read-path wired for chat fast-path playbook lookup (`cacheGet/cacheSet` + version key, TTL 30s); invalidation on create/update/publish/delete/version-save/suggest-fix/recording-draft remains wired. Redis still not added; DB remains source of truth.
 
 ### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
 - [x] `0015_step15_workflow_recordings.sql` + schema: `workflow_recordings` (owner/session/status/source/events/evidence/draft link).
@@ -169,6 +169,5 @@
 - [x] Verification: API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS.
 - [ ] Physical sign-off P16-01 deferred by user.
 - [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
-- [ ] OPEN: Visual evidence view — recorded desktop/browser sample as video/screenshot flow linked to visual steps; live execution overlay shows step order/status.
-- [ ] OPEN: Non-visual nodes show skills/tools/backend actions with behind-the-scenes execution details (tool/action, redacted input, output/error, approval/action IDs, timestamps).
+- [x] OPEN (2026-12-08): Node details now embed step evidence media/links (recording video/screenshot when present) and show action/input + execution output/error + approval/action IDs + timestamps for run inspection. Web typecheck PASS.
 

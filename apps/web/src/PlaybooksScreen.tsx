@@ -42,13 +42,15 @@ export default function PlaybooksScreen() {
     const src = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id,kind:s.kind,title:s.title,visual:s.kind==='desktop'||s.kind==='browser',order:i,status:'pending'}))) as any[];
     const nodes = src.map((n:any,i:number) => {
       const done = (activeRun?.stepStates||[]).find((x:any)=>x.id===n.id);
+      const stepDef = steps.find((s:any)=>s.id===n.id);
       const st = done?.status || n.status || 'pending';
       const color = statusColor(st);
       const visual = n.visual || n.kind==='desktop' || n.kind==='browser';
+      const evCount = Array.isArray((stepDef as any)?.evidence) ? (stepDef as any).evidence.length : 0;
       return {
         id: String(n.id || `step_${i+1}`),
         position: { x: 40 + (i % 4) * 260, y: 40 + Math.floor(i / 4) * 140 },
-        data: { label: `${i+1}. ${n.title || n.id}`, meta: `${n.kind}${visual?' · visual':' · backend'} · ${st}`, kind:n.kind, title:n.title || n.id, status:st, visual },
+        data: { label: `${i+1}. ${n.title || n.id}`, meta: `${n.kind}${visual?' · visual':' · backend'} · ${st}${evCount?` · ev:${evCount}`:''}${(done as any)?.actionId?' · action':''}`, kind:n.kind, title:n.title || n.id, status:st, visual, evidenceCount: evCount },
         style: { border: `1px solid ${color}`, borderRadius: 12, padding: 10, minWidth: 220, background: 'var(--panel,#fff)', color: 'var(--text,#111)' },
       };
     });
@@ -290,14 +292,18 @@ export default function PlaybooksScreen() {
           </div>
           {selectedNodeId && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:6}}>
             <div style={{fontWeight:600}}>Node details: {String(selectedNodeId)}</div>
-            <div className="small muted">Kind: {(selectedNode as any)?.data?.kind || (selectedStepState as any)?.kind || '—'} · Status: {(selectedStepState as any)?.status || (selectedNode as any)?.data?.status || 'pending'}</div>
+                        <div className="small muted">Kind: {(selectedNode as any)?.data?.kind || (selectedStepState as any)?.kind || '-'} · Status: {(selectedStepState as any)?.status || (selectedNode as any)?.data?.status || 'pending'}{selectedStepState?.attempt ? ` · attempt ${selectedStepState.attempt}` : ''}</div>
+            {(selectedStepState?.startedAt || selectedStepState?.finishedAt || selectedStepState?.actionId) && <div className="small muted">{selectedStepState?.startedAt ? `Started: ${new Date(selectedStepState.startedAt).toLocaleTimeString()}` : ''}{selectedStepState?.finishedAt ? ` · Finished: ${new Date(selectedStepState.finishedAt).toLocaleTimeString()}` : ''}{selectedStepState?.actionId ? ` · action ${selectedStepState.actionId}` : ''}</div>}
             {selectedStep && <div className="row" style={{gap:8}}>
               <select className="input" aria-label="Selected step kind" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }} style={{maxWidth:160}}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select>
               <input className="input" aria-label="Selected step title" value={selectedStep.title} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{title:e.target.value}); }} placeholder="Step title" style={{flex:1}} />
             </div>}
+            {selectedStep?.inputs && Object.keys(selectedStep.inputs).length > 0 && <details><summary className="small muted">Step inputs / action</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStep.inputs, null, 2).slice(0,1600)}</pre></details>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
-            {selectedStepState?.output && <pre className="small muted" style={{margin:0,whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output).slice(0,1200)}</pre>}
-            <div className="small muted">Evidence: recordings show video/screenshots for visual steps; run timeline shows tool/action outputs for backend steps.</div>
+            {selectedStepState?.output && <details open><summary className="small muted">Execution output</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output, null, 2).slice(0,2000)}</pre></details>}
+            {Array.isArray(selectedStep?.evidence) && selectedStep.evidence.length > 0 && <details open><summary className="small muted">Step evidence ({selectedStep.evidence.length})</summary><div style={{display:'flex',flexDirection:'column',gap:8,marginTop:6}}>{selectedStep.evidence.slice(0,12).map((ev:any,i:number)=>{ const href = ev?.path || ev?.video?.path; const label = ev?.type==='kde_workflow' ? 'Open recording video' : ev?.type==='kde_screenshot' ? `Screenshot ${i+1}` : (ev?.type || 'evidence'); const isImg = typeof href==='string' && /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(href); const isVid = typeof href==='string' && /\.(mp4|webm|mov)(\?|$)/i.test(href); return <div key={i} style={{display:'flex',flexDirection:'column',gap:4}}>{href ? <a className="small" href={String(href)} target="_blank" rel="noreferrer">{label}</a> : <div className="small muted">{label}</div>}{isImg && <img src={String(href)} alt={label} style={{maxWidth:'100%',borderRadius:8,border:'1px solid var(--line)'}} loading="lazy" />}{isVid && <video src={String(href)} controls style={{maxWidth:'100%',borderRadius:8,border:'1px solid var(--line)'}} /> }<div className="small muted">{ev?.ts?` · ${String(ev.ts).slice(11,19)}`:''}{ev?.kind?` · ${String(ev.kind)}`:''}{ev?.detail?` · ${String(ev.detail).slice(0,120)}`:''}</div></div>; })}</div></details>}
+            {Array.isArray(selectedStepState?.evidence) && selectedStepState.evidence.length > 0 && <details><summary className="small muted">Run evidence ({selectedStepState.evidence.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.evidence, null, 2).slice(0,1600)}</pre></details>}
+            <div className="small muted">Visual: recording evidence links (video/screenshots). Non-visual: action/input + output/error + approval/action IDs + timestamps.</div>
           </div>}
           {steps.map((s,i)=><div key={s.id||i} style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8}}>
             <div className="row" style={{gap:8}}>
