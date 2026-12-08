@@ -1,4 +1,4 @@
-﻿# Helm App Approval / Physical Verification
+# Helm App Approval / Physical Verification
 
 > **Purpose:** Physical/manual verification record for implemented functionality. This file is for you (the reviewer) to see what I tested, how I tested it, what passed, what still needs visual confirmation in the running app, and where to sign off.
 > **Rule:** I mark "Automated/API Verified" only when I executed it. "Physical App Verified" is for your manual confirmation in the UI. Do not treat automated checks as full UX approval.
@@ -385,6 +385,6 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| A16-01 | API/web static checks | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. |
+| A16-01 | API/web static checks | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. React Flow editor follow-up: web typecheck PASS after drag/connect/save-as-draft graph changes. |
 | A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
 | P16-01 | Physical sign-off | PENDING (deferred) | User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |

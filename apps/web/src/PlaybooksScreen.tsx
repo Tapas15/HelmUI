@@ -1,7 +1,7 @@
-﻿// @ts-nocheck
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, GitBranch, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
-import { Background, Controls, MiniMap, ReactFlow } from '@xyflow/react';
+// @ts-nocheck
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { Circle, GitBranch, Maximize2, Minimize2, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
+import { addEdge, Background, Controls, MiniMap, ReactFlow, useEdgesState, useNodesState, MarkerType } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { api, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
 import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
@@ -12,6 +12,7 @@ const pill = (tone: string, text: string) => {
   const color = tone === 'good' ? '#16a34a' : tone === 'bad' ? '#dc2626' : tone === 'warn' ? '#ca8a04' : '#6b7280';
   return <span style={{fontSize:'11px',fontWeight:600,color:'#fff',background:color,borderRadius:'999px',padding:'2px 8px'}}>{text}</span>;
 };
+const statusColor = (st:string) => st==='succeeded'?'#16a34a':st==='failed'?'#dc2626':st==='waiting_approval'?'#ca8a04':st==='running'?'#2563eb':'#9ca3af';
 
 export default function PlaybooksScreen() {
   const [items, setItems] = useState<PlaybookDto[]>([]);
@@ -33,35 +34,38 @@ export default function PlaybooksScreen() {
   const [selectedVersion, setSelectedVersion] = useState<number|''>('');
   const [graph, setGraph] = useState<PlaybookGraphDto|null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string|null>(null);
+  const [rfNodes, setRfNodes, onNodesChange] = useNodesState([]);
+  const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState([]);
+  const [flowExpanded, setFlowExpanded] = useState(false);
 
-  const flowNodes = useMemo(() => {
+  const baseGraph = useMemo(() => {
     const src = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id,kind:s.kind,title:s.title,visual:s.kind==='desktop'||s.kind==='browser',order:i,status:'pending'}))) as any[];
-    return src.map((n:any,i:number) => {
+    const nodes = src.map((n:any,i:number) => {
       const done = (activeRun?.stepStates||[]).find((x:any)=>x.id===n.id);
       const st = done?.status || n.status || 'pending';
-      const color = st==='succeeded'?'#16a34a':st==='failed'?'#dc2626':st==='waiting_approval'?'#ca8a04':st==='running'?'#2563eb':'#9ca3af';
+      const color = statusColor(st);
       const visual = n.visual || n.kind==='desktop' || n.kind==='browser';
       return {
         id: String(n.id || `step_${i+1}`),
         position: { x: 40 + (i % 4) * 260, y: 40 + Math.floor(i / 4) * 140 },
-        data: { label: `${i+1}. ${n.title || n.id}`, meta: `${n.kind}${visual?' · visual':' · backend'} · ${st}` },
-        style: { border: `1px solid ${color}`, borderRadius: 12, padding: 10, minWidth: 210, background: 'var(--panel,#fff)', color: 'var(--text,#111)' },
+        data: { label: `${i+1}. ${n.title || n.id}`, meta: `${n.kind}${visual?' · visual':' · backend'} · ${st}`, kind:n.kind, title:n.title || n.id, status:st, visual },
+        style: { border: `1px solid ${color}`, borderRadius: 12, padding: 10, minWidth: 220, background: 'var(--panel,#fff)', color: 'var(--text,#111)' },
       };
     });
-  }, [graph, steps, activeRun]);
-  const flowEdges = useMemo(() => {
-    const srcNodes = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id}))) as any[];
     const srcEdges = (graph?.edges?.length ? graph.edges : []) as any[];
-    if (srcEdges.length) return srcEdges.map((e:any)=>({ id: String(e.id), source: String(e.from), target: String(e.to), animated: false, label: e.kind==='dependsOn' ? 'dep' : '' }));
-    return srcNodes.slice(1).map((n:any,i:number)=>({ id: `${srcNodes[i].id}->${n.id}`, source: String(srcNodes[i].id), target: String(n.id) }));
-  }, [graph, steps]);
-  const selectedNode = useMemo(() => (graph?.nodes||[]).find((n:any)=>n.id===selectedNodeId) || null, [graph, selectedNodeId]);
+    const edges = srcEdges.length
+      ? srcEdges.map((e:any)=>({ id: String(e.id), source: String(e.from), target: String(e.to), animated: (activeRun?.stepStates||[]).find((x:any)=>x.id===e.to)?.status==='running', label: e.kind==='dependsOn' ? 'dep' : '', markerEnd:{type:MarkerType.ArrowClosed} }))
+      : nodes.slice(1).map((n:any,i:number)=>({ id: `${nodes[i].id}->${n.id}`, source: String(nodes[i].id), target: String(n.id), markerEnd:{type:MarkerType.ArrowClosed} }));
+    return { nodes, edges };
+  }, [graph, steps, activeRun]);
+
+  useEffect(() => { setRfNodes(baseGraph.nodes as any); setRfEdges(baseGraph.edges as any); }, [baseGraph.nodes.length, baseGraph.edges.length, activeRun?.id, activeRun?.status, selectedVersion, sel?.id, setRfNodes, setRfEdges]);
+
+  const onConnect = useCallback((params:any) => setRfEdges((eds) => addEdge({ ...params, markerEnd:{type:MarkerType.ArrowClosed}, label:'dep' }, eds)), [setRfEdges]);
+
+  const selectedNode = useMemo(() => rfNodes.find((n:any)=>n.id===selectedNodeId) || null, [rfNodes, selectedNodeId]);
   const selectedStepState = useMemo(() => (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId) || null, [activeRun, selectedNodeId]);
-  const selectedEvidence = useMemo(() => {
-    const node = (graph?.nodes||[]).find((n:any)=>n.id===selectedNodeId);
-    const run = (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId);
-    return { node, run, output: run?.output, error: run?.error };
-  }, [graph, activeRun, selectedNodeId]);
+  const selectedStep = useMemo(() => steps.find((s:any)=>s.id===selectedNodeId) || null, [steps, selectedNodeId]);
 
   const load = async () => { try { const r = await api.get<{playbooks:PlaybookDto[]}>('/v1/playbooks'); setItems(r.playbooks||[]); } catch(e:any){ setErr(e?.message||'Failed to load playbooks'); } };
   const loadSessions = async () => {
@@ -110,6 +114,7 @@ export default function PlaybooksScreen() {
     const r = await api.get<{version:PlaybookVersionDto}>(`/v1/playbooks/${playbookId}/versions/${version}`);
     setSelectedVersion(version);
     setName(r.version.name); setDesc(r.version.description||''); setSteps(r.version.steps?.length ? r.version.steps : [emptyStep(1)]);
+    setSelectedNodeId(null);
     await loadGraph(playbookId, version);
   };
   const pick = async (p:PlaybookDto) => {
@@ -119,21 +124,67 @@ export default function PlaybooksScreen() {
       const latest = full.playbook?.latest;
       setSel(full.playbook); setName(full.playbook.name); setDesc(full.playbook.description||'');
       setSteps(latest?.steps?.length ? latest.steps : [emptyStep(1)]);
-      setActiveRun(null); setRunEvents([]);
+      setActiveRun(null); setRunEvents([]); setSelectedNodeId(null);
       await loadRuns(p.id);
       await loadVersions(p.id, latest?.version);
     } catch(e:any){ setErr(e?.message||'Failed to load playbook'); }
   };
 
-  const saveNew = async () => { if (!name.trim()) return; setBusy(true); setErr(''); try { const clean = steps.filter(s=>s.title.trim()).map((s,i)=>({ ...s, id:s.id||`step_${i+1}` })); await api.post('/v1/playbooks', { name:name.trim(), description:desc, steps:clean }); setName(''); setDesc(''); setSteps([emptyStep(1)]); setSel(null); await load(); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
+  const cleanSteps = () => steps.filter(s=>s.title.trim()).map((s,i)=>({ ...s, id:s.id||`step_${i+1}`, dependsOn:Array.isArray(s.dependsOn)?s.dependsOn:[] }));
+  const saveNew = async () => { if (!name.trim()) return; setBusy(true); setErr(''); try { const clean = cleanSteps(); await api.post('/v1/playbooks', { name:name.trim(), description:desc, steps:clean }); setName(''); setDesc(''); setSteps([emptyStep(1)]); setSel(null); await load(); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
+  const saveVersion = async () => { if (!sel || !name.trim()) return; setBusy(true); setErr(''); try { const clean = cleanSteps(); if (!clean.length) throw new Error('Add at least one step title'); await api.patch(`/v1/playbooks/${sel.id}`, { name:name.trim(), description:desc }); await api.post(`/v1/playbooks/${sel.id}/versions`, { name:name.trim(), description:desc, steps:clean }); await load(); await pick(sel); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
 
-  const saveVersion = async () => { if (!sel || !name.trim()) return; setBusy(true); setErr(''); try { const clean = steps.filter(s=>s.title.trim()).map((s,i)=>({ ...s, id:s.id||`step_${i+1}` })); if (!clean.length) throw new Error('Add at least one step title'); await api.patch(`/v1/playbooks/${sel.id}`, { name:name.trim(), description:desc }); await api.post(`/v1/playbooks/${sel.id}/versions`, { name:name.trim(), description:desc, steps:clean }); await load(); await pick(sel); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
+  const saveGraphAsDraft = async () => {
+    if (!sel || !name.trim()) { setErr('Select a playbook first.'); return; }
+    setBusy(true); setErr('');
+    try {
+      const byId = new Map(steps.map(s=>[s.id,s]));
+      const orderedNodes = [...rfNodes].sort((a:any,b:any)=>(a.position?.y||0)-(b.position?.y||0) || (a.position?.x||0)-(b.position?.x||0));
+      const depsByTarget = new Map<string,string[]>();
+      for (const e of rfEdges as any[]) {
+        const tgt = String(e.target); const src = String(e.source);
+        if (!tgt || !src || tgt===src) continue;
+        const arr = depsByTarget.get(tgt) || []; if (!arr.includes(src)) arr.push(src); depsByTarget.set(tgt, arr);
+      }
+      const clean = orderedNodes.map((n:any) => {
+        const base = byId.get(String(n.id)) || { id:String(n.id), kind:(n.data?.kind||'desktop'), title:String(n.data?.title||n.id), inputs:{}, successCriteria:'', errorPolicy:'fail', requiresApproval:false, evidence:[] };
+        return { ...base, id:String(n.id), title:String(n.data?.title || base.title || n.id), kind:(n.data?.kind || base.kind), dependsOn: depsByTarget.get(String(n.id)) || [] };
+      }).filter((s:any)=>String(s.title||'').trim());
+      if (!clean.length) throw new Error('Graph has no named steps to save');
+      await api.patch(`/v1/playbooks/${sel.id}`, { name:name.trim(), description:desc });
+      const r = await api.post<{version:PlaybookVersionDto}>(`/v1/playbooks/${sel.id}/versions`, { name:name.trim(), description:desc, status:'draft', steps: clean });
+      await load(); await loadVersions(sel.id, r.version?.version); await pickVersion(sel.id, r.version?.version);
+      setRecMsg(`Saved graph as draft v${r.version?.version}.`);
+    } catch(e:any){ setErr(e?.message||'Save graph failed'); } finally { setBusy(false); }
+  };
+
   const publishVersion = async () => { if (!sel || !selectedVersion) return; setBusy(true); setErr(''); try { await api.post(`/v1/playbooks/${sel.id}/versions/${selectedVersion}/publish`, {}); await loadVersions(sel.id, Number(selectedVersion)); await load(); } catch(e:any){ setErr(e?.message||'Publish failed'); } finally { setBusy(false); } };
   const suggestFix = async () => { if (!activeRun || activeRun.status !== 'failed') return; setBusy(true); setErr(''); try { const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/suggest-fix`, { note: 'Suggested fix from failed run (manual review required).' }); await load(); if (sel) { await loadVersions(sel.id, r?.draftVersion?.version); await pickVersion(sel.id, r?.draftVersion?.version); } } catch(e:any){ setErr(e?.message||'Suggest fix failed'); } finally { setBusy(false); } };
-
   const remove = async (id:string) => { if (!window.confirm('Delete playbook?')) return; setBusy(true); setErr(''); try { await api.delete(`/v1/playbooks/${id}`); if (sel?.id===id) { setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setRuns([]); setActiveRun(null); setRunEvents([]); try { esRef.current?.close(); } catch {} } await load(); } catch(e:any){ setErr(e?.message||'Delete failed'); } finally { setBusy(false); } };
 
-  const setStep = (i:number, patch:Partial<PlaybookStepDto>) => setSteps(ss => ss.map((s,idx)=> idx===i ? { ...s, ...patch } : s));
+  const setStep = (i:number, patch:Partial<PlaybookStepDto>) => {
+    setSteps(ss => ss.map((s,idx)=> idx===i ? { ...s, ...patch } : s));
+    const id = steps[i]?.id;
+    if (id && (patch.title !== undefined || patch.kind !== undefined)) {
+      setRfNodes((nds:any[]) => nds.map(n => n.id===id ? ({ ...n, data: { ...n.data, title: patch.title ?? n.data?.title, kind: patch.kind ?? n.data?.kind, label: `${n.data?.label?.split('. ')[0]||''}. ${patch.title ?? n.data?.title}` , meta: `${patch.kind ?? n.data?.kind}${(patch.kind ?? n.data?.kind)==='desktop'||(patch.kind ?? n.data?.kind)==='browser' ? ' · visual' : ' · backend'} · ${n.data?.status||'pending'}` } }) : n));
+    }
+  };
+
+  const addNode = () => {
+    const n = steps.length + 1;
+    const s = emptyStep(n);
+    s.id = `step_${Date.now().toString().slice(-6)}_${n}`;
+    setSteps(ss=>[...ss, s]);
+    setRfNodes((nds:any[]) => [...nds, { id:s.id, position:{ x: 40 + (nds.length % 4) * 260, y: 40 + Math.floor(nds.length / 4) * 140 }, data:{ label:`${nds.length+1}. ${s.title||s.id}`, meta:`${s.kind} · visual · pending`, kind:s.kind, title:s.title, status:'pending', visual:true }, style:{ border:'1px solid #9ca3af', borderRadius:12, padding:10, minWidth:220, background:'var(--panel,#fff)', color:'var(--text,#111)' } }]);
+  };
+
+  const removeSelectedNode = () => {
+    if (!selectedNodeId) return;
+    setSteps(ss => ss.filter(s=>s.id!==selectedNodeId));
+    setRfNodes((nds:any[]) => nds.filter(n=>n.id!==selectedNodeId));
+    setRfEdges((eds:any[]) => eds.filter(e=>e.source!==selectedNodeId && e.target!==selectedNodeId));
+    setSelectedNodeId(null);
+  };
 
   const runPlaybook = async () => {
     if (!sel) return; setBusy(true); setErr('');
@@ -195,7 +246,7 @@ export default function PlaybooksScreen() {
 
   return <div className="stack">
     <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
-      <div className="between" style={{gap:12,flexWrap:'wrap'}}><div><div style={{fontWeight:700,fontSize:16}}>Playbooks</div><div className="muted">One playbook for visual (desktop/browser) and non-visual (api/script/file/condition/approval) steps.</div></div><Btn small onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); }}>New</Btn></div>
+      <div className="between" style={{gap:12,flexWrap:'wrap'}}><div><div style={{fontWeight:700,fontSize:16}}>Playbooks</div><div className="muted">One playbook for visual (desktop/browser) and non-visual (api/script/file/condition/approval) steps.</div></div><Btn small onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setGraph(null); setSelectedVersion(''); setSelectedNodeId(null); }}>New</Btn></div>
       <ErrorNotice error={err} />
       <div className="two-col" style={{alignItems:'start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:8}}>
@@ -205,35 +256,62 @@ export default function PlaybooksScreen() {
         <div style={{display:'flex',flexDirection:'column',gap:10}}>
           <Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} placeholder="e.g. Open app and report" />
           <Field label="Description" value={desc} onChange={(e:any)=>setDesc(e.target.value)} placeholder="What this playbook does" />
-          <div className="between"><div className="label">Steps</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>{sel && versions.length>0 && <label className="small muted">Version <select className="input" style={{width:170,display:'inline-block'}} value={selectedVersion} onChange={e=>{ const v=Number(e.target.value); if(sel && v) void pickVersion(sel.id,v); }}>{versions.map(v=><option key={v.id} value={v.version}>v{v.version} ({v.status})</option>)}</select></label>}{sel && selectedVersion && <Btn small ghost icon={Upload} disabled={busy} onClick={()=>void publishVersion()}>Publish v{selectedVersion}</Btn>}{sel && selectedVersion && <Btn small ghost icon={Trash2} disabled={busy} onClick={async()=>{ if(!window.confirm(`Delete v${selectedVersion}?`)) return; setBusy(true); try { await api.delete(`/v1/playbooks/${sel.id}/versions/${selectedVersion}`); await loadVersions(sel.id); await pick(sel); } catch(e:any){ setErr(e?.message||'Delete version failed'); } finally { setBusy(false); } }}>Delete v{selectedVersion}</Btn>}<Btn small icon={Plus} onClick={()=>setSteps(ss=>[...ss, emptyStep(ss.length+1)])}>Add step</Btn></div></div>
-          <div className="small muted">Visual flow (React Flow, n8n-style). {graph?.backendOnly ? 'Backend-only playbook.' : 'Visual + backend steps.'} Click a node to inspect execution/evidence.</div>
-          <div style={{height:360,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}}>
-            <ReactFlow nodes={flowNodes} edges={flowEdges} fitView onNodeClick={(_,node)=>setSelectedNodeId(String(node.id))}>
+          <div className="between"><div className="label">Steps / Flow</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>{sel && versions.length>0 && <label className="small muted">Version <select className="input" style={{width:170,display:'inline-block'}} value={selectedVersion} onChange={e=>{ const v=Number(e.target.value); if(sel && v) void pickVersion(sel.id,v); }}>{versions.map(v=><option key={v.id} value={v.version}>v{v.version} ({v.status})</option>)}</select></label>}{sel && selectedVersion && <Btn small ghost icon={Upload} disabled={busy} onClick={()=>void publishVersion()}>Publish v{selectedVersion}</Btn>}{sel && selectedVersion && <Btn small ghost icon={Trash2} disabled={busy} onClick={async()=>{ if(!window.confirm(`Delete v${selectedVersion}?`)) return; setBusy(true); try { await api.delete(`/v1/playbooks/${sel.id}/versions/${selectedVersion}`); await loadVersions(sel.id); await pick(sel); } catch(e:any){ setErr(e?.message||'Delete version failed'); } finally { setBusy(false); } }}>Delete v{selectedVersion}</Btn>}<Btn small icon={Plus} onClick={addNode}>Add node</Btn><Btn small ghost icon={Maximize2} onClick={()=>setFlowExpanded(true)}>Expand</Btn></div></div>
+          <div className="small muted">React Flow (n8n-style): drag nodes, connect edges (dependencies), then save as a new draft version. {graph?.backendOnly ? 'Backend-only playbook.' : 'Visual + backend steps.'}</div>
+          {!flowExpanded && <div style={{height:380,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}}>
+            <ReactFlow nodes={rfNodes} edges={rfEdges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} fitView onNodeClick={(_,node)=>setSelectedNodeId(String(node.id))}>
               <MiniMap />
               <Controls />
               <Background />
             </ReactFlow>
+          </div>}
+          {flowExpanded && <div style={{position:'fixed',inset:16,zIndex:1200,background:'var(--panel,#fff)',border:'1px solid var(--line)',borderRadius:14,boxShadow:'0 20px 60px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',padding:12,gap:10}}>
+            <div className="between" style={{gap:8,flexWrap:'wrap'}}>
+              <div><div style={{fontWeight:700}}>Flow editor</div><div className="small muted">{name || sel?.name || 'Playbook'} · {selectedVersion ? `v${selectedVersion}` : 'draft'}</div></div>
+              <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+                <Btn small icon={Plus} onClick={addNode}>Add node</Btn>
+                {sel && <Btn small primary icon={Save} disabled={busy} onClick={()=>void saveGraphAsDraft()}>Save graph as new draft</Btn>}
+                {selectedNodeId && <Btn small ghost icon={Trash2} disabled={busy} onClick={removeSelectedNode}>Remove selected node</Btn>}
+                <Btn small ghost icon={Minimize2} onClick={()=>setFlowExpanded(false)}>Close</Btn>
+              </div>
+            </div>
+            <div style={{flex:1,minHeight:520,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}}>
+              <ReactFlow nodes={rfNodes} edges={rfEdges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} fitView onNodeClick={(_,node)=>setSelectedNodeId(String(node.id))}>
+                <MiniMap />
+                <Controls />
+                <Background />
+              </ReactFlow>
+            </div>
+          </div>}
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+            {sel && <Btn small primary icon={Save} disabled={busy} onClick={()=>void saveGraphAsDraft()}>Save graph as new draft</Btn>}
+            {selectedNodeId && <Btn small ghost icon={Trash2} disabled={busy} onClick={removeSelectedNode}>Remove selected node</Btn>}
+            <div className="small muted">Connect = dependency. Save graph creates a new draft version (never auto-publishes).</div>
           </div>
           {selectedNodeId && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:6}}>
             <div style={{fontWeight:600}}>Node details: {String(selectedNodeId)}</div>
-            <div className="small muted">Kind: {(selectedNode as any)?.kind || (selectedStepState as any)?.kind || '—'} · Status: {(selectedStepState as any)?.status || (selectedNode as any)?.status || 'pending'}</div>
+            <div className="small muted">Kind: {(selectedNode as any)?.data?.kind || (selectedStepState as any)?.kind || '—'} · Status: {(selectedStepState as any)?.status || (selectedNode as any)?.data?.status || 'pending'}</div>
+            {selectedStep && <div className="row" style={{gap:8}}>
+              <select className="input" aria-label="Selected step kind" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }} style={{maxWidth:160}}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select>
+              <input className="input" aria-label="Selected step title" value={selectedStep.title} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{title:e.target.value}); }} placeholder="Step title" style={{flex:1}} />
+            </div>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
-            {selectedStepState?.output && <pre className="small muted" style={{margin:0,whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output).slice(0,800)}</pre>}
-            <div className="small muted">Evidence (visual steps): use Recordings evidence links below for video/screenshots; run timeline shows tool/action outputs for backend steps.</div>
+            {selectedStepState?.output && <pre className="small muted" style={{margin:0,whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output).slice(0,1200)}</pre>}
+            <div className="small muted">Evidence: recordings show video/screenshots for visual steps; run timeline shows tool/action outputs for backend steps.</div>
           </div>}
-          {steps.map((s,i)=><div key={i} style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8}}>
+          {steps.map((s,i)=><div key={s.id||i} style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8}}>
             <div className="row" style={{gap:8}}>
               <select className="input" aria-label="Step kind" value={s.kind} onChange={e=>setStep(i,{kind:e.target.value as any})} style={{maxWidth:160}}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select>
               <input className="input" aria-label="Step title" value={s.title} onChange={e=>setStep(i,{title:e.target.value})} placeholder="Step title" style={{flex:1}} />
-              <Btn small ghost icon={Trash2} onClick={()=>setSteps(ss=>ss.filter((_,idx)=>idx!==i))}> </Btn>
+              <Btn small ghost icon={Trash2} onClick={()=>{ const id=s.id; setSteps(ss=>ss.filter((_,idx)=>idx!==i)); setRfNodes((nds:any[])=>nds.filter(n=>n.id!==id)); setRfEdges((eds:any[])=>eds.filter(e=>e.source!==id&&e.target!==id)); if(selectedNodeId===id) setSelectedNodeId(null); }}> </Btn>
             </div>
-            <div className="small muted">{s.kind==='desktop'||s.kind==='browser' ? 'Visual step (uses desktop/browser session evidence).' : 'Non-visual/backend step (no fake desktop).'}</div>
+            <div className="small muted">{s.kind==='desktop'||s.kind==='browser' ? 'Visual step (uses desktop/browser session evidence).' : 'Non-visual/backend step (no fake desktop).'} {Array.isArray(s.dependsOn)&&s.dependsOn.length?`Depends on: ${s.dependsOn.join(', ')}`:''}</div>
           </div>)}
           <div className="row" style={{gap:8,flexWrap:'wrap'}}>
             {sel ? <Btn primary icon={Save} disabled={busy} onClick={()=>void saveVersion()}>Save version</Btn> : <Btn primary icon={Save} disabled={busy} onClick={()=>void saveNew()}>Create playbook</Btn>}
             {sel && <Btn icon={Play} disabled={busy || !sel.latestVersion} onClick={()=>void runPlaybook()}>Run</Btn>}
             {sel && <Btn ghost icon={RefreshCw} disabled={busy} onClick={()=>{ void loadRuns(sel.id); if(selectedVersion) void loadGraph(sel.id, Number(selectedVersion)); void loadVersions(sel.id, Number(selectedVersion)||undefined); }}>Refresh runs</Btn>}
-            {sel && <div className="small muted">Editing {sel.name} (saving creates a new version; publish is explicit)</div>}
+            {sel && <div className="small muted">Editing {sel.name} (save/version/publish are explicit; graph save creates draft)</div>}
           </div>
           {sel && <div style={{display:'flex',flexDirection:'column',gap:8,marginTop:8}}>
             <div className="label">Run history</div>
@@ -244,7 +322,7 @@ export default function PlaybooksScreen() {
             {activeRun && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:8}}>
               <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
               <div className="small muted">Run: {activeRun.id}{activeRun.error ? ` · ${activeRun.error}` : ''}</div>
-              <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{(activeRun.stepStates||[]).map((s:any,i:number)=>{ const color=s.status==='succeeded'?'#16a34a':s.status==='failed'?'#dc2626':s.status==='waiting_approval'?'#ca8a04':s.status==='running'?'#2563eb':'#9ca3af'; return <div key={s.id||i} style={{minWidth:140,border:`1px solid ${color}`,borderRadius:10,padding:8,background:'var(--bg-2)'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||s.id}</div><div className="small" style={{color}}>{s.status}</div></div>; })}</div>
+              <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{(activeRun.stepStates||[]).map((s:any,i:number)=>{ const color=statusColor(s.status); return <div key={s.id||i} style={{minWidth:140,border:`1px solid ${color}`,borderRadius:10,padding:8,background:'var(--bg-2)'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||s.id}</div><div className="small" style={{color}}>{s.status}</div></div>; })}</div>
               {(activeRun.stepStates||[]).map((s:any)=><div key={s.id} style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>
                 <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><span style={{fontWeight:600}}>{s.title}</span> <span className="small muted">({s.kind})</span></div>{pill(s.status==='succeeded'?'good':s.status==='failed'?'bad':s.status==='waiting_approval'?'warn':'neutral', s.status)}</div>
                 {s.error && <div className="small" style={{color:'var(--danger)'}}>{s.error}</div>}

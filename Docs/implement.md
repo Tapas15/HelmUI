@@ -1,4 +1,4 @@
-﻿# Helm Backend Implementation Reference
+# Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items âœ… only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
@@ -168,7 +168,7 @@
 - [x] UI (Workflows screen): version selector/rollback, visual flow strip (visual/backend nodes + dep/order edges + live run status overlay), run timeline outputs/errors, failed-run "Suggest fix (draft)" action, explicit Publish button. (2026-12-08)
 - [x] Verification: API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS.
 - [ ] Physical sign-off P16-01 deferred by user.
-- [ ] OPEN (2026-12-08 user direction): React Flow (n8n-type) graph for ordered visual+non-visual nodes; drag/connect/redesign; save as NEW draft version.
+- [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
 - [ ] OPEN: Visual evidence view — recorded desktop/browser sample as video/screenshot flow linked to visual steps; live execution overlay shows step order/status.
 - [ ] OPEN: Non-visual nodes show skills/tools/backend actions with behind-the-scenes execution details (tool/action, redacted input, output/error, approval/action IDs, timestamps).
 

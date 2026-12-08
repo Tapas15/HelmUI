@@ -1,4 +1,4 @@
-﻿# Helm Backend API Evidence Log (book-apr.md)
+# Helm Backend API Evidence Log (book-apr.md)
 
 > **Role:** API-level verification/evidence log only. `implement.md` is the single source of truth for rules, memory, progress, and current status. Read `implement.md` first; update this file only with endpoint evidence (status, verification date, notes/issues).
 
@@ -228,3 +228,5 @@ Evidence (2026-12-08): migration  015_step15_workflow_recordings.sql applied; AP
 | POST | `/v1/playbooks/:id/versions/:version/publish` | Implemented | 2026-12-08: Step 16 smoke PASS | Explicit publish; prior versions remain selectable. |
 
 Evidence (2026-12-08): API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. Physical sign-off pending (user deferred).
+
+UI follow-up (2026-12-08): React Flow (@xyflow/react) n8n-style editor added in Workflows UI (drag/connect/add/remove nodes, node detail/status panel, save graph as NEW draft version via existing POST /v1/playbooks/:id/versions). Web typecheck PASS. Physical sign-off still pending.

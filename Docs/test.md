@@ -1,4 +1,4 @@
-﻿# Helm Backend Test Plan
+# Helm Backend Test Plan
 
 > **Purpose:** Manual and automated verification checklist for backend implementation steps.  
 > **Rule:** Mark items âœ… only when executed and verified with evidence (command, response, log, or screenshot reference). Record failures with issue notes.
@@ -297,7 +297,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | S16-01 | Graph payload API | Owner-scoped graph for playbook version: nodes by step kind (visual/non-visual), edges by dependsOn/order; backend-only => backend nodes only | PASS | 2026-12-08: `payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS (`GET /v1/playbooks/:id/graph?version=` returns nodes/edges/backendOnly; mixed visual+backend). |
-| S16-02 | Run-state mapping | Run step states map onto graph nodes by step id/status | PASS (UI/code) | Playbooks UI maps `activeRun.stepStates` onto graph nodes by step id and colors status (queued/running/succeeded/failed/waiting_approval). |
+| S16-02 | Run-state mapping | Run step states map onto graph nodes by step id/status | PASS (UI/code) | Playbooks UI maps `activeRun.stepStates` onto graph nodes by step id and colors status (queued/running/succeeded/failed/waiting_approval). React Flow editor also supports drag/connect/add/remove nodes and "Save graph as new draft" (new draft version, no auto-publish); web typecheck PASS (2026-12-08). |
 | S16-03 | Suggest fix draft version | Failed run creates NEW draft version with reason+proposed edits metadata; does not mutate published version; no permission/approval auto-expansion | PASS | Smoke: failed run -> `POST /v1/workflow-runs/:id/suggest-fix` created draft v2 (no publish), source v1 unchanged, suggestedFix metadata present. |
 | S16-04 | Publish immutability/rollback | Publish is explicit; selected version publish only; prior versions remain selectable | PASS (API/UI) | Smoke: `POST /v1/playbooks/:id/versions/:version/publish` explicit publish PASS. UI has version selector + Publish button; versions remain listable/selectable. |
 | S16-05 | Owner-scope/validation negatives | cross-user 404; missing 404; invalid 400 | PASS | Smoke: graph owner-scope 404, suggest-fix owner-scope 404, suggest-fix non-failed 409. |

@@ -1,4 +1,4 @@
-﻿
+
 ## 0. Backend installation and setup (do this first)
 
 **Goal:** get a clean backend skeleton running before implementing Â§1+ APIs. This is the required install/setup baseline.
@@ -666,6 +666,6 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [ ] Physical: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. Explicit sign-off required (deferred by user).
 
 ### 16.5 OPEN follow-ups (2026-12-08 user direction, no new step number)
-- [ ] Replace lightweight flow strip with React Flow (`@xyflow/react`) n8n-style graph: visual (desktop/browser) + non-visual (api/script/file/condition/approval/skill-tool) nodes, ordered edges, drag/reconnect/redesign, save as NEW draft version only.
+- [x] Replace lightweight flow strip with React Flow (`@xyflow/react`) n8n-style graph (2026-12-08): visual desktop/browser + non-visual api/script/file/condition/approval nodes, ordered/dep edges, drag + connect dependencies + add/remove node, node detail panel, live run-status overlay, Save graph as NEW draft version. Web typecheck PASS.
 - [ ] Show live execution overlay on graph (step running/succeeded/failed/waiting_approval) + node detail panel (output/error/evidence/video/screenshots).
 - [ ] Non-visual nodes show behind-the-scenes skill/tool execution: tool/action name, redacted input summary, output/error, approval/action IDs, timestamps.
