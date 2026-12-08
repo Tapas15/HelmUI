@@ -421,6 +421,9 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         full += tail;
         if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta: tail });
       }
+      if (finalStatus === 'succeeded') {
+        await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Run succeeded', buttons: [{ id: 'save-run-playbook', label: 'Save as playbook', variant: 'primary', prompt: `save run ${String((latest as any)?.id || (run as any).id)} as playbook` }, { id: 'open-workflows', label: 'Open Workflows', openSection: 'workflow' }] } });
+      }
       await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
 
       if (wantsStream) {
