@@ -215,7 +215,9 @@ export default function PlaybooksScreen() {
         if (session.mode === 'browser') input.browserSessionId = session.id;
         if (session.mode === 'desktop') input.desktopSessionId = session.id;
       }
-      const r = await api.post<{run:WorkflowRunDto}>(`/v1/playbooks/${sel.id}/runs`, { input });
+      const body:any = { input };
+      if (selectedVersion) body.version = Number(selectedVersion);
+      const r = await api.post<{run:WorkflowRunDto}>(`/v1/playbooks/${sel.id}/runs`, body);
       setActiveRun(r.run); watchRun(r.run.id); await loadRuns(sel.id);
     } catch(e:any){ setErr(e?.message||'Run failed'); } finally { setBusy(false); }
   };
@@ -340,7 +342,7 @@ export default function PlaybooksScreen() {
           <div className="row" style={{gap:8,flexWrap:'wrap'}}>
             {sel ? <Btn primary icon={Save} disabled={busy} onClick={()=>void saveVersion()}>Save version</Btn> : <Btn primary icon={Save} disabled={busy} onClick={()=>void saveNew()}>Create playbook</Btn>}
             {sel && <label className="small muted">Run session <select className="input" style={{width:260,display:'inline-block'}} value={runSessionId} onChange={e=>setRunSessionId(e.target.value)}><option value="">No session (API-only steps)</option>{sessions.map(s => <option key={s.id} value={s.id}>{s.mode} · {s.title || s.id} · {s.status}</option>)}</select></label>}
-            {sel && <Btn icon={Play} disabled={busy || !sel.latestVersion} onClick={()=>void runPlaybook()}>Run</Btn>}
+            {sel && <Btn icon={Play} disabled={busy || !(selectedVersion || sel.latestVersion)} onClick={()=>void runPlaybook()}>Run</Btn>}
             {sel && <Btn ghost icon={RefreshCw} disabled={busy} onClick={()=>{ void loadRuns(sel.id); if(selectedVersion) void loadGraph(sel.id, Number(selectedVersion)); void loadVersions(sel.id, Number(selectedVersion)||undefined); }}>Refresh runs</Btn>}
             {sel && <div className="small muted">Editing {sel.name} (save/version/publish are explicit; graph save creates draft). Browser/desktop steps use selected session when step input has no sessionId.</div>}
           </div>
