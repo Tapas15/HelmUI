@@ -49,7 +49,7 @@ export type UiCard =
   | { kind: 'text'; text: string }
   | { kind: 'choice'; title: string; options: { id: string; label: string; description?: string }[]; selectedId?: string }
   | { kind: 'form'; title: string; submitLabel?: string; fields: { name: string; label: string; type?: 'text' | 'email' | 'number' | 'textarea'; placeholder?: string; required?: boolean }[]; values?: Record<string,string> }
-  | { kind: 'buttons'; title?: string; buttons: { id: string; label: string; variant?: 'primary' | 'secondary' | 'danger'; prompt?: string }[] }
+  | { kind: 'buttons'; title?: string; buttons: { id: string; label: string; variant?: 'primary' | 'secondary' | 'danger'; prompt?: string; openSection?: Section }[] }
   | { kind: 'table'; title?: string; columns: string[]; rows: (string|number|boolean|null)[][] }
   | { kind: 'chart'; title?: string; chartType?: 'bar' | 'line'; labels: string[]; values: number[] }
   | { kind: 'progress'; title: string; value: number; max?: number; status?: string; detail?: string }

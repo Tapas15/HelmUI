@@ -356,6 +356,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
+      await pushCard({ type: 'ui', card: { kind: 'buttons', title: `Playbook ${created ? 'started' : 'reused'}: ${match.name} (v${ver.version})`, buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }] } });
       return { handled: true, text: `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${run.id}\nStatus: ${run.status}\nOpen Workflows to watch live timeline/evidence.` };
     };
 

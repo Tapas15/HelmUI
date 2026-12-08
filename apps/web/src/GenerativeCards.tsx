@@ -28,7 +28,7 @@ export function UiCardView({ card, messageId }: { card: UiCard; messageId: strin
     return <Card style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
       {card.title && <div style={{fontWeight:600}}>{card.title}</div>}
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>sendMessage(b.prompt || b.label)}>{b.label}</Btn>)}
+        {card.buttons.map(b => <Btn key={b.id} small primary={b.variant==='primary'} danger={b.variant==='danger'} onClick={()=>{ if ((b as any).openSection) (useStore.getState() as any).navigate?.((b as any).openSection); else sendMessage(b.prompt || b.label); }}>{b.label}</Btn>)}
       </div>
     </Card>;
   }
