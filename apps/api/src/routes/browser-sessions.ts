@@ -144,6 +144,7 @@ browserRouter.get("/sessions/:id/screenshot", requireAuth, async (req, res, next
     const wf = await workerFetch(`/sessions/${encodeURIComponent(session.id)}/screenshot`);
     if (!wf.ok) return res.status(wf.status).json(wf.body);
     await appendEvent(session.userId, session.id, "screenshot", "Screenshot captured");
+    try { await captureAutoBrowserAction({ userId: session.userId, sessionId: session.id, action: { action: "screenshot" }, result: { ok: true, contentType: (wf as any).contentType || "image/png" }, ok: true }); } catch {}
     res.setHeader("Content-Type", (wf as any).contentType || "image/png");
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).send(wf.body as Buffer);
