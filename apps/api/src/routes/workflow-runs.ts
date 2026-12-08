@@ -134,3 +134,24 @@ workflowRunsRouter.post("/:id/suggest-fix", requireAuth, validateBody(suggestFix
     res.status(201).json({ draftVersion: { id: row.id, playbookId: row.playbookId, version: row.version, status: row.status, name: row.name, stepsCount: steps.length, sourceRunId: run.id, sourceVersion: ver.version }, published: false });
   } catch (err) { next(err); }
 });
+
+workflowRunsRouter.post("/:id/save-playbook", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const run = await getOwnedRun(userId, String(req.params.id));
+    if (run.status !== "succeeded") throw new AppError({ code: "invalid_state", message: "Save as playbook is available for succeeded runs", status: 409, retryable: false });
+    const pb = await getOwnedPlaybook(userId, run.playbookId);
+    const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+    if (!ver) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+    const now = new Date();
+    const playbookId = newId("pb");
+    const name = `${ver.name || pb.name} (from run)`.slice(0, 240);
+    const description = ver.description || pb.description || `Saved from successful run ${run.id}`;
+    const steps = (Array.isArray(ver.steps) ? ver.steps : []).map((s:any, i:number) => ({ ...(s && typeof s === "object" ? s : {}), id: String(s?.id || `step_${i+1}`) }));
+    await getDb().insert(playbooks).values({ id: playbookId, userId, name, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now, updatedAt: now } as any);
+    const versionRow = { id: newId("pbv"), playbookId, userId, version: 1, name, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true }, createdAt: now };
+    await getDb().insert(playbookVersions).values(versionRow as any);
+    cacheDel(playbookCacheKey(userId));
+    res.status(201).json({ playbook: { id: playbookId, name, latestVersion: 1 }, version: { id: versionRow.id, playbookId, version: 1, status: "draft", stepsCount: steps.length }, sourceRunId: run.id, saved: true });
+  } catch (err) { next(err); }
+});

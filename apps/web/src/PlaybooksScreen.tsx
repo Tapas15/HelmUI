@@ -162,6 +162,22 @@ export default function PlaybooksScreen() {
 
   const publishVersion = async () => { if (!sel || !selectedVersion) return; setBusy(true); setErr(''); try { await api.post(`/v1/playbooks/${sel.id}/versions/${selectedVersion}/publish`, {}); await loadVersions(sel.id, Number(selectedVersion)); await load(); } catch(e:any){ setErr(e?.message||'Publish failed'); } finally { setBusy(false); } };
   const suggestFix = async () => { if (!activeRun || activeRun.status !== 'failed') return; setBusy(true); setErr(''); try { const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/suggest-fix`, { note: 'Suggested fix from failed run (manual review required).' }); await load(); if (sel) { await loadVersions(sel.id, r?.draftVersion?.version); await pickVersion(sel.id, r?.draftVersion?.version); } } catch(e:any){ setErr(e?.message||'Suggest fix failed'); } finally { setBusy(false); } };
+
+  const saveRunAsPlaybook = async () => {
+    if (!activeRun || activeRun.status !== 'succeeded') return;
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/save-playbook`, {});
+      await load();
+      const pbId = r?.playbook?.id;
+      if (pbId) {
+        const pb = await api.get<{playbook:PlaybookDto}>(`/v1/playbooks/${pbId}`);
+        await pick(pb.playbook);
+        setRecMsg(`Saved run as draft playbook ${r?.playbook?.name || pbId} v${r?.version?.version || 1}.`);
+      }
+    } catch(e:any) { setErr(e?.message||'Save run as playbook failed'); }
+    finally { setBusy(false); }
+  };
   const remove = async (id:string) => { if (!window.confirm('Delete playbook?')) return; setBusy(true); setErr(''); try { await api.delete(`/v1/playbooks/${id}`); if (sel?.id===id) { setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setRuns([]); setActiveRun(null); setRunEvents([]); try { esRef.current?.close(); } catch {} } await load(); } catch(e:any){ setErr(e?.message||'Delete failed'); } finally { setBusy(false); } };
 
   const setStep = (i:number, patch:Partial<PlaybookStepDto>) => {
@@ -326,7 +342,7 @@ export default function PlaybooksScreen() {
               <div className="small muted">v{r.playbookVersion} · {new Date(r.createdAt).toLocaleString()}</div>
             </div>) : <div className="small muted">No runs yet.</div>}
             {activeRun && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:8}}>
-              <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
+              <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='succeeded' && <Btn small icon={Save} disabled={busy} onClick={()=>void saveRunAsPlaybook()}>Save as playbook</Btn>}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
               <div className="small muted">Run: {activeRun.id}{activeRun.error ? ` · ${activeRun.error}` : ''}</div>
               <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{(activeRun.stepStates||[]).map((s:any,i:number)=>{ const color=statusColor(s.status); return <div key={s.id||i} style={{minWidth:140,border:`1px solid ${color}`,borderRadius:10,padding:8,background:'var(--bg-2)'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||s.id}</div><div className="small" style={{color}}>{s.status}</div></div>; })}</div>
               {(activeRun.stepStates||[]).map((s:any)=><div key={s.id} style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>

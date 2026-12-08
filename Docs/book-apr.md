@@ -210,6 +210,7 @@ Evidence (2026-12-08): migration `0014_step14_workflow_runs.sql` applied; web ty
 Follow-up (2026-12-08): chat playbook fast-path now uses in-memory cache read/set for playbook lookup + selected version (TTL 30s) with DB fallback; invalidation remains wired on playbook/version/recording changes. API typecheck/build PASS. Redis still not added.
 Follow-up (2026-12-08): fast-path now also polls workflow run status and emits chat progress/final-status deltas (deterministic; no LLM planning). API typecheck PASS; Step 14/15/16 smokes PASS (21/21, 17/17, 14/14).
 Follow-up (2026-12-08): deterministic runner expanded for common browser/desktop recorded actions (browser navigate/read/screenshot/input; desktop observe/open_url/wait/wait_for/click/type/key/scroll/move/drag/screenshot); unsupported actions return explicit no-fake-replay note. Playbooks list endpoint now uses in-memory cache read/set (TTL 30s) with existing invalidation. API typecheck/build PASS; Step 13/14/15/16 smokes PASS (10/10,21/21,17/17,14/14).
+Follow-up (2026-12-08): added manual "Save as playbook" from succeeded workflow run (POST /v1/workflow-runs/:id/save-playbook, owner-scoped, draft only) + Workflows UI button. Manual API smoke PASS (201 success, 404 owner-scope, 409 failed run).
 
 ## Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
 
