@@ -236,6 +236,36 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop screenshot failed (${r.status})` };
       return { ok: true, output: { action, result: { ok: true, note: "Screenshot captured (binary response not stored in run output)." } } };
     }
+    if (action === "launch") {
+      const r = await kdeControl("/launch", { method: "POST", body: JSON.stringify({ command: input.command || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop launch failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "bash") {
+      const r = await kdeControl("/bash", { method: "POST", body: JSON.stringify({ command: input.command || "", timeout: input.timeout ?? 30 }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop bash failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "window_focus") {
+      const r = await kdeControl("/window/focus", { method: "POST", body: JSON.stringify({ id: input.window_id || input.id, name: input.window_name || input.name }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop window_focus failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "windows") {
+      const r = await kdeControl("/windows");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop windows failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "clipboard_get") {
+      const r = await kdeControl("/clipboard");
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop clipboard_get failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
+    if (action === "clipboard_set") {
+      const r = await kdeControl("/clipboard", { method: "POST", body: JSON.stringify({ text: input.text || "" }) });
+      if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop clipboard_set failed (${r.status})` };
+      return { ok: true, output: { action, result: r.body } };
+    }
     return { ok: true, output: { note: `Desktop action '${action}' not supported in deterministic runner (no fake replay).`, input } };
   }
   return { ok: true, output: { note: `Unknown step kind '${kind}' treated as no-op.` } };
