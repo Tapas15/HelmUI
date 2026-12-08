@@ -208,6 +208,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 Evidence (2026-12-08): migration `0014_step14_workflow_runs.sql` applied; web typecheck PASS; API typecheck PASS (after `workflow-runs.ts` typing fix); API build PASS; smoke `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS. Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 smoke PASS. Physical sign-off pending.
 
 Follow-up (2026-12-08): chat playbook fast-path now uses in-memory cache read/set for playbook lookup + selected version (TTL 30s) with DB fallback; invalidation remains wired on playbook/version/recording changes. API typecheck/build PASS. Redis still not added.
+Follow-up (2026-12-08): fast-path now also polls workflow run status and emits chat progress/final-status deltas (deterministic; no LLM planning). API typecheck PASS; Step 14/15/16 smokes PASS (21/21, 17/17, 14/14).
 
 ## Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
 

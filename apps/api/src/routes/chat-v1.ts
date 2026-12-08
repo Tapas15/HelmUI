@@ -16,7 +16,7 @@ import { ensureAutoRecording } from "../lib/auto-record.js";
 import { cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
 import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
 import { playbookVersions, playbooks } from "../db/schema.js";
-import { startWorkflowRun } from "../lib/workflow-runs.js";
+import { startWorkflowRun, getOwnedRun, runDto } from "../lib/workflow-runs.js";
 
 export const chatV1Router = Router();
 
@@ -328,7 +328,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
     };
 
-    const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string }> => {
+    const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
       const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
@@ -356,13 +356,65 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
       if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
       const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
-      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String(run.status)], ['Mode', 'deterministic fast path']] } });
+      await pushCard({ type: 'ui', card: { kind: 'table', title: `Workflow run ${created ? 'started' : 'reused'}`, columns: ['Field', 'Value'], rows: [['Playbook', match.name], ['Version', `v${ver.version} (${ver.status})`], ['Run', String(run.id)], ['Status', String((run as any).status)], ['Mode', 'deterministic fast path']] } });
       await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Workflow actions', buttons: [{ id: 'open-workflows', label: 'Open Workflows', variant: 'primary', openSection: 'workflow' }, { id: 'run-again', label: 'Run again', prompt: `run ${match.name}` }] } });
-      return { handled: true, text: `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${run.id}\nStatus: ${run.status}\nOpen Workflows to watch live timeline/evidence.` };
+
+      const terminal = new Set(['succeeded','failed','cancelled']);
+      const base = `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${(run as any).id}\nOpen Workflows to watch live timeline/evidence.`;
+      full = base + `\nStatus: ${(run as any).status}`;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: full });
+        await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+      }
+
+      const started = Date.now();
+      let last = String((run as any).status || '');
+      let latest: any = run;
+      while (Date.now() - started < 60_000) {
+        const row = await getOwnedRun(userId, String((run as any).id));
+        latest = runDto(row as any);
+        const stepStates = Array.isArray(latest.stepStates) ? latest.stepStates : [];
+        const done = stepStates.filter((s:any)=>['succeeded','failed','skipped','cancelled'].includes(String(s?.status))).length;
+        const running = stepStates.find((s:any)=>s?.status==='running') || stepStates.find((s:any)=>s?.status==='waiting_approval') || null;
+        const line = `Status: ${latest.status} (${done}/${stepStates.length}${running ? `, current: ${running.title||running.id} ${running.status}` : ''})`;
+        if (line !== last) {
+          last = line;
+          const delta = `\n${line}`;
+          full += delta;
+          if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta });
+          await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+        }
+        if (terminal.has(String(latest.status))) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+
+      const finalStatus = String((latest as any)?.status || (run as any)?.status || 'running');
+      if (!last.includes(finalStatus)) {
+        const tail = `\nFinal status: ${finalStatus}`;
+        full += tail;
+        if (wantsStream) emit('message.delta', { runId, assistantMessageId, delta: tail });
+      }
+      await getDb().update(threadMessages).set({ text: full, cards, updatedAt: new Date() }).where(eq(threadMessages.id, assistantMessageId));
+
+      if (wantsStream) {
+        await finalize('succeeded', full);
+        emit('message.completed', { runId, assistantMessageId, text: full, cards });
+        emit('run.completed', { runId, status: 'succeeded' });
+        res.end();
+        return { handled: true, done: true, text: full };
+      }
+      await finalize('succeeded', full);
+      res.status(201).json({ run: { id: runId, status: 'succeeded', threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: 'assistant', text: full, cards } });
+      return { handled: true, done: true, text: full };
     };
 
     const fast = await tryPlaybookFastPath();
     if (fast.handled) {
+      if ((fast as any).done) return;
       const text = fast.text || "Done.";
       full = text;
       if (wantsStream) {
