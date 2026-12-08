@@ -61,6 +61,18 @@ export async function captureAutoDesktopAction(args: { userId: string; sessionId
   } catch { /* best-effort */ }
 }
 
+export async function captureAutoBrowserAction(args: { userId: string; sessionId: string; action: Record<string, unknown>; result?: unknown; ok?: boolean }) {
+  try {
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, args.sessionId), eq(browserSessions.userId, args.userId))).limit(1);
+    if (!session || session.mode !== "browser") return;
+    const rec = await ensureAutoRecording({ userId: args.userId, sessionId: args.sessionId, sessionMode: "browser", sessionTitle: session.title, sessionUrl: session.url });
+    const events = Array.isArray((rec as any).events) ? [...((rec as any).events as any[])] : [];
+    events.push(redact({ ts: new Date().toISOString(), type: "browser_action", action: args.action, ok: args.ok ?? true, result: typeof args.result === "object" ? args.result : { value: args.result } }) as any);
+    const capped = events.slice(-300);
+    await getDb().update(workflowRecordings).set({ events: capped as any, updatedAt: new Date() }).where(eq(workflowRecordings.id, (rec as any).id));
+  } catch { /* best-effort */ }
+}
+
 function stepFromBrowserEvent(ev: any, i: number) {
   const kind = String(ev?.kind || "event");
   const meta = (ev?.metadata && typeof ev.metadata === "object") ? ev.metadata : {};
@@ -109,13 +121,27 @@ export async function finalizeAutoRecordingForSession(args: { userId: string; se
         steps = events.slice(0,100).map((ev:any,i:number)=>({ id:`step_${i+1}`, kind:"desktop", title:String(ev?.action?.type || ev?.type || "desktop action"), inputs: redact(ev?.action || {}), dependsOn:[], successCriteria:"", errorPolicy:"fail", requiresApproval:false, evidence:[{type:"desktop_event", ts:ev?.ts||null}] }));
       }
     } else {
-      const where = [eq(browserSessionEvents.sessionId, args.sessionId), eq(browserSessionEvents.userId, args.userId), gte(browserSessionEvents.createdAt, rec.startedAt)];
-      const rows = await getDb().select().from(browserSessionEvents).where(and(...where)).orderBy(asc(browserSessionEvents.createdAt)).limit(500);
-      const keepKinds = new Set(["navigated","input","screenshot","read"]);
-      const filtered = rows.filter((r) => keepKinds.has(r.kind));
-      steps = filtered.map((r,i)=> stepFromBrowserEvent({ id:r.id, kind:r.kind, title:r.title, detail:r.detail, metadata:r.metadata, createdAt:r.createdAt.toISOString() }, i));
-      evidence = filtered.map((r)=>({ type:"browser_event", eventId:r.id, kind:r.kind, ts:r.createdAt.toISOString(), detail:redact(r.detail||"") }));
-      events = filtered.map((r)=> redact({ id:r.id, kind:r.kind, title:r.title, detail:r.detail, metadata:r.metadata, createdAt:r.createdAt.toISOString() }) as any);
+      // Prefer direct captured browser actions when present (deterministic replay-friendly).
+      const actionEvents = (Array.isArray(rec.events) ? (rec.events as any[]) : []).filter((e:any)=>e?.type === "browser_action");
+      if (actionEvents.length) {
+        steps = actionEvents.slice(0,200).map((ev:any,i:number)=>{
+          const a = (ev?.action && typeof ev.action === 'object') ? ev.action : {};
+          const action = String((a as any).action || (a as any).type || 'action');
+          const inputs: Record<string, unknown> = { action };
+          for (const k of ['url','x','y','text','key','deltaY','ms','selector','value']) if ((a as any)[k] !== undefined) inputs[k] = redact((a as any)[k]);
+          return { id:`step_${i+1}`, kind:'browser', title: action==='navigate' ? `Navigate to ${String((a as any).url||'page').slice(0,70)}` : `Browser ${action}`, inputs, dependsOn:[], successCriteria:'', errorPolicy:'fail', requiresApproval:false, evidence:[{type:'browser_action', ts: ev?.ts || null, action }] };
+        });
+        evidence = actionEvents.slice(0,200).map((ev:any)=>({ type:'browser_action', ts: ev?.ts || null, action: redact(ev?.action || {}) }));
+        events = actionEvents.map(redact);
+      } else {
+        const where = [eq(browserSessionEvents.sessionId, args.sessionId), eq(browserSessionEvents.userId, args.userId), gte(browserSessionEvents.createdAt, rec.startedAt)];
+        const rows = await getDb().select().from(browserSessionEvents).where(and(...where)).orderBy(asc(browserSessionEvents.createdAt)).limit(500);
+        const keepKinds = new Set(["navigated","input","screenshot","read"]);
+        const filtered = rows.filter((r) => keepKinds.has(r.kind));
+        steps = filtered.map((r,i)=> stepFromBrowserEvent({ id:r.id, kind:r.kind, title:r.title, detail:r.detail, metadata:r.metadata, createdAt:r.createdAt.toISOString() }, i));
+        evidence = filtered.map((r)=>({ type:"browser_event", eventId:r.id, kind:r.kind, ts:r.createdAt.toISOString(), detail:redact(r.detail||"") }));
+        events = filtered.map((r)=> redact({ id:r.id, kind:r.kind, title:r.title, detail:r.detail, metadata:r.metadata, createdAt:r.createdAt.toISOString() }) as any);
+      }
     }
     const hasMeaningful = steps.length > 0 || evidence.length > 0 || events.length > 0;
     if (!steps.length) steps = [{ id:"step_1", kind: args.sessionMode, title:"Review auto-recorded session", inputs:{}, dependsOn:[], successCriteria:"", errorPolicy:"fail", requiresApproval:false, evidence:[] }];

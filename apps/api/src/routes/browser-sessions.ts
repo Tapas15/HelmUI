@@ -3,7 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
-import { ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
+import { captureAutoBrowserAction, ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
 import { workerFetch } from "../lib/browser-worker.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -123,6 +123,7 @@ browserRouter.post("/sessions/:id/navigate", requireAuth, validateBody(navigateS
     const ws: any = (wf.body as any).session || {};
     await getDb().update(browserSessions).set({ url: ws.url || body.url, title: ws.title || "Browser session", status: ws.status || "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
     await appendEvent(userId, id, "navigated", "Navigated", ws.url || body.url, { actor: body.actor || "agent" });
+    try { await captureAutoBrowserAction({ userId, sessionId: id, action: { action: "navigate", url: body.url }, result: wf.body, ok: true }); } catch {}
     res.json({ session: toDto(await getOwnedSession(userId, id)) });
   } catch (err) { next(err); }
 });
@@ -160,6 +161,7 @@ browserRouter.post("/sessions/:id/input", requireAuth, validateBody(inputSchema)
     const ws: any = (wf.body as any).session || {};
     await getDb().update(browserSessions).set({ url: ws.url || session.url, title: ws.title || session.title, status: ws.status || session.status, updatedAt: new Date() }).where(eq(browserSessions.id, id));
     await appendEvent(userId, id, "input", "Input applied", body.type, { input: body, actor: body.actor || "agent" });
+    try { await captureAutoBrowserAction({ userId, sessionId: id, action: { action: body.type, ...body }, result: wf.body, ok: true }); } catch {}
     res.json({ session: toDto(await getOwnedSession(userId, id)) });
   } catch (err) { next(err); }
 });
