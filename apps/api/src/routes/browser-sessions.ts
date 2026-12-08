@@ -19,13 +19,16 @@ const createSchema = z.object({
 
 const navigateSchema = z.object({ url: z.string().url(), actor: z.enum(["human", "agent"]).optional() }).strict();
 const inputSchema = z.object({
-  type: z.enum(["click", "text", "key", "scroll", "wait"]),
+  type: z.enum(["click", "text", "key", "scroll", "wait", "select", "navigate_back", "navigate_forward"]),
   x: z.number().optional(),
   y: z.number().optional(),
   text: z.string().max(10000).optional(),
   key: z.string().max(64).optional(),
   deltaY: z.number().optional(),
   ms: z.number().int().min(0).max(30000).optional(),
+  selector: z.string().max(2000).optional(),
+  value: z.string().max(10000).optional(),
+  url: z.string().url().optional(),
   actor: z.enum(["human", "agent"]).optional(),
 }).strict();
 const controlSchema = z.object({ action: z.enum(["take_control", "return_to_agent"]) }).strict();

@@ -84,6 +84,15 @@ export default function PlaybooksScreen() {
   };
   const loadRecordings = async () => { try { const r = await api.get<{recordings:WorkflowRecordingDto[]}>('/v1/workflow-recordings'); setRecordings(r.recordings||[]); const active = (r.recordings||[]).find(x=>x.status==='recording'); if (active) setActiveRec(active); } catch {} };
   useEffect(() => { void load(); void loadSessions(); void loadRecordings(); }, []);
+  useEffect(() => {
+    if (runSessionId) return;
+    const needsDesktop = steps.some(s=>s.kind==='desktop');
+    const needsBrowser = steps.some(s=>s.kind==='browser');
+    const want = needsDesktop ? 'desktop' : needsBrowser ? 'browser' : '';
+    if (!want) return;
+    const match = sessions.find((s:any)=>s.mode===want && s.status!=='closed' && s.status!=='error');
+    if (match) setRunSessionId(match.id);
+  }, [steps, sessions, runSessionId]);
 
   const loadRuns = async (playbookId: string) => {
     try { const r = await api.get<{runs:WorkflowRunDto[]}>(`/v1/playbooks/${playbookId}/runs`); setRuns(r.runs || []); } catch(e:any){ setErr(e?.message||'Failed to load runs'); }
@@ -323,6 +332,11 @@ export default function PlaybooksScreen() {
             {selectedStep && <div className="row" style={{gap:8}}>
               <select className="input" aria-label="Selected step kind" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }} style={{maxWidth:160}}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select>
               <input className="input" aria-label="Selected step title" value={selectedStep.title} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{title:e.target.value}); }} placeholder="Step title" style={{flex:1}} />
+            </div>}
+            {selectedStep && <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+              <label className="small muted">Action <input className="input" style={{width:180}} value={String((selectedStep.inputs as any)?.action || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), action:e.target.value}} as any); }} placeholder="navigate/click/type..." /></label>
+              <label className="small muted">URL <input className="input" style={{width:260}} value={String((selectedStep.inputs as any)?.url || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), url:e.target.value}} as any); }} placeholder="https://..." /></label>
+              <label className="small muted">Session ID <input className="input" style={{width:260}} value={String((selectedStep.inputs as any)?.sessionId || (selectedStep.inputs as any)?.browserSessionId || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), sessionId:e.target.value}} as any); }} placeholder="optional (uses Run session)" /></label>
             </div>}
             {selectedStep?.inputs && Object.keys(selectedStep.inputs).length > 0 && <details><summary className="small muted">Step inputs / action</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStep.inputs, null, 2).slice(0,1600)}</pre></details>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
