@@ -159,7 +159,7 @@
 - [x] Minimal UI: Workflows screen has Record demo -> draft playbook (select desktop/browser session, start/stop recording, recordings list, generate draft -> saves draft version + loads into editor). (2026-12-08)
 - [ ] Physical sign-off P15-01 (deferred by user): record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft.
 - [ ] OPEN (2026-12-08 user direction): Automatic recording by default for daily desktop/browser task runs (no manual "start recording" required for normal work); system creates/saves draft playbook candidates automatically. Manual "save/create playbook" remains available for special cases.
-- [ ] OPEN: User can delete auto/manual recordings and draft playbooks/versions safely (owner-scoped).
+- [x] OPEN (2026-12-08): Owner-scoped delete APIs/UI exist for recordings and playbook versions (playbook delete already existed). Auto-record finalize now skips creating junk draft playbooks when no meaningful events/evidence were captured (marks recording stopped with `skippedEmptyDraft`).
 - [ ] OPEN: Recording capture must map to executable deterministic steps where supported (desktop control-path actions, browser navigate/input/tool steps); unsupported actions stay review-required with evidence (no fake replay).
 
 ### Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)

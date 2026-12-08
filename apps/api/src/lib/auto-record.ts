@@ -117,8 +117,15 @@ export async function finalizeAutoRecordingForSession(args: { userId: string; se
       evidence = filtered.map((r)=>({ type:"browser_event", eventId:r.id, kind:r.kind, ts:r.createdAt.toISOString(), detail:redact(r.detail||"") }));
       events = filtered.map((r)=> redact({ id:r.id, kind:r.kind, title:r.title, detail:r.detail, metadata:r.metadata, createdAt:r.createdAt.toISOString() }) as any);
     }
+    const hasMeaningful = steps.length > 0 || evidence.length > 0 || events.length > 0;
     if (!steps.length) steps = [{ id:"step_1", kind: args.sessionMode, title:"Review auto-recorded session", inputs:{}, dependsOn:[], successCriteria:"", errorPolicy:"fail", requiresApproval:false, evidence:[] }];
     steps = steps.slice(0,100).map((s:any,i:number)=>({ ...s, id:s.id || `step_${i+1}` }));
+
+    // Skip junk draft when nothing meaningful was captured.
+    if (!hasMeaningful) {
+      await getDb().update(workflowRecordings).set({ status: "stopped", stoppedAt: now, source, events: events as any, evidence: evidence as any, error: null, updatedAt: new Date(), metadata: { ...(rec.metadata as any || {}), auto: true, finalizedReason: args.reason || "session_closed", skippedEmptyDraft: true } as any }).where(eq(workflowRecordings.id, rec.id));
+      return { recordingId: rec.id, skipped: "empty" };
+    }
 
     // auto-save draft playbook version
     const pbId = newId("pb");

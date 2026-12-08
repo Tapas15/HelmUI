@@ -633,7 +633,7 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 
 ### 15.7 OPEN follow-ups (2026-12-08 user direction, no new step number)
 - [ ] Automatic recording default: capture daily desktop/browser work sessions into draft playbook candidates without manual record button; keep manual Start/Stop/Save for special cases.
-- [ ] Auto-saved recordings become editable draft playbook versions with evidence (video/screenshots/events); never auto-publish; user can delete recording/playbook/version.
+- [x] Auto-saved recordings become editable draft playbook versions with evidence (video/screenshots/events); never auto-publish; user can delete recording/playbook/version (owner-scoped APIs/UI). (2026-12-08)
 - [ ] Deterministic mapping first: supported actions -> executable step inputs (desktop control actions, browser navigate/input/tool calls); unsupported -> review-required step with evidence (no fake replay).
 
 ## 16. Visual Flow + Safe Manual Improvement (Plan post-Step-12 extension / Step 16) — PREPARED (2026-12-08)
