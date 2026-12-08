@@ -49,6 +49,28 @@ export async function ensureAutoRecording(args: { userId: string; sessionId: str
   return row as any as Rec;
 }
 
+export async function cleanupStaleAutoRecordingsForUser(userId: string, maxAgeMinutes = 30, limit = 50) {
+  const cutoff = new Date(Date.now() - (Math.max(5, maxAgeMinutes) * 60_000));
+  const rows = await getDb().select().from(workflowRecordings)
+    .where(and(eq(workflowRecordings.userId, userId), eq(workflowRecordings.status, "recording")))
+    .orderBy(desc(workflowRecordings.createdAt)).limit(limit);
+  let closed = 0;
+  for (const rec of rows) {
+    try {
+      if (rec.startedAt > cutoff) continue;
+      if (!rec.sessionId) continue;
+      const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, rec.sessionId), eq(browserSessions.userId, userId))).limit(1);
+      const sessionClosed = !session || session.status === "closed" || session.status === "error";
+      const tooOld = rec.startedAt <= cutoff;
+      if (sessionClosed || tooOld) {
+        await finalizeAutoRecordingForSession({ userId, sessionId: rec.sessionId, sessionMode: rec.sessionMode as any, reason: sessionClosed ? "stale_session_closed" : "stale_timeout" });
+        closed++;
+      }
+    } catch {}
+  }
+  return { checked: rows.length, closed };
+}
+
 export async function captureAutoDesktopAction(args: { userId: string; sessionId: string; action: Record<string, unknown>; result?: unknown; ok?: boolean }) {
   try {
     const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, args.sessionId), eq(browserSessions.userId, args.userId))).limit(1);

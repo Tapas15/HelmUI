@@ -8,6 +8,7 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
+import { cleanupStaleAutoRecordingsForUser } from "../lib/auto-record.js";
 
 export const workflowRecordingsRouter = Router();
 
@@ -249,6 +250,7 @@ workflowRecordingsRouter.post("/:id/stop", requireAuth, async (req, res, next) =
 workflowRecordingsRouter.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
+    try { await cleanupStaleAutoRecordingsForUser(userId); } catch {}
     const rows = await getDb().select().from(workflowRecordings).where(eq(workflowRecordings.userId, userId)).orderBy(desc(workflowRecordings.createdAt)).limit(100);
     res.json({ recordings: rows.map(recDto) });
   } catch (err) { next(err); }
