@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
+import { captureAutoDesktopAction, ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -129,6 +130,7 @@ computerSessionsRouter.post("/sessions", requireAuth, validateBody(createSchema)
     } else if (wake.status !== 503) {
       await getDb().update(browserSessions).set({ status: "error", lastError: (wake.body as any)?.error || { code: "kde_error", message: "KDE control unavailable", retryable: true }, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
     }
+    try { await ensureAutoRecording({ userId, sessionId: row.id, sessionMode: "desktop", sessionTitle: row.title, sessionUrl: row.url }); } catch {}
     res.status(201).json({ session: toDto(await getOwnedSession(userId, row.id)) });
   } catch (err) { next(err); }
 });
@@ -224,6 +226,7 @@ computerSessionsRouter.post("/sessions/:id/action", requireAuth, validateBody(ac
     }
     if (!r.ok) return res.status(r.status).json(r.body);
     await appendEvent(userId, id, "input", "Desktop action applied", body.type, { action: body });
+    try { await captureAutoDesktopAction({ userId, sessionId: id, action: body, result: r.body, ok: true }); } catch {}
     await getDb().update(browserSessions).set({ status: "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, id));
     res.json({ ok: true, session: toDto(await getOwnedSession(userId, id)), result: r.body });
   } catch (err) { next(err); }
@@ -249,6 +252,7 @@ async function closeOwnedDesktopSession(userId: string, id: string) {
   const now = new Date();
   await getDb().update(browserSessions).set({ status: "closed", controlState: "agent", closedAt: now, updatedAt: now }).where(eq(browserSessions.id, id));
   await appendEvent(userId, id, "closed", "Desktop session closed");
+  try { await finalizeAutoRecordingForSession({ userId, sessionId: id, sessionMode: "desktop", reason: "session_closed" }); } catch {}
   return getOwnedSession(userId, id);
 }
 

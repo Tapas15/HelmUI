@@ -705,3 +705,27 @@ export const connectionAuthStatesRelations = relations(connectionAuthStates, ({ 
   user: one(users, { fields: [connectionAuthStates.userId], references: [users.id] }),
   connection: one(connections, { fields: [connectionAuthStates.connectionId], references: [connections.id] }),
 }));
+
+export const workflowRecordings = pgTable("workflow_recordings", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: varchar("session_id", { length: 64 }).references(() => browserSessions.id, { onDelete: "set null" }),
+  sessionMode: varchar("session_mode", { length: 32 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("recording"),
+  name: varchar("name", { length: 240 }).notNull(),
+  source: jsonb("source").$type<Record<string, unknown>>().notNull().default({}),
+  events: jsonb("events").$type<Record<string, unknown>[]>().notNull().default([]),
+  evidence: jsonb("evidence").$type<Record<string, unknown>[]>().notNull().default([]),
+  draftPlaybookId: varchar("draft_playbook_id", { length: 64 }).references(() => playbooks.id, { onDelete: "set null" }),
+  draftVersion: integer("draft_version"),
+  error: text("error"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("workflow_recordings_user_created_idx").on(table.userId, table.createdAt),
+  sessionIdx: index("workflow_recordings_session_idx").on(table.sessionId),
+  statusIdx: index("workflow_recordings_status_idx").on(table.status, table.updatedAt),
+}));

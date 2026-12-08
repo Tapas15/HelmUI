@@ -75,6 +75,7 @@ export type PlaybookStepDto = { id: string; kind: 'desktop'|'browser'|'api'|'scr
 export type PlaybookVersionDto = { id: string; playbookId: string; version: number; name: string; description?: string; status: string; steps: PlaybookStepDto[]; createdAt: string };
 export type PlaybookDto = { id: string; name: string; description?: string; status: string; latestVersion: number; createdAt: string; updatedAt: string; latest?: PlaybookVersionDto | null };
 export type WorkflowRunDto = { id: string; playbookId: string; playbookVersion: number; status: string; trigger?: string; input?: Record<string, unknown>; stepStates?: { id:string; kind:string; title:string; status:string; attempt:number; error?:string; output?:any; actionId?:string }[]; currentStepId?: string | null; result?: any; error?: string | null; createdAt: string; updatedAt: string; startedAt?: string | null; finishedAt?: string | null };
+export type PlaybookGraphDto = { playbookId: string; version: number | null; name?: string; status?: string; backendOnly?: boolean; nodes: {id:string;kind:string;title:string;visual:boolean;order:number;status:string}[]; edges: {id:string;from:string;to:string;kind:string}[] };
 export type ActivityDto = { id: string; title: string; detail: string; date: string; status: string; actionId?: string; taskId?: string; metadata?: Record<string, unknown> };
 export type BrowserSessionDto = { id: string; userId?: string; threadId?: string | null; mode: 'browser' | 'desktop'; provider: string; status: string; controlState: 'agent' | 'human' | 'paused'; title: string; url: string; screenshot?: { artifactId?: string; url?: string; capturedAt?: string } | null; lastError?: { code: string; message: string; retryable: boolean } | null; metadata?: Record<string, unknown>; createdAt: string; updatedAt: string; closedAt?: string | null };
 
@@ -178,3 +179,21 @@ export async function streamChatRun(
 
 
 
+
+export type WorkflowRecordingDto = {
+  id: string;
+  sessionId?: string | null;
+  sessionMode: 'desktop' | 'browser';
+  status: string;
+  name: string;
+  source?: Record<string, unknown>;
+  events?: Record<string, unknown>[];
+  evidence?: Record<string, unknown>[];
+  draftPlaybookId?: string | null;
+  draftVersion?: number | null;
+  error?: string | null;
+  startedAt: string;
+  stoppedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};

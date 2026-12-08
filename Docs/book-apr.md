@@ -204,3 +204,27 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 | GET | `/v1/workflow-runs/:id` | Implemented | 2026-12-08: smoke PASS | Run detail with step states/history. |
 | GET | `/v1/workflow-runs/:id/events` | Implemented | 2026-12-08: smoke PASS | SSE + `Last-Event-ID` replay. |
 | POST | `/v1/workflow-runs/:id/cancel` | Implemented | 2026-12-08: smoke PASS (terminal idempotent) | Owner-scoped cancel. |
+
+Evidence (2026-12-08): migration `0014_step14_workflow_runs.sql` applied; web typecheck PASS; API typecheck PASS (after `workflow-runs.ts` typing fix); API build PASS; smoke `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS. Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 smoke PASS. Physical sign-off pending.
+
+## Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| POST | /v1/workflow-recordings/start | Implemented | 2026-12-08: Step 15 smoke PASS | Starts owner-scoped desktop/browser recording; desktop starts KDE workflow; duplicate active => 409. |
+| POST | /v1/workflow-recordings/:id/stop | Implemented | 2026-12-08: Step 15 smoke PASS | Stops recording, captures events/evidence refs; idempotent when already stopped. |
+| GET | /v1/workflow-recordings | Implemented | 2026-12-08: Step 15 smoke PASS | Owner-scoped list. |
+| GET | /v1/workflow-recordings/:id | Implemented | 2026-12-08: Step 15 smoke PASS | Owner-scoped detail. |
+| POST | /v1/workflow-recordings/:id/draft | Implemented | 2026-12-08: Step 15 smoke PASS | Converts recording to draft playbook version (new version/playbook), never auto-publish. |
+
+Evidence (2026-12-08): migration  015_step15_workflow_recordings.sql applied; API/web typecheck PASS; API build PASS; python payload_api/step15/test_step15.py --base-url http://localhost:8787 => 17/17 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS. Physical sign-off pending (user deferred).
+
+## Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET | `/v1/playbooks/:id/graph` | Implemented | 2026-12-08: Step 16 smoke PASS | Owner-scoped graph payload for version (nodes/edges/backendOnly). |
+| POST | `/v1/workflow-runs/:id/suggest-fix` | Implemented | 2026-12-08: Step 16 smoke PASS | Failed-run-only; creates NEW draft version with suggestedFix metadata; no publish/permission expansion. |
+| POST | `/v1/playbooks/:id/versions/:version/publish` | Implemented | 2026-12-08: Step 16 smoke PASS | Explicit publish; prior versions remain selectable. |
+
+Evidence (2026-12-08): API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. Physical sign-off pending (user deferred).

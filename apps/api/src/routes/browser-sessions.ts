@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
+import { ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
 import { workerFetch } from "../lib/browser-worker.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -101,6 +102,7 @@ browserRouter.post("/sessions", requireAuth, validateBody(createSchema), async (
     } else if (wf.status !== 503) {
       await getDb().update(browserSessions).set({ status: "error", lastError: (wf.body as any)?.error || { code: "worker_error", message: "Worker create failed", retryable: true }, updatedAt: new Date() }).where(eq(browserSessions.id, row.id));
     }
+    try { await ensureAutoRecording({ userId, sessionId: row.id, sessionMode: "browser", sessionTitle: row.title, sessionUrl: row.url }); } catch {}
     res.status(201).json({ session: toDto(await getOwnedSession(userId, row.id)) });
   } catch (err) { next(err); }
 });
@@ -181,6 +183,7 @@ async function closeOwnedSession(userId: string, id: string) {
   const now = new Date();
   await getDb().update(browserSessions).set({ status: "closed", controlState: "agent", closedAt: now, updatedAt: now }).where(eq(browserSessions.id, id));
   await appendEvent(userId, id, "closed", "Browser session closed");
+  try { await finalizeAutoRecordingForSession({ userId, sessionId: id, sessionMode: "browser", reason: "session_closed" }); } catch {}
   return getOwnedSession(userId, id);
 }
 

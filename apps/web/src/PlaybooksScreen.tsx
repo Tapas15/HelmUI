@@ -1,7 +1,9 @@
 ﻿// @ts-nocheck
-import { useEffect, useRef, useState } from 'react';
-import { Play, Plus, RefreshCw, Save, Square, Trash2 } from 'lucide-react';
-import { api, type PlaybookDto, type PlaybookStepDto, type WorkflowRunDto } from './api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Circle, GitBranch, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
+import { Background, Controls, MiniMap, ReactFlow } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { api, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
 import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
 
 const kinds: PlaybookStepDto['kind'][] = ['desktop','browser','api','script','file','condition','approval'];
@@ -21,9 +23,60 @@ export default function PlaybooksScreen() {
   const [activeRun, setActiveRun] = useState<WorkflowRunDto|null>(null);
   const [runEvents, setRunEvents] = useState<any[]>([]);
   const esRef = useRef<EventSource|null>(null);
+  const [sessions, setSessions] = useState<BrowserSessionDto[]>([]);
+  const [recordings, setRecordings] = useState<WorkflowRecordingDto[]>([]);
+  const [recSessionId, setRecSessionId] = useState('');
+  const [recName, setRecName] = useState('');
+  const [activeRec, setActiveRec] = useState<WorkflowRecordingDto|null>(null);
+  const [recMsg, setRecMsg] = useState('');
+  const [versions, setVersions] = useState<PlaybookVersionDto[]>([]);
+  const [selectedVersion, setSelectedVersion] = useState<number|''>('');
+  const [graph, setGraph] = useState<PlaybookGraphDto|null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string|null>(null);
+
+  const flowNodes = useMemo(() => {
+    const src = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id,kind:s.kind,title:s.title,visual:s.kind==='desktop'||s.kind==='browser',order:i,status:'pending'}))) as any[];
+    return src.map((n:any,i:number) => {
+      const done = (activeRun?.stepStates||[]).find((x:any)=>x.id===n.id);
+      const st = done?.status || n.status || 'pending';
+      const color = st==='succeeded'?'#16a34a':st==='failed'?'#dc2626':st==='waiting_approval'?'#ca8a04':st==='running'?'#2563eb':'#9ca3af';
+      const visual = n.visual || n.kind==='desktop' || n.kind==='browser';
+      return {
+        id: String(n.id || `step_${i+1}`),
+        position: { x: 40 + (i % 4) * 260, y: 40 + Math.floor(i / 4) * 140 },
+        data: { label: `${i+1}. ${n.title || n.id}`, meta: `${n.kind}${visual?' · visual':' · backend'} · ${st}` },
+        style: { border: `1px solid ${color}`, borderRadius: 12, padding: 10, minWidth: 210, background: 'var(--panel,#fff)', color: 'var(--text,#111)' },
+      };
+    });
+  }, [graph, steps, activeRun]);
+  const flowEdges = useMemo(() => {
+    const srcNodes = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id}))) as any[];
+    const srcEdges = (graph?.edges?.length ? graph.edges : []) as any[];
+    if (srcEdges.length) return srcEdges.map((e:any)=>({ id: String(e.id), source: String(e.from), target: String(e.to), animated: false, label: e.kind==='dependsOn' ? 'dep' : '' }));
+    return srcNodes.slice(1).map((n:any,i:number)=>({ id: `${srcNodes[i].id}->${n.id}`, source: String(srcNodes[i].id), target: String(n.id) }));
+  }, [graph, steps]);
+  const selectedNode = useMemo(() => (graph?.nodes||[]).find((n:any)=>n.id===selectedNodeId) || null, [graph, selectedNodeId]);
+  const selectedStepState = useMemo(() => (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId) || null, [activeRun, selectedNodeId]);
+  const selectedEvidence = useMemo(() => {
+    const node = (graph?.nodes||[]).find((n:any)=>n.id===selectedNodeId);
+    const run = (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId);
+    return { node, run, output: run?.output, error: run?.error };
+  }, [graph, activeRun, selectedNodeId]);
 
   const load = async () => { try { const r = await api.get<{playbooks:PlaybookDto[]}>('/v1/playbooks'); setItems(r.playbooks||[]); } catch(e:any){ setErr(e?.message||'Failed to load playbooks'); } };
-  useEffect(() => { void load(); }, []);
+  const loadSessions = async () => {
+    try {
+      const [d,b] = await Promise.all([
+        api.get<{sessions:BrowserSessionDto[]}>('/v1/computer/sessions').catch(()=>({sessions:[]})),
+        api.get<{sessions:BrowserSessionDto[]}>('/v1/browser/sessions').catch(()=>({sessions:[]})),
+      ]);
+      const all = [...(d.sessions||[]), ...(b.sessions||[])].sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+      setSessions(all);
+      if (!recSessionId && all[0]) setRecSessionId(all[0].id);
+    } catch {}
+  };
+  const loadRecordings = async () => { try { const r = await api.get<{recordings:WorkflowRecordingDto[]}>('/v1/workflow-recordings'); setRecordings(r.recordings||[]); const active = (r.recordings||[]).find(x=>x.status==='recording'); if (active) setActiveRec(active); } catch {} };
+  useEffect(() => { void load(); void loadSessions(); void loadRecordings(); }, []);
 
   const loadRuns = async (playbookId: string) => {
     try { const r = await api.get<{runs:WorkflowRunDto[]}>(`/v1/playbooks/${playbookId}/runs`); setRuns(r.runs || []); } catch(e:any){ setErr(e?.message||'Failed to load runs'); }
@@ -42,6 +95,23 @@ export default function PlaybooksScreen() {
     es.onerror = () => { /* browser retries; keep */ };
   };
 
+  const loadVersions = async (playbookId:string, version?:number) => {
+    const r = await api.get<{versions:PlaybookVersionDto[]}>(`/v1/playbooks/${playbookId}/versions`);
+    const vs = r.versions || [];
+    setVersions(vs);
+    const v = version || vs[0]?.version || 0;
+    if (v) { setSelectedVersion(v); await loadGraph(playbookId, v); }
+    return vs;
+  };
+  const loadGraph = async (playbookId:string, version:number) => {
+    try { const r = await api.get<{graph:PlaybookGraphDto}>(`/v1/playbooks/${playbookId}/graph?version=${version}`); setGraph(r.graph || null); } catch { setGraph(null); }
+  };
+  const pickVersion = async (playbookId:string, version:number) => {
+    const r = await api.get<{version:PlaybookVersionDto}>(`/v1/playbooks/${playbookId}/versions/${version}`);
+    setSelectedVersion(version);
+    setName(r.version.name); setDesc(r.version.description||''); setSteps(r.version.steps?.length ? r.version.steps : [emptyStep(1)]);
+    await loadGraph(playbookId, version);
+  };
   const pick = async (p:PlaybookDto) => {
     try {
       setErr(''); setSel(p); setName(p.name); setDesc(p.description||'');
@@ -51,12 +121,15 @@ export default function PlaybooksScreen() {
       setSteps(latest?.steps?.length ? latest.steps : [emptyStep(1)]);
       setActiveRun(null); setRunEvents([]);
       await loadRuns(p.id);
+      await loadVersions(p.id, latest?.version);
     } catch(e:any){ setErr(e?.message||'Failed to load playbook'); }
   };
 
   const saveNew = async () => { if (!name.trim()) return; setBusy(true); setErr(''); try { const clean = steps.filter(s=>s.title.trim()).map((s,i)=>({ ...s, id:s.id||`step_${i+1}` })); await api.post('/v1/playbooks', { name:name.trim(), description:desc, steps:clean }); setName(''); setDesc(''); setSteps([emptyStep(1)]); setSel(null); await load(); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
 
   const saveVersion = async () => { if (!sel || !name.trim()) return; setBusy(true); setErr(''); try { const clean = steps.filter(s=>s.title.trim()).map((s,i)=>({ ...s, id:s.id||`step_${i+1}` })); if (!clean.length) throw new Error('Add at least one step title'); await api.patch(`/v1/playbooks/${sel.id}`, { name:name.trim(), description:desc }); await api.post(`/v1/playbooks/${sel.id}/versions`, { name:name.trim(), description:desc, steps:clean }); await load(); await pick(sel); } catch(e:any){ setErr(e?.message||'Save failed'); } finally { setBusy(false); } };
+  const publishVersion = async () => { if (!sel || !selectedVersion) return; setBusy(true); setErr(''); try { await api.post(`/v1/playbooks/${sel.id}/versions/${selectedVersion}/publish`, {}); await loadVersions(sel.id, Number(selectedVersion)); await load(); } catch(e:any){ setErr(e?.message||'Publish failed'); } finally { setBusy(false); } };
+  const suggestFix = async () => { if (!activeRun || activeRun.status !== 'failed') return; setBusy(true); setErr(''); try { const r = await api.post<any>(`/v1/workflow-runs/${activeRun.id}/suggest-fix`, { note: 'Suggested fix from failed run (manual review required).' }); await load(); if (sel) { await loadVersions(sel.id, r?.draftVersion?.version); await pickVersion(sel.id, r?.draftVersion?.version); } } catch(e:any){ setErr(e?.message||'Suggest fix failed'); } finally { setBusy(false); } };
 
   const remove = async (id:string) => { if (!window.confirm('Delete playbook?')) return; setBusy(true); setErr(''); try { await api.delete(`/v1/playbooks/${id}`); if (sel?.id===id) { setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setRuns([]); setActiveRun(null); setRunEvents([]); try { esRef.current?.close(); } catch {} } await load(); } catch(e:any){ setErr(e?.message||'Delete failed'); } finally { setBusy(false); } };
 
@@ -74,6 +147,52 @@ export default function PlaybooksScreen() {
     try { const r = await api.post<{run:WorkflowRunDto}>(`/v1/workflow-runs/${activeRun.id}/cancel`, {}); setActiveRun(r.run); if (sel?.id) await loadRuns(sel.id); } catch(e:any){ setErr(e?.message||'Cancel failed'); } finally { setBusy(false); }
   };
 
+  const selectedSession = sessions.find(s => s.id === recSessionId) || null;
+  const createSession = async (mode:'desktop'|'browser') => {
+    setBusy(true); setRecMsg('');
+    try {
+      const path = mode === 'desktop' ? '/v1/computer/sessions' : '/v1/browser/sessions';
+      const r = await api.post<{session:BrowserSessionDto}>(path, { title: mode === 'desktop' ? 'Desktop recording session' : 'Browser recording session' });
+      await loadSessions();
+      if (r?.session?.id) setRecSessionId(r.session.id);
+      setRecMsg(`${mode === 'desktop' ? 'Desktop' : 'Browser'} session created.`);
+    } catch(e:any) { setRecMsg(e?.message || `Failed to create ${mode} session`); }
+    finally { setBusy(false); }
+  };
+  const startRecording = async () => {
+    if (!selectedSession) { setRecMsg('Select a desktop/browser session first.'); return; }
+    setBusy(true); setRecMsg('');
+    try {
+      const r = await api.post<{recording:WorkflowRecordingDto}>('/v1/workflow-recordings/start', { sessionId: selectedSession.id, mode: selectedSession.mode, name: recName.trim() || undefined });
+      setActiveRec(r.recording); setRecMsg(`Recording started (${r.recording.sessionMode}).`);
+      await loadRecordings();
+    } catch(e:any){ setRecMsg(e?.message || 'Failed to start recording'); } finally { setBusy(false); }
+  };
+  const stopRecording = async () => {
+    if (!activeRec) return; setBusy(true); setRecMsg('');
+    try {
+      const r = await api.post<{recording:WorkflowRecordingDto}>(`/v1/workflow-recordings/${activeRec.id}/stop`, {});
+      setActiveRec(r.recording.status === 'recording' ? r.recording : null);
+      setRecMsg(`Recording stopped (${r.recording.status}). Evidence: ${(r.recording.evidence||[]).length}, events: ${(r.recording.events||[]).length}.`);
+      await loadRecordings();
+    } catch(e:any){ setRecMsg(e?.message || 'Failed to stop recording'); } finally { setBusy(false); }
+  };
+  const generateDraft = async (rec: WorkflowRecordingDto) => {
+    setBusy(true); setRecMsg('');
+    try {
+      const r = await api.post<{recording:WorkflowRecordingDto; draft:{playbookId:string;version:number;steps:PlaybookStepDto[];name:string}}>('/v1/workflow-recordings/' + rec.id + '/draft', { name: recName.trim() || undefined, save: true });
+      setRecMsg(`Draft saved: ${r.draft.playbookId} v${r.draft.version} (${(r.draft.steps||[]).length} steps).`);
+      await load(); await loadRecordings();
+      if (r.draft.playbookId) {
+        const pb = await api.get<{playbook:PlaybookDto}>(`/v1/playbooks/${r.draft.playbookId}`);
+        await pick(pb.playbook);
+      } else {
+        setName(r.draft.name || 'Draft playbook');
+        setSteps((r.draft.steps||[]).length ? r.draft.steps : [emptyStep(1)]);
+      }
+    } catch(e:any){ setRecMsg(e?.message || 'Failed to generate draft'); } finally { setBusy(false); }
+  };
+
   return <div className="stack">
     <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
       <div className="between" style={{gap:12,flexWrap:'wrap'}}><div><div style={{fontWeight:700,fontSize:16}}>Playbooks</div><div className="muted">One playbook for visual (desktop/browser) and non-visual (api/script/file/condition/approval) steps.</div></div><Btn small onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); }}>New</Btn></div>
@@ -86,7 +205,22 @@ export default function PlaybooksScreen() {
         <div style={{display:'flex',flexDirection:'column',gap:10}}>
           <Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} placeholder="e.g. Open app and report" />
           <Field label="Description" value={desc} onChange={(e:any)=>setDesc(e.target.value)} placeholder="What this playbook does" />
-          <div className="between"><div className="label">Steps</div><Btn small icon={Plus} onClick={()=>setSteps(ss=>[...ss, emptyStep(ss.length+1)])}>Add step</Btn></div>
+          <div className="between"><div className="label">Steps</div><div className="row" style={{gap:8,flexWrap:'wrap'}}>{sel && versions.length>0 && <label className="small muted">Version <select className="input" style={{width:170,display:'inline-block'}} value={selectedVersion} onChange={e=>{ const v=Number(e.target.value); if(sel && v) void pickVersion(sel.id,v); }}>{versions.map(v=><option key={v.id} value={v.version}>v{v.version} ({v.status})</option>)}</select></label>}{sel && selectedVersion && <Btn small ghost icon={Upload} disabled={busy} onClick={()=>void publishVersion()}>Publish v{selectedVersion}</Btn>}{sel && selectedVersion && <Btn small ghost icon={Trash2} disabled={busy} onClick={async()=>{ if(!window.confirm(`Delete v${selectedVersion}?`)) return; setBusy(true); try { await api.delete(`/v1/playbooks/${sel.id}/versions/${selectedVersion}`); await loadVersions(sel.id); await pick(sel); } catch(e:any){ setErr(e?.message||'Delete version failed'); } finally { setBusy(false); } }}>Delete v{selectedVersion}</Btn>}<Btn small icon={Plus} onClick={()=>setSteps(ss=>[...ss, emptyStep(ss.length+1)])}>Add step</Btn></div></div>
+          <div className="small muted">Visual flow (React Flow, n8n-style). {graph?.backendOnly ? 'Backend-only playbook.' : 'Visual + backend steps.'} Click a node to inspect execution/evidence.</div>
+          <div style={{height:360,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}}>
+            <ReactFlow nodes={flowNodes} edges={flowEdges} fitView onNodeClick={(_,node)=>setSelectedNodeId(String(node.id))}>
+              <MiniMap />
+              <Controls />
+              <Background />
+            </ReactFlow>
+          </div>
+          {selectedNodeId && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:6}}>
+            <div style={{fontWeight:600}}>Node details: {String(selectedNodeId)}</div>
+            <div className="small muted">Kind: {(selectedNode as any)?.kind || (selectedStepState as any)?.kind || '—'} · Status: {(selectedStepState as any)?.status || (selectedNode as any)?.status || 'pending'}</div>
+            {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
+            {selectedStepState?.output && <pre className="small muted" style={{margin:0,whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output).slice(0,800)}</pre>}
+            <div className="small muted">Evidence (visual steps): use Recordings evidence links below for video/screenshots; run timeline shows tool/action outputs for backend steps.</div>
+          </div>}
           {steps.map((s,i)=><div key={i} style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8}}>
             <div className="row" style={{gap:8}}>
               <select className="input" aria-label="Step kind" value={s.kind} onChange={e=>setStep(i,{kind:e.target.value as any})} style={{maxWidth:160}}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select>
@@ -98,8 +232,8 @@ export default function PlaybooksScreen() {
           <div className="row" style={{gap:8,flexWrap:'wrap'}}>
             {sel ? <Btn primary icon={Save} disabled={busy} onClick={()=>void saveVersion()}>Save version</Btn> : <Btn primary icon={Save} disabled={busy} onClick={()=>void saveNew()}>Create playbook</Btn>}
             {sel && <Btn icon={Play} disabled={busy || !sel.latestVersion} onClick={()=>void runPlaybook()}>Run</Btn>}
-            {sel && <Btn ghost icon={RefreshCw} disabled={busy} onClick={()=>void loadRuns(sel.id)}>Refresh runs</Btn>}
-            {sel && <div className="small muted">Editing {sel.name} (saving creates a new version)</div>}
+            {sel && <Btn ghost icon={RefreshCw} disabled={busy} onClick={()=>{ void loadRuns(sel.id); if(selectedVersion) void loadGraph(sel.id, Number(selectedVersion)); void loadVersions(sel.id, Number(selectedVersion)||undefined); }}>Refresh runs</Btn>}
+            {sel && <div className="small muted">Editing {sel.name} (saving creates a new version; publish is explicit)</div>}
           </div>
           {sel && <div style={{display:'flex',flexDirection:'column',gap:8,marginTop:8}}>
             <div className="label">Run history</div>
@@ -108,8 +242,9 @@ export default function PlaybooksScreen() {
               <div className="small muted">v{r.playbookVersion} · {new Date(r.createdAt).toLocaleString()}</div>
             </div>) : <div className="small muted">No runs yet.</div>}
             {activeRun && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:8}}>
-              <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
+              <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
               <div className="small muted">Run: {activeRun.id}{activeRun.error ? ` · ${activeRun.error}` : ''}</div>
+              <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{(activeRun.stepStates||[]).map((s:any,i:number)=>{ const color=s.status==='succeeded'?'#16a34a':s.status==='failed'?'#dc2626':s.status==='waiting_approval'?'#ca8a04':s.status==='running'?'#2563eb':'#9ca3af'; return <div key={s.id||i} style={{minWidth:140,border:`1px solid ${color}`,borderRadius:10,padding:8,background:'var(--bg-2)'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||s.id}</div><div className="small" style={{color}}>{s.status}</div></div>; })}</div>
               {(activeRun.stepStates||[]).map((s:any)=><div key={s.id} style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>
                 <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><span style={{fontWeight:600}}>{s.title}</span> <span className="small muted">({s.kind})</span></div>{pill(s.status==='succeeded'?'good':s.status==='failed'?'bad':s.status==='waiting_approval'?'warn':'neutral', s.status)}</div>
                 {s.error && <div className="small" style={{color:'var(--danger)'}}>{s.error}</div>}
@@ -121,10 +256,50 @@ export default function PlaybooksScreen() {
         </div>
       </div>
     </Card>
+
+    <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
+      <div className="between" style={{gap:12,flexWrap:'wrap'}}>
+        <div><div style={{fontWeight:700,fontSize:16}}>Record demo → draft playbook</div><div className="muted">Auto-capture: new desktop/browser sessions record automatically and save a draft playbook when closed. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div></div>
+        <Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn>
+      </div>
+      <div className="two-col" style={{alignItems:'start'}}>
+        <div style={{display:'flex',flexDirection:'column',gap:10}}>
+          <label className="label">Session
+            <select className="input" value={recSessionId} onChange={e=>setRecSessionId(e.target.value)}>
+              <option value="">Select desktop/browser session…</option>
+              {sessions.map(s => <option key={s.id} value={s.id}>{s.mode} · {s.title || s.id} · {s.status}</option>)}
+            </select>
+          </label>
+          <Field label="Recording name (optional)" value={recName} onChange={(e:any)=>setRecName(e.target.value)} placeholder="e.g. Login flow demo" />
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+            {!activeRec ? <Btn primary icon={Circle} disabled={busy || !recSessionId} onClick={()=>void startRecording()}>Start recording</Btn>
+              : <Btn icon={Square} disabled={busy} onClick={()=>void stopRecording()}>Stop recording</Btn>}
+            <Btn small ghost disabled={busy} onClick={()=>void createSession('desktop')}>New desktop session</Btn>
+            <Btn small ghost disabled={busy} onClick={()=>void createSession('browser')}>New browser session</Btn>
+            {activeRec && <span className="small muted">Recording: <b>{activeRec.name}</b> ({activeRec.sessionMode}, {activeRec.status})</span>}
+          </div>
+          {recMsg && <div className="small" style={{padding:10,border:'1px solid var(--line)',borderRadius:10,background:'var(--bg-2)'}}>{recMsg}</div>}
+          {!sessions.length && <div className="small muted">No sessions found. Create a desktop/browser session here (or start one from Desktop/Browser screens), then Start recording.</div>}
+        </div>
+        <div style={{display:'flex',flexDirection:'column',gap:8}}>
+          <div className="label">Recordings</div>
+          {recordings.length ? recordings.map(r => <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,display:'flex',flexDirection:'column',gap:6}}>
+            <div className="between" style={{gap:8}}><div style={{fontWeight:600,minWidth:0}}>{r.name}</div>{pill(r.status==='draft_generated'?'good':r.status==='recording'?'warn':r.status==='failed'?'bad':'neutral', r.status)}</div>
+            <div className="small muted">{r.sessionMode} · evidence {(r.evidence||[]).length} · events {(r.events||[]).length}{r.draftPlaybookId ? ` · draft ${r.draftPlaybookId} v${r.draftVersion || ''}` : ''}</div>
+            {r.error && <div className="small" style={{color:'var(--danger)'}}>{r.error}</div>}
+            {Array.isArray(r.evidence) && r.evidence.some((e:any)=>e?.type==='kde_workflow' || e?.type==='kde_screenshot') && <details><summary className="small muted">Evidence ({(r.evidence||[]).length})</summary><div style={{display:'flex',flexDirection:'column',gap:4,marginTop:6}}>
+              {(r.evidence||[]).filter((e:any)=>e?.type==='kde_workflow' && e?.video?.path).map((e:any,i:number)=><a key={'v'+i} className="small" href={e.video.path} target="_blank" rel="noreferrer">Open recording video</a>)}
+              {(r.evidence||[]).filter((e:any)=>e?.type==='kde_screenshot' && e?.path).slice(0,12).map((e:any,i:number)=><a key={'s'+i} className="small muted" href={e.path} target="_blank" rel="noreferrer">Screenshot {i+1}{e.ts?` · ${String(e.ts).slice(11,19)}`:''}</a>)}
+            </div></details>}
+            <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+              {r.status === 'recording' && <Btn small icon={Square} disabled={busy} onClick={()=>{ setActiveRec(r); void stopRecording(); }}>Stop</Btn>}
+              {r.status !== 'recording' && <Btn small primary icon={Video} disabled={busy} onClick={()=>void generateDraft(r)}>Generate draft</Btn>}
+              {r.draftPlaybookId && <Btn small ghost onClick={async()=>{ try { const pb = await api.get<{playbook:PlaybookDto}>(`/v1/playbooks/${r.draftPlaybookId}`); await pick(pb.playbook); } catch(e:any){ setRecMsg(e?.message||'Failed to load draft playbook'); } }}>Open draft</Btn>}
+              <Btn small ghost icon={Trash2} disabled={busy} onClick={async()=>{ if(!window.confirm('Delete recording?')) return; setBusy(true); try { await api.delete(`/v1/workflow-recordings/${r.id}`); if(activeRec?.id===r.id) setActiveRec(null); await loadRecordings(); } catch(e:any){ setRecMsg(e?.message||'Delete failed'); } finally { setBusy(false); } }}>Delete</Btn>
+            </div>
+          </div>) : <Empty icon={Video} title="No recordings yet" detail="Start a recording from a live desktop/browser session." />}
+        </div>
+      </div>
+    </Card>
   </div>;
 }
-
-
-
-
-

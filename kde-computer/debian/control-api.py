@@ -16,7 +16,25 @@ SHOT = "/tmp/.kde-shot.png"
 SHOT_LOCK = threading.Lock()
 SHOT_CACHE = {"ts": 0.0, "png": None}
 SHOT_CACHE_TTL = float(os.environ.get("KDE_SCREENSHOT_CACHE_TTL", "2.0"))
-WORKFLOWS_DIR = os.environ.get("KDE_WORKFLOWS_DIR", "/config/workflows")
+def _pick_workflows_dir():
+    candidates = []
+    env_dir = os.environ.get("KDE_WORKFLOWS_DIR")
+    if env_dir:
+        candidates.append(env_dir)
+    candidates += ["/config/workflows", "/tmp/helm-workflows", os.path.join("/tmp", "helm-workflows")]
+    for d in candidates:
+        try:
+            os.makedirs(d, exist_ok=True)
+            probe = os.path.join(d, ".write-test")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write("ok")
+            os.remove(probe)
+            return d
+        except Exception:
+            continue
+    return "/tmp/helm-workflows"
+
+WORKFLOWS_DIR = _pick_workflows_dir()
 REC_LOCK = threading.Lock()
 AGENT_DESKTOP_BIN = os.environ.get("AGENT_DESKTOP_BIN", "/usr/local/bin/agent-desktop")
 AGENT_DESKTOP_TIMEOUT = int(os.environ.get("AGENT_DESKTOP_TIMEOUT", "45"))
@@ -413,25 +431,34 @@ class WorkflowRecorder:
             return f"shots/{name}"
         except Exception: return None
     def start(self, body):
-        with REC_LOCK:
-            if self.active: raise APIError(409, "Workflow recording already active.")
-            run_id=time.strftime("%Y%m%dT%H%M%SZ",time.gmtime())+"-"+uuid.uuid4().hex[:8]
-            run_dir=self._dir(run_id); os.makedirs(os.path.join(run_dir,"shots"), exist_ok=True)
-            name=body.get("name") if isinstance(body.get("name"),str) and body.get("name").strip() else run_id
-            want_video=bool(body.get("video", False))
-            fps=body.get("fps",10)
-            fps = fps if isinstance(fps,int) and 1<=fps<=30 else 10
-            self.active={"id":run_id,"name":name,"started_at":now_iso(),"ended_at":None,"status":"recording","video":want_video,"fps":fps,"seq":0,"dir":run_dir,"video_file":None,"video_error":None}
-            self.proc=None
-            self._write_json(os.path.join(run_dir,"run.json"), {k:v for k,v in self.active.items() if k!="dir"})
-        vinfo={"enabled":False}
-        if want_video: vinfo=self._start_video(run_id,fps)
-        with REC_LOCK:
-            if self.active and self.active["id"]==run_id:
-                self.active["video_file"]=vinfo.get("file"); self.active["video_error"]=vinfo.get("error")
-                self._write_json(os.path.join(self._dir(run_id),"run.json"), {k:v for k,v in self.active.items() if k not in ("dir","logf")})
-        self._append({"ts":now_iso(),"type":"workflow_start","name":name,"video":vinfo})
-        return self.status()
+        run_dir = None
+        try:
+            with REC_LOCK:
+                if self.active: raise APIError(409, "Workflow recording already active.")
+                run_id=time.strftime("%Y%m%dT%H%M%SZ",time.gmtime())+"-"+uuid.uuid4().hex[:8]
+                run_dir=self._dir(run_id); os.makedirs(os.path.join(run_dir,"shots"), exist_ok=True)
+                name=body.get("name") if isinstance(body.get("name"),str) and body.get("name").strip() else run_id
+                want_video=bool(body.get("video", False))
+                fps=body.get("fps",10)
+                fps = fps if isinstance(fps,int) and 1<=fps<=30 else 10
+                self.active={"id":run_id,"name":name,"started_at":now_iso(),"ended_at":None,"status":"recording","video":want_video,"fps":fps,"seq":0,"dir":run_dir,"video_file":None,"video_error":None}
+                self.proc=None
+                self._write_json(os.path.join(run_dir,"run.json"), {k:v for k,v in self.active.items() if k!="dir"})
+            vinfo={"enabled":False}
+            if want_video: vinfo=self._start_video(run_id,fps)
+            with REC_LOCK:
+                if self.active and self.active["id"]==run_id:
+                    self.active["video_file"]=vinfo.get("file"); self.active["video_error"]=vinfo.get("error")
+                    self._write_json(os.path.join(self._dir(run_id),"run.json"), {k:v for k,v in self.active.items() if k not in ("dir","logf")})
+            self._append({"ts":now_iso(),"type":"workflow_start","name":name,"video":vinfo})
+            return self.status()
+        except APIError:
+            raise
+        except Exception as e:
+            with REC_LOCK:
+                if self.active and (not run_dir or self.active.get("dir")==run_dir):
+                    self.active=None; self.proc=None
+            raise APIError(500, f"Workflow start failed: {e}")
     def _start_video(self, run_id, fps):
         import shutil
         ffmpeg=shutil.which("ffmpeg")

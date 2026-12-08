@@ -549,7 +549,8 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 - [x] Approved side-effect action execution records/enqueues job (idempotency key ction:<id>:execute) and marks completion/failure.
 - [x] Worker entrypoint (pnpm --filter @helm/api worker:once / worker) claims queued jobs and dispatches handlers.
 - [x] Job enqueue/run-once API (POST /v1/jobs/enqueue, POST /v1/jobs/worker/run-once) for mail/calendar/ideas refresh job kinds.
-- [x] Retry/backoff policy for retryable failures (unAfter backoff, max attempts); scheduled loop supported by worker command.
+- [x] Retry/backoff policy for retryable failures (
+unAfter backoff, max attempts); scheduled loop supported by worker command.
 
 ### 12.4 Storage hardening
 - [x] Signed file content URL endpoint (GET /v1/files/:id/signed-url) + token-verified content access (owner session or signed token+uid). Local filesystem remains adapter.
@@ -587,3 +588,84 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 - Idempotency: run idempotencyKey per playbook owner; side-effecting steps carry run+step idempotency keys.
 - UI: run button + live timeline + run history on Workflows screen.
 - Verify: static checks, migration apply, payload_api/step14/test_step14.py smoke; physical mixed run/approval/reload evidence required before sign-off.
+
+## 15. Workflow Record Demo -> Draft Playbook (Plan post-Step-12 extension / Step 15) — PREPARED (2026-12-08)
+
+**Goal:** Record a real desktop/browser demo session and convert it into an editable draft playbook version. No auto-publish. No side effects beyond recording metadata and draft-version save.
+
+> **2026-12-08 user direction (OPEN):** Recording must become automatic for normal daily desktop/browser work (no manual record click required). System auto-captures/saves draft playbook candidates with evidence; user can still manually create/save special-case playbooks and can delete recordings/playbooks/versions.
+
+> **Gate:** Step 14 implementation is complete (smoke/static checks PASS) but P14-01 physical sign-off is deferred by explicit user decision (2026-12-08). Proceeding to Step 15 docs/implementation by user request. Do not mark Step 14 physically signed off.
+> **Reuse only:** existing auth/owner-scope, rowser_sessions/rowser_session_events, desktop session workflow proxy to KDE /workflow/start|step|stop|status|list + artifact routes, playbook/version APIs, files/signed URLs, DB/jobs patterns where needed. No Temporal/LangGraph/Hermes/auto-publish.
+
+### 15.1 Preconditions / audit
+- [x] Step 14 code/smoke evidence recorded; physical sign-off deferred by user decision.
+- [ ] Confirm KDE workflow endpoints reachable for desktop recording (/v1/computer/sessions/:id/workflow, workflows list/detail/artifact).
+- [ ] Confirm browser session events/screenshot paths available for browser recording.
+
+### 15.2 Data model / migration (additive)
+- [ ]  015_step15_workflow_recordings.sql: workflow_recordings table (owner-scoped).
+- [ ] Fields (minimum): id, user_id, session_id, session_mode (desktop|browser), status (
+ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at, source (jsonb: KDE workflow id/status, event window, session url/title), events/evidence refs (jsonb), draft_playbook_id, draft_version, error, metadata, created_at, updated_at.
+- [ ] Indexes: user_id+created_at, session_id, status. No destructive changes.
+
+### 15.3 API endpoints (owner-scoped)
+- [ ] POST /v1/workflow-recordings/start — body: { sessionId, mode, name? }; validates owned desktop/browser session; starts KDE workflow for desktop; creates recording row.
+- [ ] POST /v1/workflow-recordings/:id/stop — stops desktop KDE workflow when applicable; marks stopped; captures evidence refs.
+- [ ] GET /v1/workflow-recordings / GET /v1/workflow-recordings/:id — owner-scoped list/detail.
+- [ ] POST /v1/workflow-recordings/:id/draft — converts recording to ordered draft playbook steps; creates NEW playbook version (draft) or new playbook+v1 draft; never auto-publish. Returns playbook/version + draft steps.
+- [ ] Validation: owner scope, valid mode/session, no duplicate active recording per session (or explicit 409), 404 for missing/cross-user.
+
+### 15.4 Capture / converter
+- [ ] Desktop: reuse existing KDE workflow control/artifact routes. Capture workflow id, steps, screenshots/video artifact refs, timestamps. Redact sensitive text/secret-like values in notes/inputs.
+- [ ] Browser: collect rowser_session_events in recording window for the session (navigate/input/click/text/key/scroll/screenshot/read). Include URL/title/screenshot refs where available. Redact typed secrets where possible.
+- [ ] Converter output: ordered PlaybookStepDto candidates (kind desktop/browser), 	itle, inputs (action/url/selector/label when available), evidence refs (timestamp, screenshot/artifact/event ids). User may edit/add non-visual steps before saving; save creates NEW draft version only.
+
+### 15.5 Frontend (minimal)
+- [x] Workflow/Browser/Desktop UI (minimal, Workflows screen): start/stop recording for selected session; show recording status/list. (2026-12-08)
+- [x] After stop: Generate draft playbook action; loads draft steps into editor and saves draft version via API (no auto-publish). (2026-12-08)
+
+### 15.6 Verification / docs / sign-off
+- [ ] Static checks: API/web typecheck/build.
+- [ ] Add payload_api/step15/test_step15.py smoke: start/stop recording, events captured, draft generation, evidence refs, owner-scope/validation negatives.
+- [ ] Update 	est.md S15-*, ook-apr.md, working_api.md, doces-apis-.md, pprove.md A15/P15.
+- [ ] Physical: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft. Explicit sign-off required.
+
+### 15.7 OPEN follow-ups (2026-12-08 user direction, no new step number)
+- [ ] Automatic recording default: capture daily desktop/browser work sessions into draft playbook candidates without manual record button; keep manual Start/Stop/Save for special cases.
+- [ ] Auto-saved recordings become editable draft playbook versions with evidence (video/screenshots/events); never auto-publish; user can delete recording/playbook/version.
+- [ ] Deterministic mapping first: supported actions -> executable step inputs (desktop control actions, browser navigate/input/tool calls); unsupported -> review-required step with evidence (no fake replay).
+
+## 16. Visual Flow + Safe Manual Improvement (Plan post-Step-12 extension / Step 16) — PREPARED (2026-12-08)
+
+**Goal:** Visual graph for playbook version + live run overlay + safe draft-fix improvement. No auto-publish, no permission/approval auto-expansion.
+
+> **2026-12-08 user direction (OPEN):** Visual flow must be n8n-style React Flow (ordered visual+non-visual steps, redesignable). Visual steps show recorded desktop/browser sample evidence (video/screenshots). Non-visual steps show skills/tools/backend execution behind commands. Chat commands should run matched published playbook directly (deterministic fast path) when available; otherwise normal reasoning.
+
+> **Gate:** Step 14/15 coding verified by smoke/static checks; physical sign-offs deferred by explicit user request (2026-12-08). Proceeding to Step 16 coding by user request. Do not mark 14/15 physically signed off.
+> **Reuse only:** existing playbooks/versions/runs/events APIs, Step 3 actions/approvals model (not expanded), existing web Playbooks screen/components. No new orchestration engine.
+
+### 16.1 Preconditions / audit
+- [x] Step 14/15 code+smoke evidence recorded; physical sign-offs deferred by user.
+- [ ] Confirm playbook version payload includes steps/dependsOn/kind; run payload includes stepStates/events.
+
+### 16.2 Backend/API (minimal, additive)
+- [ ] `GET /v1/playbooks/:id/graph?version=` — owner-scoped graph payload (nodes by step kind visual/non-visual, edges by dependsOn/order). Backend-only playbooks render backend nodes only.
+- [ ] `POST /v1/playbooks/:id/runs/:runId/suggest-fix` — owner-scoped; creates NEW draft version from failed run with reason + proposed edits metadata; never mutates published version; no permission/approval expansion.
+- [ ] `POST /v1/playbooks/:id/versions/:version/publish` — explicit publish; marks selected version published (new version only; prior versions remain selectable). No auto-publish.
+
+### 16.3 Frontend
+- [ ] Playbooks screen: graph view for selected version (nodes/edges, visual vs backend styling), live run overlay from SSE/step states.
+- [ ] History/timeline shows outputs/errors/evidence (existing) + clearer status.
+- [x] Failed run: "Suggest fix" creates draft version; user can edit then publish manually. Version selector allows rollback to prior version. (2026-12-08)
+
+### 16.4 Verification / docs / sign-off
+- [ ] Static checks: API/web typecheck/build.
+- [ ] Add `payload_api/step16/test_step16.py` smoke: graph payload, run-state mapping, draft-fix generation, publish immutability, owner-scope.
+- [ ] Update `test.md` S16-*, `book-apr.md`, `working_api.md`, `doces-apis-.md`, `approve.md` A16/P16.
+- [ ] Physical: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. Explicit sign-off required (deferred by user).
+
+### 16.5 OPEN follow-ups (2026-12-08 user direction, no new step number)
+- [ ] Replace lightweight flow strip with React Flow (`@xyflow/react`) n8n-style graph: visual (desktop/browser) + non-visual (api/script/file/condition/approval/skill-tool) nodes, ordered edges, drag/reconnect/redesign, save as NEW draft version only.
+- [ ] Show live execution overlay on graph (step running/succeeded/failed/waiting_approval) + node detail panel (output/error/evidence/video/screenshots).
+- [ ] Non-visual nodes show behind-the-scenes skill/tool execution: tool/action name, redacted input summary, output/error, approval/action IDs, timestamps.

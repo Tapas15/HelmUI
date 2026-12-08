@@ -12,6 +12,10 @@ import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
+import { ensureAutoRecording } from "../lib/auto-record.js";
+import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
+import { playbookVersions, playbooks } from "../db/schema.js";
+import { startWorkflowRun } from "../lib/workflow-runs.js";
 
 export const chatV1Router = Router();
 
@@ -92,6 +96,7 @@ async function createBrowserSession(userId: string, threadId: string, url: strin
       await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId: id, userId, kind: "error", title: "Desktop session unavailable", detail: String(err.message || "KDE unavailable"), metadata: { mode, status: wake.status, error: err }, createdAt: new Date() });
     }
   }
+  try { await ensureAutoRecording({ userId, sessionId: id, sessionMode: mode, sessionTitle: row.title, sessionUrl: url }); } catch {}
   const [saved] = await getDb().select().from(browserSessions).where(eq(browserSessions.id, id)).limit(1);
   return saved;
 }
@@ -321,6 +326,46 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         return { handled: true, text: `Tool ${name} failed: ${e?.message || String(e)}` };
       }
     };
+
+    const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string }> => {
+      const raw = body.prompt.trim();
+      const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
+      const nameQuery = (m ? m[1] : raw).trim().replace(/^["']|["']$/g, "");
+      if (!nameQuery || nameQuery.length > 160) return { handled: false };
+      // only fast-path explicit run commands or exact-ish name matches
+      if (!m && /\s/.test(nameQuery) && nameQuery.split(/\s+/).length > 8) return { handled: false };
+      const rows = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
+      if (!rows.length) return { handled: false };
+      const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+      const q = norm(nameQuery);
+      const match = rows.find((p:any)=>norm(p.name)===q) || (m ? rows.find((p:any)=>norm(p.name).includes(q) || q.includes(norm(p.name))) : null);
+      if (!match) return { handled: false };
+      // prefer published latest version, else latest version
+      const versions = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, match.id), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(20);
+      const ver = versions.find((v:any)=>v.status==='published') || versions[0];
+      if (!ver) return { handled: true, text: `Playbook "${match.name}" has no saved version to run.` };
+      const { run, created } = await startWorkflowRun({ userId, playbookId: match.id, version: ver.version, input: { source: 'chat-fast-path', prompt: raw }, idempotencyKey: `chat:${runId}:${match.id}:${ver.version}` });
+      return { handled: true, text: `${created ? 'Started' : 'Reused'} playbook "${match.name}" v${ver.version} (${ver.status}) directly (deterministic fast path, no LLM planning).\nRun: ${run.id}\nStatus: ${run.status}\nOpen Workflows to watch live timeline/evidence.` };
+    };
+
+    const fast = await tryPlaybookFastPath();
+    if (fast.handled) {
+      const text = fast.text || "Done.";
+      full = text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
+        await finalize("succeeded", text);
+        emit("message.completed", { runId, assistantMessageId, text, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
+    }
 
     const deterministic = await tryDeterministicTool();
     if (deterministic.handled) {

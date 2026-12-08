@@ -145,22 +145,30 @@
 - [x] APIs: `POST/GET /v1/playbooks/:id/runs`, `GET /v1/workflow-runs/:id`, `GET /v1/workflow-runs/:id/events` (SSE + `Last-Event-ID` replay), `POST /v1/workflow-runs/:id/cancel`.
 - [x] Runner: DB job `workflow.run` handled by existing worker; approval step creates Step 3 `workflow.approval` action and pauses run; approve resumes, deny fails. Mixed step dispatch: api/script/file/condition/approval + limited browser/desktop actions.
 - [x] Web: Workflows screen run button, run history, timeline/step states, live event stream.
-- [x] Verification: migration applied 2026-12-08; `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS; regressions Step 11 12/12, Step 12 12/12, Step 13 PASS; web typecheck PASS. API typecheck command timed out at 120s in shell (no error output).
-- [ ] Physical sign-off P14-01 (run mixed playbook in UI, live updates, approval pause/resume, reload shows history).
-- [x] Physical sign-off: P13-01 PASS (user confirmed, 2026-12-07).
+- [x] Verification: migration applied 2026-12-08; web typecheck PASS; API typecheck/build PASS (fixed `workflow-runs.ts` StepState typing); smoke `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10 PASS.
+- [ ] Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history).
+- [ ] OPEN (2026-12-08 user direction): Chat-to-playbook fast path. When user command matches a saved/published playbook, run it directly (deterministic, no re-reasoning/token planning) and stream run status. New/unknown tasks fall back to normal agent reasoning.
+- [ ] OPEN: Deterministic-first execution split. Deterministic supported steps run by runner (0 LLM tokens). Non-deterministic agent reasoning only for new/unknown/missing-input cases; convert successful runs into reusable draft playbooks.
+- [ ] OPEN: Faster execution cache/index (Redis/in-memory fallback) for published playbook lookup + latest-version metadata; DB remains source of truth; invalidate on create/update/publish/delete.
 
-### Step 14 - Run engine + live history (planned)
-- Build: `workflow_runs` + `workflow_run_events`, run start/get/events + SSE replay (`Last-Event-ID`). Runner states: queued/running/succeeded/failed/blocked/waiting_approval/cancelled.
-- Execution: reuse existing DB `jobs`/worker retry/backoff for durable async; no second job system. `approval` step uses existing Step 3 action/audit/approval flow (no side effect before approval). Visual steps dispatch via existing desktop/browser session/tool paths; non-visual via existing internal services/tool handlers. Idempotency per run/side-effecting step.
-- UI: Run button, live run timeline (current/completed/failed, outputs/errors, approval link), run history.
-- Verify/result: typecheck+build; smoke `payload_api/step14/test_step14.py` (start/get/events, success, forced fail+retry, approval-blocked, idempotency, owner-scope). Physical: run 3-step mixed playbook, see live updates, approval pauses then completes, reload shows persisted history.
+### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
+- [x] `0015_step15_workflow_recordings.sql` + schema: `workflow_recordings` (owner/session/status/source/events/evidence/draft link).
+- [x] APIs: `POST /v1/workflow-recordings/start`, `POST /v1/workflow-recordings/:id/stop`, `GET /v1/workflow-recordings`, `GET /v1/workflow-recordings/:id`, `POST /v1/workflow-recordings/:id/draft`.
+- [x] Capture/converter: desktop records via existing KDE workflow control (`/workflow/start|stop` + `/workflows/:id` artifacts/events) and maps action events to draft desktop steps with evidence refs; browser records from `browser_session_events` window and maps navigate/input/screenshot/read to draft browser steps. Sensitive values redacted. Draft save creates NEW playbook/version (`status=draft`), never auto-publish.
+- [x] Verification: migration applied 2026-12-08 (BOM fixed); API typecheck/build PASS; web typecheck PASS; `python payload_api/step15/test_step15.py --base-url http://localhost:8787` => 17/17 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS.
+- [x] Minimal UI: Workflows screen has Record demo -> draft playbook (select desktop/browser session, start/stop recording, recordings list, generate draft -> saves draft version + loads into editor). (2026-12-08)
+- [ ] Physical sign-off P15-01 (deferred by user): record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft.
+- [ ] OPEN (2026-12-08 user direction): Automatic recording by default for daily desktop/browser task runs (no manual "start recording" required for normal work); system creates/saves draft playbook candidates automatically. Manual "save/create playbook" remains available for special cases.
+- [ ] OPEN: User can delete auto/manual recordings and draft playbooks/versions safely (owner-scoped).
+- [ ] OPEN: Recording capture must map to executable deterministic steps where supported (desktop control-path actions, browser navigate/input/tool steps); unsupported actions stay review-required with evidence (no fake replay).
 
-### Step 15 - Record demo -> draft playbook (planned)
-- Build: recording session start/stop around existing desktop/browser session. Desktop reuses KDE `/workflow/start|step|stop|status|list` screenshots/video; browser reuses session events/screenshots/navigation/input.
-- Capture structured action candidates where available (action, URL/app context, selector/target/accessibility label when available, redacted input metadata, timestamp, evidence refs). Converter produces ordered draft playbook steps; user can edit/add non-visual steps, then save as NEW draft version. Never auto-publish.
-- Verify/result: typecheck+build; smoke `payload_api/step15/test_step15.py` (record start/stop, events, draft generation, evidence refs, owner-scope). Physical: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft.
+### Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
+- [x] Graph API: `GET /v1/playbooks/:id/graph?version=` (owner-scoped nodes by step kind visual/non-visual, edges by dependsOn/order, backendOnly flag). (2026-12-08)
+- [x] Safe improvement: `POST /v1/workflow-runs/:id/suggest-fix` (failed run only) creates NEW draft version with `suggestedFix` metadata; does not mutate/publish source version; no permission/approval expansion. `POST /v1/playbooks/:id/versions/:version/publish` explicit publish only. (2026-12-08)
+- [x] UI (Workflows screen): version selector/rollback, visual flow strip (visual/backend nodes + dep/order edges + live run status overlay), run timeline outputs/errors, failed-run "Suggest fix (draft)" action, explicit Publish button. (2026-12-08)
+- [x] Verification: API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS.
+- [ ] Physical sign-off P16-01 deferred by user.
+- [ ] OPEN (2026-12-08 user direction): React Flow (n8n-type) graph for ordered visual+non-visual nodes; drag/connect/redesign; save as NEW draft version.
+- [ ] OPEN: Visual evidence view — recorded desktop/browser sample as video/screenshot flow linked to visual steps; live execution overlay shows step order/status.
+- [ ] OPEN: Non-visual nodes show skills/tools/backend actions with behind-the-scenes execution details (tool/action, redacted input, output/error, approval/action IDs, timestamps).
 
-### Step 16 - Visual flow + safe manual improvement (planned)
-- Build: React Flow graph view for playbook version (nodes by step kind visual/non-visual, edges by dependsOn/order). Live run overlay from SSE events. History shows timeline/outputs/errors/evidence. Backend-only playbooks render backend nodes only.
-- Safe improvement: "Suggest fix" creates draft version from failed run (reason + proposed edits). Publish is explicit user action; new version only, never mutate published version; no permission/approval auto-expansion. Rollback = select prior version.
-- Verify/result: typecheck+build; smoke `payload_api/step16/test_step16.py` (graph payload, run-state mapping, draft-fix generation, publish immutability, owner-scope). Physical: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable.

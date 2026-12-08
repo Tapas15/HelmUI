@@ -363,9 +363,28 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS; pnpm --filter @helm/api b
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| A14-01 | API/web static checks | PARTIAL | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck command timed out at 120s in shell with no error output; smoke 21/21 PASS on running API. |
+| A14-01 | API/web static checks | PASS | 2026-12-08: web typecheck PASS (`npx --no-install tsc -p apps/web/tsconfig.json --noEmit`). API typecheck PASS after fixing `workflow-runs.ts` step-state typing (`npx --no-install tsc -p apps/api/tsconfig.json --noEmit`). API build PASS (`pnpm --filter @helm/api build`). |
 | A14-02 | Migration applied | PASS | `0014_step14_workflow_runs.sql` applied (`pnpm --filter @helm/api db:migrate`, 2026-12-08). |
-| A14-03 | Step 14 smoke | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, owner-scope 404, idempotency, SSE replay/Last-Event-ID, approval block/resume, fail+retry). Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 PASS. |
-| P14-01 | Physical sign-off | PENDING | Run mixed playbook in Workflows UI, confirm live updates, approval pause/resume, reload shows history. |
+| A14-03 | Step 14 smoke | PASS | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS (start/get/list, owner-scope 404, idempotency, SSE replay/Last-Event-ID, approval block/resume, fail+retry). Regressions: Step 11 12/12 PASS, Step 12 12/12 PASS, Step 13 smoke PASS. |
+| P14-01 | Physical sign-off | PENDING | Run 3-step mixed playbook (desktop/api/non-visual mix as available) in Workflows UI; confirm Run button + live timeline updates; confirm approval step pauses and action approval resumes to completion; reload page and confirm persisted run history/timeline. |
 
 **Status:** Implemented (pending physical sign-off).
+
+## Step 15 — Record demo -> draft playbook (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A15-01 | API/web static checks | PASS | 2026-12-08: 
+px --no-install tsc -p apps/api/tsconfig.json --noEmit PASS; pnpm --filter @helm/api build PASS; 
+px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
+| A15-02 | Migration applied | PASS |  015_step15_workflow_recordings.sql applied (pnpm --filter @helm/api db:migrate, 2026-12-08; BOM fixed). |
+| A15-03 | Step 15 smoke | PASS | python payload_api/step15/test_step15.py --base-url http://localhost:8787 => 17/17 PASS (start/stop/list/get, owner-scope, conflict, idempotent stop, draft generation, draft version saved, second draft creates v2, validation). Desktop start handled explicitly when KDE unavailable (502 kde_workflow_start_failed). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS. |
+| P15-01 | Physical sign-off | PENDING (deferred) | User requested defer physical sign-off. When ready: record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft. |
+
+## Step 16 — Visual flow + safe manual improvement (implemented, pending physical sign-off)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A16-01 | API/web static checks | PASS | 2026-12-08: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `npx --no-install tsc -p apps/web/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web build` PASS. |
+| A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
+| P16-01 | Physical sign-off | PENDING (deferred) | User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |

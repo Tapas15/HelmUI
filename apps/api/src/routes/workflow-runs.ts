@@ -2,11 +2,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { playbookVersions, playbooks, workflowRunEvents, workflowRuns } from "../db/schema.js";
+import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { appendRunEvent, eventDto, getOwnedPlaybook, getOwnedRun, runDto, startWorkflowRun } from "../lib/workflow-runs.js";
 import { enqueueJob } from "../lib/jobs.js";
+import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 
 export const workflowRunsRouter = Router();
 
@@ -87,5 +89,48 @@ workflowRunsRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
     await appendRunEvent(run.id, userId, "run.cancelled", { by: "user" });
     const updated = await getOwnedRun(userId, run.id);
     res.json({ run: runDto(updated) });
+  } catch (err) { next(err); }
+});
+
+const suggestFixSchema = z.object({
+  note: z.string().trim().max(2000).optional().default(""),
+}).strict();
+
+workflowRunsRouter.post("/:id/suggest-fix", requireAuth, validateBody(suggestFixSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const run = await getOwnedRun(userId, String(req.params.id));
+    if (run.status !== "failed") throw new AppError({ code: "invalid_state", message: "Suggest fix is only available for failed runs", status: 409, retryable: false });
+    const pb = await getOwnedPlaybook(userId, run.playbookId);
+    const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+    if (!ver) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+    const body = req.body as z.infer<typeof suggestFixSchema>;
+    const stepStates = Array.isArray(run.stepStates) ? run.stepStates as any[] : [];
+    const failed = stepStates.find((s:any) => s?.status === "failed") || null;
+    const steps = (Array.isArray(ver.steps) ? ver.steps : []).map((s:any, i:number) => {
+      const st = stepStates.find((x:any) => x?.id === s?.id);
+      if (st?.status !== "failed") return { ...s };
+      const proposed = { reason: String(st?.error || run.error || "step failed"), note: body.note || "", suggestedAt: new Date().toISOString(), runId: run.id };
+      const meta = s?.metadata && typeof s.metadata === "object" ? s.metadata : {};
+      return { ...s, title: s?.title || `Step ${i+1}`, metadata: { ...meta, suggestedFix: proposed } };
+    });
+    const now = new Date();
+    const version = pb.latestVersion + 1;
+    const row = {
+      id: newId("pbv"),
+      playbookId: pb.id,
+      userId,
+      version,
+      name: ver.name,
+      description: ver.description || "",
+      status: "draft" as const,
+      steps,
+      metadata: { sourceRunId: run.id, sourceVersion: ver.version, suggestedFix: { reason: String(failed?.error || run.error || "failed"), note: body.note || "", createdAt: now.toISOString() } },
+      createdAt: now,
+    };
+    await getDb().insert(playbookVersions).values(row as any);
+    await getDb().update(playbooks).set({ latestVersion: version, updatedAt: now }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
+    cacheDel(playbookCacheKey(userId));
+    res.status(201).json({ draftVersion: { id: row.id, playbookId: row.playbookId, version: row.version, status: row.status, name: row.name, stepsCount: steps.length, sourceRunId: run.id, sourceVersion: ver.version }, published: false });
   } catch (err) { next(err); }
 });

@@ -76,7 +76,7 @@ export async function startWorkflowRun(args: { userId: string; playbookId: strin
   if (!steps.length) throw new AppError({ code: "validation_error", message: "Playbook version has no steps", status: 400, retryable: false });
   const now = new Date();
   const runId = newId("wfr");
-  const stepStates: StepState[] = steps.map((s:any) => ({ id:s.id, kind:s.kind, title:s.title, status:"pending", attempt:0, output:null, error:null, evidence:[] }));
+  const stepStates: StepState[] = steps.map((s:any) => ({ id:s.id, kind:s.kind, title:s.title, status:"pending", attempt:0, output:null, evidence:[] }));
   const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: args.input ?? {}, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
   await db.insert(workflowRuns).values(row as any);
   await appendRunEvent(runId, args.userId, "run.queued", { playbookId: pb.id, version: versionNum, stepCount: steps.length });
@@ -191,7 +191,7 @@ export async function processWorkflowRun(runId: string, workerId: string) {
   if (run.status === "waiting_approval") return { ok: true, skipped: true, status: run.status };
   const steps = await loadVersionSteps(run.userId, run.playbookId, run.playbookVersion);
   let states = asArr(run.stepStates) as StepState[];
-  if (!states.length) states = steps.map((s:any)=>({id:s.id,kind:s.kind,title:s.title,status:"pending",attempt:0}));
+  if (!states.length) states = steps.map((s:any)=>({id:s.id,kind:s.kind,title:s.title,status:"pending" as const,attempt:0}));
   const now = new Date();
   if (run.status === "queued") {
     await patchRun(run.id, { status: "running", startedAt: run.startedAt ?? now, error: null });

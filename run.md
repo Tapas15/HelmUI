@@ -82,6 +82,7 @@ docker compose --profile desktop down -v --remove-orphans
 # 3) Start fresh infra
 docker compose up -d postgres browser-worker
 docker compose --profile desktop up -d --build desktop   # optional
+pnpm --filter @helm/api build; pnpm --filter @helm/web build
 
 # 4) Run HelmUI (API dev auto-runs DB migrations)
 pnpm dev
@@ -98,6 +99,15 @@ cd apps/api; pnpm db:migrate
 docker exec -i $(docker compose ps -q postgres) psql -U helm -d helm -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 cd apps/api; pnpm db:migrate
 
+
+# API + web (rebuild images)
+docker compose up -d --build api web
+
+# Full stack incl. postgres + browser-worker
+docker compose up -d --build
+
+# Desktop too (separate profile)
+docker compose --profile desktop up -d --build desktop
 
 
 # 1. Kill all HelmUI node processes

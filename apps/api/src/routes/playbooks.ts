@@ -2,10 +2,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { playbookVersions, playbooks } from "../db/schema.js";
+import { playbookVersions, playbooks, workflowRuns } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
+import { cacheDel, cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
 
 export const playbooksRouter = Router();
 
@@ -52,6 +53,7 @@ function stepDto(s: any, i: number) {
     errorPolicy: s?.errorPolicy ?? "fail",
     requiresApproval: !!s?.requiresApproval,
     evidence: Array.isArray(s?.evidence) ? s.evidence : [],
+    metadata: s?.metadata && typeof s.metadata === "object" && !Array.isArray(s.metadata) ? s.metadata : {},
   };
 }
 
@@ -65,6 +67,7 @@ function versionDto(row: typeof playbookVersions.$inferSelect) {
     description: row.description || "",
     status: row.status,
     steps: steps.map((s, i) => stepDto(s, i)),
+    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -115,6 +118,7 @@ playbooksRouter.post("/", requireAuth, validateBody(createPlaybookSchema), async
       ver = v as any;
     }
     const [row] = await getDb().select().from(playbooks).where(eq(playbooks.id, id)).limit(1);
+    cacheDel(playbookCacheKey(userId));
     res.status(201).json({ playbook: playbookDto(row!, ver) });
   } catch (err) { next(err); }
 });
@@ -144,6 +148,7 @@ playbooksRouter.patch("/:id", requireAuth, validateBody(patchPlaybookSchema), as
     const [latest] = row!.latestVersion > 0
       ? await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, row!.latestVersion))).limit(1)
       : [];
+    cacheDel(playbookCacheKey(userId));
     res.json({ playbook: playbookDto(row!, latest || null) });
   } catch (err) { next(err); }
 });
@@ -153,6 +158,7 @@ playbooksRouter.delete("/:id", requireAuth, async (req, res, next) => {
     const userId = req.user!.id;
     const pb = await getOwnedPlaybook(userId, String(req.params.id));
     await getDb().delete(playbooks).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
+    cacheDel(playbookCacheKey(userId));
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -177,6 +183,7 @@ playbooksRouter.post("/:id/versions", requireAuth, validateBody(createVersionSch
     const row = { id: newId("pbv"), playbookId: pb.id, userId, version, name: body.name || pb.name, description: body.description ?? pb.description ?? "", status: body.status || "draft", steps, metadata: {}, createdAt: now };
     await getDb().insert(playbookVersions).values(row as any);
     await getDb().update(playbooks).set({ latestVersion: version, updatedAt: now, name: body.name || pb.name, description: body.description ?? pb.description }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
+    cacheDel(playbookCacheKey(userId));
     res.status(201).json({ version: versionDto(row as any) });
   } catch (err) { next(err); }
 });
@@ -190,5 +197,65 @@ playbooksRouter.get("/:id/versions/:version", requireAuth, async (req, res, next
     const [row] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, versionNum))).limit(1);
     if (!row) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
     res.json({ version: versionDto(row) });
+  } catch (err) { next(err); }
+});
+
+playbooksRouter.post("/:id/versions/:version/publish", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const pb = await getOwnedPlaybook(userId, String(req.params.id));
+    const versionNum = Number(req.params.version);
+    if (!Number.isInteger(versionNum) || versionNum < 1) throw new AppError({ code: "validation_error", message: "Invalid version", status: 400, retryable: false });
+    const [row] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, versionNum))).limit(1);
+    if (!row) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+    const now = new Date();
+    await getDb().update(playbookVersions).set({ status: "published" } as any).where(and(eq(playbookVersions.id, row.id), eq(playbookVersions.userId, userId)));
+    await getDb().update(playbooks).set({ updatedAt: now }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
+    const [updated] = await getDb().select().from(playbookVersions).where(eq(playbookVersions.id, row.id)).limit(1);
+    cacheDel(playbookCacheKey(userId));
+    res.json({ version: versionDto(updated!), published: true });
+  } catch (err) { next(err); }
+});
+
+playbooksRouter.delete("/:id/versions/:version", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const pb = await getOwnedPlaybook(userId, String(req.params.id));
+    const versionNum = Number(req.params.version);
+    if (!Number.isInteger(versionNum) || versionNum < 1) throw new AppError({ code: "validation_error", message: "Invalid version", status: 400, retryable: false });
+    const [row] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, versionNum))).limit(1);
+    if (!row) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+    await getDb().delete(playbookVersions).where(and(eq(playbookVersions.id, row.id), eq(playbookVersions.userId, userId)));
+    const [latest] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId))).orderBy(desc(playbookVersions.version)).limit(1);
+    await getDb().update(playbooks).set({ latestVersion: latest?.version || 0, updatedAt: new Date() }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
+    cacheDel(playbookCacheKey(userId));
+    res.json({ ok: true, id: row.id, version: versionNum });
+  } catch (err) { next(err); }
+});
+
+playbooksRouter.get("/:id/graph", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const pb = await getOwnedPlaybook(userId, String(req.params.id));
+    const qv = req.query.version ? Number(req.query.version) : (pb.latestVersion || 0);
+    if (!Number.isInteger(qv) || qv < 1) return res.json({ graph: { playbookId: pb.id, version: null, nodes: [], edges: [] } });
+    const [ver] = await getDb().select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, userId), eq(playbookVersions.version, qv))).limit(1);
+    if (!ver) throw new AppError({ code: "not_found", message: "Playbook version not found", status: 404, retryable: false });
+    const steps = (Array.isArray(ver.steps) ? ver.steps : []).map((s:any,i:number)=>stepDto(s,i));
+    const nodes = steps.map((s, i) => ({
+      id: s.id,
+      kind: s.kind,
+      title: s.title,
+      visual: s.kind === "desktop" || s.kind === "browser",
+      order: i,
+      status: "pending",
+    }));
+    const edges: any[] = [];
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i]!;
+      const deps = Array.isArray(s.dependsOn) && s.dependsOn.length ? s.dependsOn : (i > 0 ? [steps[i-1]!.id] : []);
+      for (const dep of deps) if (steps.some((x) => x.id === dep)) edges.push({ id: `${dep}->${s.id}`, from: dep, to: s.id, kind: Array.isArray(s.dependsOn) && s.dependsOn.length ? "dependsOn" : "order" });
+    }
+    res.json({ graph: { playbookId: pb.id, version: ver.version, name: ver.name, status: ver.status, nodes, edges, backendOnly: nodes.every((n:any)=>!n.visual) } });
   } catch (err) { next(err); }
 });
