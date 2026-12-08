@@ -79,6 +79,7 @@ function playbookDto(row: typeof playbooks.$inferSelect, latest?: typeof playboo
     description: row.description || "",
     status: row.status,
     latestVersion: row.latestVersion,
+    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     latest: latest ? versionDto(latest) : null,

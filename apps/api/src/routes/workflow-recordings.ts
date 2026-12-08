@@ -170,7 +170,43 @@ async function collectDesktopEvidence(userId: string, sessionId: string, rec: Re
   for (const ev of actionEvents) {
     if (ev?.screenshot) evidence.push({ type: "kde_screenshot", ts: ev.ts, path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(ev.screenshot).split('/').map(encodeURIComponent).join('/')}` });
   }
-  const steps = actionEvents.map((ev: any, i: number) => stepFromDesktopAction(ev, i));
+  let steps = actionEvents.map((ev: any, i: number) => {
+    const step = stepFromDesktopAction(ev, i);
+    const shot = ev?.screenshot ? `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(ev.screenshot).split('/').map(encodeURIComponent).join('/')}` : null;
+    const evs: any[] = Array.isArray((step as any).evidence) ? (step as any).evidence : [];
+    if (shot) evs.unshift({ type: "kde_screenshot", ts: ev?.ts ?? null, path: shot, action: String(ev?.path || "/action") });
+    if (i === 0 && run?.video_file) evs.unshift({ type: "kde_workflow", workflowId: run?.id || source.kdeWorkflowId || null, path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}`, video: { path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}` } });
+    return { ...step, evidence: evs };
+  });
+  const hasMeaningful = steps.some((s:any) => !/workflow[_ ]?start|workflow[_ ]?stop/i.test(String((s as any)?.inputs?.action || s?.title || "")));
+  if (!hasMeaningful) {
+    const shots = actionEvents.filter((ev:any)=>ev?.screenshot).slice(0, 40);
+    if (shots.length) {
+      steps = shots.map((ev:any, i:number) => {
+        const shot = `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(ev.screenshot).split('/').map(encodeURIComponent).join('/')}`;
+        const base:any = {
+          id: `step_${i + 1}`,
+          kind: "desktop",
+          title: i === 0 ? "Desktop session start (captured)" : `Captured desktop state ${i + 1}`,
+          inputs: { action: "observe", note: "Auto-captured from KDE recording screenshot; review/edit before publish." },
+          dependsOn: [] as string[],
+          successCriteria: "",
+          errorPolicy: "fail",
+          requiresApproval: false,
+          evidence: [{ type: "kde_screenshot", ts: ev?.ts ?? null, path: shot, action: String(ev?.path || "/action") }],
+        };
+        if (i === 0 && run?.video_file) base.evidence.unshift({ type: "kde_workflow", workflowId: run?.id || source.kdeWorkflowId || null, path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}`, video: { path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}` } });
+        return base;
+      });
+    } else if (run?.video_file) {
+      // keep single step but attach video evidence
+      if (steps[0]) {
+        const evs:any[] = Array.isArray((steps[0] as any).evidence) ? (steps[0] as any).evidence : [];
+        evs.unshift({ type: "kde_workflow", workflowId: run?.id || source.kdeWorkflowId || null, path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}`, video: { path: `/v1/computer/sessions/${sessionId}/workflows/${encodeURIComponent(String(run?.id || source.kdeWorkflowId || ""))}/artifact/${String(run.video_file).split('/').map(encodeURIComponent).join('/')}` } });
+        steps[0] = { ...(steps[0] as any), evidence: evs };
+      }
+    }
+  }
   return { source: { ...source, kdeRun: redact(run), kdeWorkflowId: run?.id || source.kdeWorkflowId || null }, events: actionEvents.map(redact), evidence, steps };
 }
 

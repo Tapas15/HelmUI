@@ -4,6 +4,7 @@ import { actionAudits, actions, activityEntries, playbookVersions, playbooks, wo
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { AppError } from "../middleware/errors.js";
+import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 
 import { workerFetch } from "./browser-worker.js";
 import { kdeControl } from "./kde-control.js";
@@ -97,6 +98,32 @@ async function loadVersionSteps(userId: string, playbookId: string, version: num
   return asArr(ver.steps).map((s:any,i:number)=>({ id:String(s?.id||`step_${i+1}`), kind:String(s?.kind||"api"), title:String(s?.title||`Step ${i+1}`), inputs:asObj(s?.inputs), errorPolicy:String(s?.errorPolicy||"fail"), requiresApproval:!!s?.requiresApproval, successCriteria:String(s?.successCriteria||"") }));
 }
 
+async function maybeAutoSaveRunAsDraftPlaybook(run: RunRow) {
+  const input = asObj((run as any).input);
+  if (input.source === "chat-fast-path") return null;
+  const db = getDb();
+  const pb = await getOwnedPlaybook(run.userId, run.playbookId);
+  const pbMeta = asObj((pb as any).metadata);
+  if (pbMeta.savedFromRun || pbMeta.autoSavedFromRun) return null;
+  const [existing] = await db.select({ id: playbooks.id }).from(playbooks).where(and(eq(playbooks.userId, run.userId), sql`${playbooks.metadata} ->> 'sourcePlaybookId' = ${run.playbookId}`, sql`${playbooks.metadata} ->> 'sourceVersion' = ${String(run.playbookVersion)}`, sql`${playbooks.metadata} ->> 'autoSavedFromRun' = 'true'`)).limit(1);
+  if (existing) return existing.id;
+  const [ver] = await db.select().from(playbookVersions).where(and(eq(playbookVersions.playbookId, pb.id), eq(playbookVersions.userId, run.userId), eq(playbookVersions.version, run.playbookVersion))).limit(1);
+  if (!ver) return null;
+  const steps = asArr(ver.steps).map((s:any, i:number) => ({ ...(s && typeof s === "object" ? s : {}), id: String(s?.id || `step_${i+1}`) }));
+  if (!steps.length) return null;
+  // Heuristic: auto-convert only non-trivial successful runs (2+ steps) to avoid draft spam.
+  if (steps.length < 2) return null;
+  const now = new Date();
+  const playbookId = newId("pb");
+  const name = `${ver.name || pb.name} (auto draft)`.slice(0, 240);
+  const description = ver.description || pb.description || `Auto-saved from successful run ${run.id}`;
+  await db.insert(playbooks).values({ id: playbookId, userId: run.userId, name, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now, updatedAt: now } as any);
+  await db.insert(playbookVersions).values({ id: newId("pbv"), playbookId, userId: run.userId, version: 1, name, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now } as any);
+  cacheDel(playbookCacheKey(run.userId));
+  await appendRunEvent(run.id, run.userId, "run.auto_saved_playbook", { playbookId, sourcePlaybookId: pb.id, sourceVersion: ver.version });
+  return playbookId;
+}
+
 async function createWorkflowApprovalAction(userId: string, run: RunRow, step: any) {
   const now = new Date();
   const expiresAt = new Date(Date.now() + 24*60*60*1000);
@@ -135,21 +162,21 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       const out = await executeAgentTool({ userId: run.userId, name: tool, input: asObj(input.input), idempotencyKey: `wfr:${run.id}:${step.id}` });
       return { ok: true, output: out };
     }
-    return { ok: true, output: { note: "No API tool specified; step recorded as completed.", input } };
+    return { ok: false, error: "API step missing inputs.tool/name (no fake replay)." };
   }
   if (kind === "script") {
     const cmd = String(input.command || "").trim();
-    if (!cmd) return { ok: true, output: { note: "No command provided; script step recorded as no-op.", input } };
-    return { ok: true, output: { note: "Script captured (execution disabled in this MVP runner).", command: cmd } };
+    if (!cmd) return { ok: false, error: "Script step missing inputs.command (no fake replay)." };
+    return { ok: false, error: "Script execution not supported in deterministic runner (no fake replay)." };
   }
   if (kind === "file") {
-    return { ok: true, output: { note: "File step recorded.", fileId: input.fileId ?? null, action: input.action ?? null } };
+    return { ok: false, error: "File step not supported in deterministic runner (no fake replay)." };
   }
   if (kind === "browser") {
     const runInput = asObj((run as any).input);
     const sessionId = String(input.sessionId || input.browserSessionId || runInput.browserSessionId || runInput.sessionId || "").trim();
     const action = String(input.action || "navigate").trim();
-    if (!sessionId) return { ok: true, output: { note: "Browser step skipped: no sessionId provided. Select a browser session when running or set step input.sessionId.", input } };
+    if (!sessionId) return { ok: false, error: "Browser step missing sessionId. Select a browser session or set step input.sessionId (no fake replay)." };
     if (action === "navigate" || action === "open_url") {
       const url = String(input.url || "").trim();
       if (!url) return { ok: false, error: "browser navigate requires inputs.url" };
@@ -174,7 +201,7 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       if (!wf.ok) return { ok: false, error: (wf.body as any)?.error?.message || `Browser ${action} failed (${wf.status})` };
       return { ok: true, output: { action, sessionId, result: wf.body } };
     }
-    return { ok: true, output: { note: `Browser action '${action}' not supported in deterministic runner (no fake replay).`, sessionId, input } };
+    return { ok: false, error: `Browser action '${action}' not supported in deterministic runner (no fake replay).` };
   }
   if (kind === "desktop") {
     const action = String(input.action || "observe").trim();
@@ -266,9 +293,9 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
       if (!r.ok) return { ok: false, error: (r.body as any)?.error?.message || `Desktop clipboard_set failed (${r.status})` };
       return { ok: true, output: { action, result: r.body } };
     }
-    return { ok: true, output: { note: `Desktop action '${action}' not supported in deterministic runner (no fake replay).`, input } };
+    return { ok: false, error: `Desktop action '${action}' not supported in deterministic runner (no fake replay).` };
   }
-  return { ok: true, output: { note: `Unknown step kind '${kind}' treated as no-op.` } };
+  return { ok: false, error: `Unknown step kind '${kind}' is not supported by deterministic runner (no fake replay).` };
 }
 
 export async function processWorkflowRun(runId: string, workerId: string) {
@@ -324,6 +351,7 @@ export async function processWorkflowRun(runId: string, workerId: string) {
   }
   await patchRun(run.id, { status: "succeeded", currentStepId: null, stepStates: states, result: { ok: true, completedSteps: states.filter(s=>s.status==="succeeded").length }, finishedAt: new Date(), error: null });
   await appendRunEvent(run.id, run.userId, "run.succeeded", { completedSteps: states.filter(s=>s.status==="succeeded").length });
+  try { await maybeAutoSaveRunAsDraftPlaybook({ ...run, status: "succeeded", stepStates: states } as any); } catch {}
   return { ok: true, status: "succeeded" };
 }
 

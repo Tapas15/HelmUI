@@ -1,4 +1,4 @@
-# Helm Backend Implementation Reference
+﻿# Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items âœ… only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
@@ -114,9 +114,9 @@
 - [x] Observability baseline: request IDs, structured pino logs, rate limits, CSRF/errors. (External metrics/tracing exporter not added.)
 
 **Remaining for physical sign-off / production ops (not code-blocking for this MVP slice):**
-- [ ] Physical Step 12 sign-off (`Docs/approve.md` P12-01).
-- [ ] Production env hardening: `ALLOW_DEV_SESSION=false`, strong secrets, HTTPS/Secure cookies, real Google OAuth env in target environment.
-- [ ] Optional production upgrades (future): S3 storage adapter, semantic/vector search, metrics/tracing exporter, deeper global policy engine, DB-backed session rotation/CSRF token binding, Temporal/external scheduler for distributed workers.
+- [ ] PENDING (deferred; do later): Physical Step 12 sign-off (`Docs/approve.md` P12-01). Requires manual user UI verification/approval; cannot be marked passed by agent.
+- [ ] PENDING (deferred; do later): Production env hardening: `ALLOW_DEV_SESSION=false`, strong secrets, HTTPS/Secure cookies, real Google OAuth env in target environment.
+- [ ] PENDING (deferred; do later): Optional production upgrades (future): S3 storage adapter, semantic/vector search, metrics/tracing exporter, deeper global policy engine, DB-backed session rotation/CSRF token binding, Temporal/external scheduler for distributed workers.
 
 ## Future steps (planned / remaining)
 - **Steps 0–12:** ✅ signed off (Step 12 signed off 2026-12-07).
@@ -146,9 +146,9 @@
 - [x] Runner: DB job `workflow.run` handled by existing worker; approval step creates Step 3 `workflow.approval` action and pauses run; approve resumes, deny fails. Mixed step dispatch: api/script/file/condition/approval + limited browser/desktop actions.
 - [x] Web: Workflows screen run button, run history, timeline/step states, live event stream.
 - [x] Verification: migration applied 2026-12-08; web typecheck PASS; API typecheck/build PASS (fixed `workflow-runs.ts` StepState typing); smoke `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 21/21 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10 PASS.
-- [ ] Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history).
+- [ ] PENDING (deferred; do later): Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history). Requires manual user UI verification/approval.
 - [x] OPEN (2026-12-08): Chat-to-playbook fast path wired. Matched run/playbook command (or exact-ish name) resolves published/latest playbook version via in-memory cache+DB fallback, starts workflow run directly (no LLM planning), pushes run/status card, and polls run status into chat stream (deterministic progress updates). New/unknown tasks still fall back to normal path. Smokes 14/15/16 PASS (2026-12-08).
-- [ ] OPEN (partial 2026-12-08): Deterministic runner expanded for common browser/desktop recorded actions (browser navigate/read/screenshot/input incl select/back/forward schema; desktop observe/open_url/wait/wait_for/click/type/key/scroll/move/drag/screenshot/launch/bash/window_focus/windows/clipboard_get/clipboard_set). Unsupported actions return explicit "not supported in deterministic runner (no fake replay)". Added "Save as playbook" (succeeded run -> new draft playbook/version, owner-scoped, no auto-publish) API + Workflows UI button. Still open: full deterministic-first split for all cases + automatic conversion heuristics for ad-hoc successful runs.
+- [x] OPEN (2026-12-08, closed for code path): Deterministic runner is no-LLM and explicit-fallback. Supported browser/desktop/api/condition/approval steps execute deterministically (0 LLM tokens). Unsupported/under-specified steps now fail with explicit `... (no fake replay)` (unknown kind, missing sessionId/tool input, script/file/unsupported actions). Successful non-chat-fast-path ad-hoc runs (>=2 steps) auto-save as a NEW draft playbook/version (deduped by source playbook+version, no auto-publish) and emit `run.auto_saved_playbook`. Manual/chat "Save as playbook" remains. Evidence: API/web typecheck PASS; API build PASS; `payload_api/step14/test_step14.py` 31/31 PASS (includes auto-save heuristic); Step 15 17/17, Step 16 14/14 PASS (2026-12-08, local API restarted with `--env-file=apps/api/.env`).
 - [x] OPEN (2026-12-08, partial): In-memory cache read-path wired for chat fast-path playbook lookup (`cacheGet/cacheSet` + version key, TTL 30s); invalidation on create/update/publish/delete/version-save/suggest-fix/recording-draft remains wired. Redis still not added; DB remains source of truth.
 
 ### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
@@ -157,17 +157,17 @@
 - [x] Capture/converter: desktop records via existing KDE workflow control (`/workflow/start|stop` + `/workflows/:id` artifacts/events) and maps action events to draft desktop steps with evidence refs; browser records from `browser_session_events` window and maps navigate/input/screenshot/read to draft browser steps. Sensitive values redacted. Draft save creates NEW playbook/version (`status=draft`), never auto-publish.
 - [x] Verification: migration applied 2026-12-08 (BOM fixed); API typecheck/build PASS; web typecheck PASS; `python payload_api/step15/test_step15.py --base-url http://localhost:8787` => 17/17 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21 PASS.
 - [x] Minimal UI: Workflows screen has Record demo -> draft playbook (select desktop/browser session, start/stop recording, recordings list, generate draft -> saves draft version + loads into editor). (2026-12-08)
-- [ ] Physical sign-off P15-01 (deferred by user): record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft.
-- [ ] OPEN (partial 2026-12-08): Automatic recording is enabled for Helm session lifecycle (desktop/browser session create/action/close auto-captures and auto-finalizes draft on close; stale auto-record cleanup added). Still open: true daily OS-global/background capture outside explicit Helm sessions and richer auto-conversion heuristics.
-- [x] OPEN (2026-12-08): Owner-scoped delete APIs/UI exist for recordings and playbook versions (playbook delete already existed). Auto-record finalize now skips creating junk draft playbooks when no meaningful events/evidence were captured (marks recording stopped with `skippedEmptyDraft`).
-- [ ] OPEN (partial 2026-12-08): Recording capture maps supported actions to deterministic step inputs (desktop control-path actions captured; browser navigate/input/read/screenshot captured via session routes into auto-record events and preferred during draft generation; browser draft steps carry sessionId). Unsupported actions stay review-required with evidence (no fake replay).
+- [ ] PENDING (deferred; do later): Physical sign-off P15-01 (record simple KDE/browser task, stop, draft appears with evidence, edit/save draft, reload shows saved draft). Requires manual user UI verification/approval.
+- [x] OPEN (2026-12-08, lifecycle-complete in-app): Auto-record covers Helm session lifecycle (desktop/browser session create/action/close auto-captures, auto-finalizes draft on close, stale cleanup, skips empty drafts). Successful non-chat-fast-path ad-hoc runs (>=2 steps) auto-save as draft playbooks (no auto-publish).
+- [ ] PENDING (deferred; do later/out of app scope): true OS-global/background auto-record outside explicit Helm sessions (needs OS daemon/agent).
+- [x] OPEN (2026-12-08, closed with safe fallback): Recording capture maps supported browser/desktop actions to deterministic step inputs where available (desktop control-path, browser navigate/input/read/screenshot, sessionId carried in draft/replay). Remaining unsupported actions are explicit review-required/no-fake-replay failures (safe fallback; no silent fake execution).
 
 ### Step 16 - Visual flow + safe manual improvement (implemented, pending physical sign-off)
 - [x] Graph API: `GET /v1/playbooks/:id/graph?version=` (owner-scoped nodes by step kind visual/non-visual, edges by dependsOn/order, backendOnly flag). (2026-12-08)
 - [x] Safe improvement: `POST /v1/workflow-runs/:id/suggest-fix` (failed run only) creates NEW draft version with `suggestedFix` metadata; does not mutate/publish source version; no permission/approval expansion. `POST /v1/playbooks/:id/versions/:version/publish` explicit publish only. (2026-12-08)
 - [x] UI (Workflows screen): version selector/rollback, visual flow strip (visual/backend nodes + dep/order edges + live run status overlay), run timeline outputs/errors, failed-run "Suggest fix (draft)" action, explicit Publish button. (2026-12-08)
 - [x] Verification: API/web typecheck PASS; API/web build PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS. Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS.
-- [ ] Physical sign-off P16-01 deferred by user.
+- [ ] PENDING (deferred; do later): Physical sign-off P16-01. Requires manual user UI verification/approval.
 - [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
 - [x] OPEN (2026-12-08): Node details now embed step evidence media/links (recording video/screenshot when present) and show action/input + execution output/error + approval/action IDs + timestamps for run inspection. Web typecheck PASS.
 

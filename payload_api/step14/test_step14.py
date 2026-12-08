@@ -1,4 +1,4 @@
-﻿import json, os, sys, time, urllib.request, urllib.error, ssl
+import json, os, sys, time, urllib.request, urllib.error, ssl
 
 BASE = (sys.argv[sys.argv.index('--base-url')+1] if '--base-url' in sys.argv else os.environ.get('HELM_API_BASE','http://localhost:8787')).rstrip('/')
 ctx = ssl.create_default_context()
@@ -48,8 +48,8 @@ s,b,_ = rA('POST','/v1/playbooks', {
   'name':'Step14 Mixed',
   'description':'smoke',
   'steps':[
-    {'id':'s1','kind':'api','title':'API step','inputs':{'note':'hello'}},
-    {'id':'s2','kind':'script','title':'Script step','inputs':{'command':'echo hi'}},
+    {'id':'s1','kind':'api','title':'API step','inputs':{'tool':'list_goals','input':{}}},
+    {'id':'s2','kind':'condition','title':'Condition step','inputs':{'expression':'true'}},
     {'id':'s3','kind':'approval','title':'Approve step','inputs':{'reason':'needed'},'requiresApproval':True},
   ]
 })
@@ -219,6 +219,25 @@ s,b,_ = rB('POST', f'/v1/workflow-runs/{rid_sv}/save-playbook', {})
 ok('save-playbook owner-scope 404', s==404, f'status={s}')
 s,b,_ = rA('POST', f'/v1/workflow-runs/{rid2}/save-playbook', {})
 ok('save-playbook non-succeeded 409', s==409, f'status={s}')
+
+# auto-save heuristic: successful non-fast-path ad-hoc run (>=2 steps) becomes draft playbook automatically
+s,b,_ = rA('POST','/v1/playbooks', {'name':'Step14 AutoSave','description':'auto save smoke','steps':[{'id':'a1','kind':'api','title':'List goals','inputs':{'tool':'list_goals','input':{}}},{'id':'a2','kind':'condition','title':'Pass','inputs':{'expression':'true'}}]})
+ok('create auto-save playbook', s==201, f'status={s}')
+pb_auto = b.get('playbook',{}).get('id')
+s,b,_ = rA('POST', f'/v1/playbooks/{pb_auto}/runs', {'idempotencyKey':'run-auto-1','input':{'source':'manual-smoke'}})
+ok('start auto-save run', s==201, f'status={s}')
+rid_auto = b.get('run',{}).get('id')
+status='queued'
+for i in range(30):
+    rA('POST','/v1/jobs/worker/run-once', {})
+    time.sleep(0.2)
+    s,b,_ = rA('GET', f'/v1/workflow-runs/{rid_auto}')
+    if s==200: status=b.get('run',{}).get('status')
+    if status in ('succeeded','failed','cancelled','waiting_approval'): break
+ok('auto-save run succeeded', status=='succeeded', f'status={status}')
+s,b,_ = rA('GET', '/v1/playbooks')
+autos = [p for p in b.get('playbooks',[]) if (p.get('metadata') or {}).get('sourceRunId') == rid_auto and (p.get('metadata') or {}).get('autoSavedFromRun') is True]
+ok('auto-saved draft playbook exists', s==200 and len(autos)==1 and autos[0].get('latestVersion')==1, f'status={s} autos={len(autos)} name={(autos[0].get("name") if autos else None)}')
 
 passed = sum(1 for _,c,_ in results if c)
 total = len(results)

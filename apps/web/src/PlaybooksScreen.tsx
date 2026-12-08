@@ -38,6 +38,8 @@ export default function PlaybooksScreen() {
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState([]);
   const [runSessionId, setRunSessionId] = useState('');
   const [flowExpanded, setFlowExpanded] = useState(false);
+  const [replayIdx, setReplayIdx] = useState(0);
+  const [replaying, setReplaying] = useState(false);
 
   const baseGraph = useMemo(() => {
     const src = (graph?.nodes?.length ? graph.nodes : steps.filter(s=>s.title.trim()||s.kind).map((s,i)=>({id:s.id,kind:s.kind,title:s.title,visual:s.kind==='desktop'||s.kind==='browser',order:i,status:'pending'}))) as any[];
@@ -69,6 +71,30 @@ export default function PlaybooksScreen() {
   const selectedNode = useMemo(() => rfNodes.find((n:any)=>n.id===selectedNodeId) || null, [rfNodes, selectedNodeId]);
   const selectedStepState = useMemo(() => (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId) || null, [activeRun, selectedNodeId]);
   const selectedStep = useMemo(() => steps.find((s:any)=>s.id===selectedNodeId) || null, [steps, selectedNodeId]);
+  const sourceRecording = useMemo(() => {
+    const byDraft = recordings.find(r => r.draftPlaybookId && sel?.id && r.draftPlaybookId === sel.id);
+    if (byDraft) return byDraft;
+    const byName = sel?.name ? recordings.find(r => String(r.name || '').includes(String(sel.name).replace(/^Draft from\s+/i,'').slice(0,24))) : null;
+    return byName || recordings.find(r => Array.isArray(r.evidence) && r.evidence.some((e:any)=>e?.path||e?.video?.path)) || null;
+  }, [recordings, sel?.id, sel?.name]);
+  const replayItems = useMemo(() => {
+    const own = Array.isArray((selectedStep as any)?.evidence) ? (selectedStep as any).evidence : [];
+    const src = Array.isArray((sourceRecording as any)?.evidence) ? (sourceRecording as any).evidence : [];
+    const ev = own.some((e:any)=>e?.path||e?.video?.path) ? own : [...own, ...src];
+    return ev.map((e:any, i:number) => {
+      const href = e?.path || e?.video?.path;
+      const isImg = typeof href === 'string' && (/\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(href) || e?.type === 'kde_screenshot');
+      const isVid = typeof href === 'string' && (/\.(mp4|webm|mov)(\?|$)/i.test(href) || e?.type === 'kde_workflow');
+      const label = e?.type === 'kde_workflow' ? 'Recording video' : e?.type === 'kde_screenshot' ? `Screenshot ${i+1}` : (e?.type || `Evidence ${i+1}`);
+      return { ...e, href, isImg, isVid, label, i };
+    }).filter((e:any) => e.href);
+  }, [selectedStep, sourceRecording]);
+  useEffect(() => { setReplayIdx(0); setReplaying(false); }, [selectedNodeId, replayItems.length]);
+  useEffect(() => {
+    if (!replaying || replayItems.length < 2) return;
+    const t = window.setInterval(() => setReplayIdx((v) => (v + 1) % replayItems.length), 1200);
+    return () => window.clearInterval(t);
+  }, [replaying, replayItems.length]);
 
   const load = async () => { try { const r = await api.get<{playbooks:PlaybookDto[]}>('/v1/playbooks'); setItems(r.playbooks||[]); } catch(e:any){ setErr(e?.message||'Failed to load playbooks'); } };
   const loadSessions = async () => {
@@ -341,6 +367,16 @@ export default function PlaybooksScreen() {
             {selectedStep?.inputs && Object.keys(selectedStep.inputs).length > 0 && <details><summary className="small muted">Step inputs / action</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStep.inputs, null, 2).slice(0,1600)}</pre></details>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
             {selectedStepState?.output && <details open><summary className="small muted">Execution output</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output, null, 2).slice(0,2000)}</pre></details>}
+            <div style={{border:'1px solid var(--line)',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:8}}>
+              <div className="between" style={{gap:8,flexWrap:'wrap'}}><div style={{fontWeight:600}}>Visual replay (recorded evidence)</div><div className="row" style={{gap:6,flexWrap:'wrap'}}><Btn small ghost disabled={replayItems.length<2} onClick={()=>setReplaying(r=>!r)}>{replaying ? 'Pause' : 'Play animation'}</Btn><Btn small ghost disabled={!replayItems.length} onClick={()=>setReplayIdx(i=> (i<=0 ? Math.max(replayItems.length-1,0) : i-1))}>Prev</Btn><Btn small ghost disabled={!replayItems.length} onClick={()=>setReplayIdx(i=> (replayItems.length ? (i+1)%replayItems.length : 0))}>Next</Btn></div></div>
+              {replayItems.length ? (() => { const cur = replayItems[Math.min(replayIdx, replayItems.length-1)]; return <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                <div className="small muted">{cur.label} · {Math.min(replayIdx+1, replayItems.length)}/{replayItems.length}{cur.ts ? ` · ${String(cur.ts).slice(11,19)}` : ''}{cur.detail ? ` · ${String(cur.detail).slice(0,120)}` : ''}</div>
+                {cur.isImg && <img src={String(cur.href)} alt={cur.label} style={{width:'100%',maxHeight:280,objectFit:'contain',borderRadius:8,border:'1px solid var(--line)',background:'#00000010'}} />}
+                {cur.isVid && <video src={String(cur.href)} controls style={{width:'100%',maxHeight:320,borderRadius:8,border:'1px solid var(--line)',background:'#000'}} />}
+                {!cur.isImg && !cur.isVid && <a className="small" href={String(cur.href)} target="_blank" rel="noreferrer">Open evidence</a>}
+                {replayItems.length > 1 && <div style={{display:'flex',gap:6,overflowX:'auto'}}>{replayItems.map((it:any,idx:number)=><button key={idx} type="button" onClick={()=>{ setReplayIdx(idx); setReplaying(false); }} style={{border: idx===replayIdx ? '2px solid var(--accent,#2563eb)' : '1px solid var(--line)', borderRadius:8, padding:0, background:'transparent', minWidth:56, height:40, overflow:'hidden', cursor:'pointer'}}>{it.isImg ? <img src={String(it.href)} alt="" style={{width:56,height:40,objectFit:'cover',display:'block'}}/> : <div className="small muted" style={{padding:'8px 6px'}}>{it.isVid?'VID':'FILE'}</div>}</button>)}</div>}
+              </div>; })() : <div className="small muted">No visual evidence on this step. Record a desktop/browser session, then Generate draft/Open draft and select a step node.</div>}
+            </div>
             {Array.isArray(selectedStep?.evidence) && selectedStep.evidence.length > 0 && <details open><summary className="small muted">Step evidence ({selectedStep.evidence.length})</summary><div style={{display:'flex',flexDirection:'column',gap:8,marginTop:6}}>{selectedStep.evidence.slice(0,12).map((ev:any,i:number)=>{ const href = ev?.path || ev?.video?.path; const label = ev?.type==='kde_workflow' ? 'Open recording video' : ev?.type==='kde_screenshot' ? `Screenshot ${i+1}` : (ev?.type || 'evidence'); const isImg = typeof href==='string' && /\.(png|jpg|jpeg|webp|gif)(\?|$)/i.test(href); const isVid = typeof href==='string' && /\.(mp4|webm|mov)(\?|$)/i.test(href); return <div key={i} style={{display:'flex',flexDirection:'column',gap:4}}>{href ? <a className="small" href={String(href)} target="_blank" rel="noreferrer">{label}</a> : <div className="small muted">{label}</div>}{isImg && <img src={String(href)} alt={label} style={{maxWidth:'100%',borderRadius:8,border:'1px solid var(--line)'}} loading="lazy" />}{isVid && <video src={String(href)} controls style={{maxWidth:'100%',borderRadius:8,border:'1px solid var(--line)'}} /> }<div className="small muted">{ev?.ts?` · ${String(ev.ts).slice(11,19)}`:''}{ev?.kind?` · ${String(ev.kind)}`:''}{ev?.detail?` · ${String(ev.detail).slice(0,120)}`:''}</div></div>; })}</div></details>}
             {Array.isArray(selectedStepState?.evidence) && selectedStepState.evidence.length > 0 && <details><summary className="small muted">Run evidence ({selectedStepState.evidence.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.evidence, null, 2).slice(0,1600)}</pre></details>}
             <div className="small muted">Visual: recording evidence links (video/screenshots). Non-visual: action/input + output/error + approval/action IDs + timestamps.</div>
@@ -369,6 +405,7 @@ export default function PlaybooksScreen() {
             {activeRun && <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:8}}>
               <div className="between" style={{gap:8}}><div style={{fontWeight:600}}>Run timeline</div><div className="row" style={{gap:8}}>{pill(activeRun.status==='succeeded'?'good':activeRun.status==='failed'?'bad':activeRun.status==='waiting_approval'?'warn':'neutral', activeRun.status)}{activeRun.status==='succeeded' && <Btn small icon={Save} disabled={busy} onClick={()=>void saveRunAsPlaybook()}>Save as playbook</Btn>}{activeRun.status==='failed' && <Btn small icon={Wand2} disabled={busy} onClick={()=>void suggestFix()}>Suggest fix (draft)</Btn>}{(activeRun.status==='running'||activeRun.status==='queued'||activeRun.status==='waiting_approval') && <Btn small ghost icon={Square} disabled={busy} onClick={()=>void cancelRun()}>Cancel</Btn>}</div></div>
               <div className="small muted">Run: {activeRun.id}{activeRun.error ? ` · ${activeRun.error}` : ''}</div>
+              {runEvents.some((e:any)=>e?.event==='run.auto_saved_playbook') && <div className="small" style={{color:'var(--ok,#16a34a)'}}>Auto-saved successful ad-hoc run as a draft playbook (no auto-publish).</div>}
               <div style={{display:'flex',gap:8,overflowX:'auto',padding:'4px 0'}}>{(activeRun.stepStates||[]).map((s:any,i:number)=>{ const color=statusColor(s.status); return <div key={s.id||i} style={{minWidth:140,border:`1px solid ${color}`,borderRadius:10,padding:8,background:'var(--bg-2)'}}><div className="small muted">{i+1}. {s.kind}</div><div style={{fontWeight:600,fontSize:12}}>{s.title||s.id}</div><div className="small" style={{color}}>{s.status}</div></div>; })}</div>
               {(activeRun.stepStates||[]).map((s:any)=><div key={s.id} style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>
                 <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><span style={{fontWeight:600}}>{s.title}</span> <span className="small muted">({s.kind})</span></div>{pill(s.status==='succeeded'?'good':s.status==='failed'?'bad':s.status==='waiting_approval'?'warn':'neutral', s.status)}</div>
@@ -412,10 +449,10 @@ export default function PlaybooksScreen() {
             <div className="between" style={{gap:8}}><div style={{fontWeight:600,minWidth:0}}>{r.name}</div>{pill(r.status==='draft_generated'?'good':r.status==='recording'?'warn':r.status==='failed'?'bad':'neutral', r.status)}</div>
             <div className="small muted">{r.sessionMode} · evidence {(r.evidence||[]).length} · events {(r.events||[]).length}{r.draftPlaybookId ? ` · draft ${r.draftPlaybookId} v${r.draftVersion || ''}` : ''}</div>
             {r.error && <div className="small" style={{color:'var(--danger)'}}>{r.error}</div>}
-            {Array.isArray(r.evidence) && r.evidence.some((e:any)=>e?.type==='kde_workflow' || e?.type==='kde_screenshot') && <details><summary className="small muted">Evidence ({(r.evidence||[]).length})</summary><div style={{display:'flex',flexDirection:'column',gap:4,marginTop:6}}>
-              {(r.evidence||[]).filter((e:any)=>e?.type==='kde_workflow' && e?.video?.path).map((e:any,i:number)=><a key={'v'+i} className="small" href={e.video.path} target="_blank" rel="noreferrer">Open recording video</a>)}
-              {(r.evidence||[]).filter((e:any)=>e?.type==='kde_screenshot' && e?.path).slice(0,12).map((e:any,i:number)=><a key={'s'+i} className="small muted" href={e.path} target="_blank" rel="noreferrer">Screenshot {i+1}{e.ts?` · ${String(e.ts).slice(11,19)}`:''}</a>)}
-            </div></details>}
+                {Array.isArray(r.evidence) && r.evidence.some((e:any)=>e?.type==='kde_workflow' || e?.type==='kde_screenshot' || e?.path || e?.video?.path) && <details open={r.status!=='recording'}><summary className="small muted">Evidence ({(r.evidence||[]).length})</summary><div style={{display:'flex',flexDirection:'column',gap:8,marginTop:6}}>
+                  {(r.evidence||[]).filter((e:any)=>e?.type==='kde_workflow' && (e?.video?.path || e?.path)).map((e:any,i:number)=>{ const href = e.video?.path || e.path; return <div key={'v'+i} style={{display:'flex',flexDirection:'column',gap:4}}><a className="small" href={href} target="_blank" rel="noreferrer">Open recording video</a><video src={href} controls style={{width:'100%',maxHeight:260,borderRadius:8,border:'1px solid var(--line)',background:'#000'}} /></div>; })}
+                  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{(r.evidence||[]).filter((e:any)=>e?.type==='kde_screenshot' && e?.path).slice(0,12).map((e:any,i:number)=><a key={'s'+i} href={e.path} target="_blank" rel="noreferrer" style={{display:'flex',flexDirection:'column',gap:2,textDecoration:'none'}}><img src={e.path} alt={`Screenshot ${i+1}`} style={{width:160,height:100,objectFit:'cover',borderRadius:8,border:'1px solid var(--line)'}} loading="lazy" /><span className="small muted">Screenshot {i+1}{e.ts?` · ${String(e.ts).slice(11,19)}`:''}</span></a>)}</div>
+                </div></details>}
             <div className="row" style={{gap:8,flexWrap:'wrap'}}>
               {r.status === 'recording' && <Btn small icon={Square} disabled={busy} onClick={()=>{ setActiveRec(r); void stopRecording(); }}>Stop</Btn>}
               {r.status !== 'recording' && <Btn small primary icon={Video} disabled={busy} onClick={()=>void generateDraft(r)}>Generate draft</Btn>}
