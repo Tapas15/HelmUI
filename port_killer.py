@@ -2,9 +2,9 @@
 """Simple port killer.
 
 Usage:
-  python port_killer.py
-  Enter port number and press Enter to kill it.
-  Type q to quit.
+  python port_killer.py            # kills default ports: 5173 5174 5175 8787
+  python port_killer.py 3000 8080  # kills given ports
+  python port_killer.py -i         # interactive mode
 """
 
 from __future__ import annotations
@@ -13,6 +13,9 @@ import os
 import platform
 import re
 import subprocess
+import sys
+
+DEFAULT_PORTS = [5173, 5174, 5175, 8787]
 
 
 def run(cmd: list[str]) -> str:
@@ -77,35 +80,54 @@ def kill_pid(pid: int) -> tuple[bool, str]:
         return False, str(e)
 
 
+def kill_port(port: int) -> None:
+    pids = sorted(pids_for_port(port))
+    if not pids:
+        print(f"No listening process found on port {port}.")
+        return
+    print(f"Port {port} -> PIDs: {pids}")
+    for pid in pids:
+        ok, msg = kill_pid(pid)
+        print(f"[{'OK' if ok else 'FAIL'}] pid={pid} {msg}")
+
+
 def main() -> int:
-    print("Port killer. Enter port number, press Enter. Type q to quit.")
-    while True:
-        try:
-            raw = input("Port: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return 0
-        if not raw:
-            continue
-        if raw.lower() in {"q", "quit", "exit"}:
-            return 0
+    args = [a.strip() for a in sys.argv[1:] if a.strip()]
+    if not args:
+        for port in DEFAULT_PORTS:
+            kill_port(port)
+        return 0
+    if args == ["-i"]:
+        print("Port killer. Enter port number, press Enter. Type q to quit.")
+        while True:
+            try:
+                raw = input("Port: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+            if not raw:
+                continue
+            if raw.lower() in {"q", "quit", "exit"}:
+                return 0
+            if not raw.isdigit():
+                print("Enter a valid port number or q.")
+                continue
+            port = int(raw)
+            if port < 1 or port > 65535:
+                print("Port must be 1-65535.")
+                continue
+            kill_port(port)
+        return 0
+
+    for raw in args:
         if not raw.isdigit():
-            print("Enter a valid port number or q.")
+            print(f"Invalid port: {raw}")
             continue
         port = int(raw)
         if port < 1 or port > 65535:
-            print("Port must be 1-65535.")
+            print(f"Port must be 1-65535: {raw}")
             continue
-
-        pids = sorted(pids_for_port(port))
-        if not pids:
-            print(f"No listening process found on port {port}.")
-            continue
-
-        print(f"Port {port} -> PIDs: {pids}")
-        for pid in pids:
-            ok, msg = kill_pid(pid)
-            print(f"[{'OK' if ok else 'FAIL'}] pid={pid} {msg}")
+        kill_port(port)
     return 0
 
 
