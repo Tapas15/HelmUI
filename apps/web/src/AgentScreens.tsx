@@ -249,35 +249,71 @@ export function MemoryScreen() {
   const [pov, setPov] = useState(agent.identity.pov || '');
   const [imageUrl, setImageUrl] = useState('');
   const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
+  const [preview, setPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'sky'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
   }, [agent.identity.name, agent.identity.tone, agent.identity.avatar, agent.identity.pov, agent.identity.showChatUpdates]);
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
 
   async function pickAvatarFile(file?: File | null) {
     if (!file) return;
-    if (!file.type.startsWith('image/')) return;
-    if (file.size > 350000) { alert('Choose an image under 350 KB.'); return; }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('read failed'));
-      reader.readAsDataURL(file);
+    const isHeic = /\.(heic|heif)$/i.test(file.name) || /image\/hei(c|f)/i.test(file.type);
+    if (!file.type.startsWith('image/') && !/\.(heic|heif|jpg|jpeg|png|webp|gif|bmp|tif|tiff|avif)$/i.test(file.name)) return;
+    let source: Blob = file;
+    const loadImage = (blob: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const el = new Image();
+      el.onload = () => { URL.revokeObjectURL(url); resolve(el); };
+      el.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image load failed')); };
+      el.src = url;
     });
-    setAvatar(dataUrl);
+    let img: HTMLImageElement;
+    try {
+      img = await loadImage(source);
+    } catch (err) {
+      if (!isHeic) throw err;
+      // HEIC/HEIF may not decode natively (common on Windows/Chrome); convert then retry.
+      const mod: any = await import(/* @vite-ignore */ 'https://esm.sh/heic2any@0.0.4');
+      const converted = await mod.default({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+      source = Array.isArray(converted) ? converted[0] : converted;
+      img = await loadImage(source);
+    }
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.max(size / img.width, size / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    const x = (size - w) / 2;
+    const y = (size - h) / 2;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(img, x, y, w, h);
+    setAvatar(canvas.toDataURL('image/jpeg', 0.9));
   }
 
   return <div className="stack">
+    {preview && <div onClick={() => setPreview(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.82)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, cursor: 'zoom-out' }}>
+      <button aria-label="Close image" onClick={() => setPreview(null)} style={{ position: 'absolute', top: 16, right: 16, width: 40, height: 40, borderRadius: 999, border: 0, background: 'rgba(255,255,255,.14)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>×</button>
+      <img src={preview} alt="Avatar preview" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 'min(92vw, 720px)', maxHeight: '88vh', width: 'auto', height: 'auto', borderRadius: 16, objectFit: 'contain', boxShadow: '0 20px 60px rgba(0,0,0,.45)', cursor: 'default' }} />
+    </div>}
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Identity" />
       <div className="muted">How your agent appears.</div>
       <div className="row" style={{justifyContent:'center',gap:16,flexWrap:'wrap',alignItems:'flex-end'}}>
-        <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8}}>
+        <button type="button" onClick={() => { if (!(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac')) setPreview(avatar); }} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8,border:0,background:'none',padding:0,cursor:(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') ? 'default' : 'zoom-in'}}>
           {avatar === 'sky' || avatar === 'sand' || avatar === 'lilac'
-            ? <img src={`${import.meta.env.BASE_URL}capybara.png`} alt="Current avatar" style={{width:62,height:62,objectFit:'contain'}} />
-            : <img src={avatar} alt="Current avatar" style={{width:62,height:62,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />}
-          <div className="small">Current</div>
-        </div>
+            ? <img src={`${import.meta.env.BASE_URL}capybara.png`} alt="Current avatar" style={{width:72,height:72,objectFit:'contain'}} />
+            : <img src={avatar} alt="Current avatar" style={{width:72,height:72,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />}
+          <div className="small">{(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') ? 'Current' : 'Current (tap to view)'}</div>
+        </button>
         {(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)',cursor:'pointer'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}
       </div>
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
