@@ -346,3 +346,17 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 
 
 
+
+## Step 19 - Agent Identity Customization (name/avatar/POV/chat commands) — implemented (sign-off on hold) (2026-12-09)
+
+> **Gate satisfied:** Step 19 docs prepared before code. P19 physical sign-off pending.
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S19-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (EXIT:0); `pnpm --filter @helm/web typecheck` PASS (EXIT:0). |
+| S19-02 | Identity API | GET/PATCH identity persists name/tone/avatar/pov/showChatUpdates; accepts preset or safe image URL/data-image avatar; rejects invalid avatar | PASS | 2026-12-09: `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS (defaults include `pov`; PATCH persists name/tone/avatar URL/pov/showChatUpdates; data:image avatar accepted; `javascript:` avatar rejected 400; `/v1/me` includes `pov`; auth 401). |
+| S19-03 | Chat prompt uses identity | Chat system prompt includes saved agent name/tone/pov (no fixed-name claim) | PASS (code) | 2026-12-09: `apps/api/src/routes/chat-v1.ts` builds system prompt from saved `agent_identities` name/tone/pov. |
+| S19-04 | Chat commands | `/name` and `/avatar` update identity; `/whoami`/`/status` show agent name | PASS (code) | 2026-12-09: `apps/web/src/Chat.tsx` handles `/name`, `/avatar`, natural-language name/avatar changes and updates identity via store/API; `/status` and `/whoami` include agent name/POV. |
+| S19-05 | Smoke script | `python payload_api/step19/test_step19.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: 8/8 PASS. Regression: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
+| S19-06 | Physical sign-off | User verifies settings save + chat reflects identity | PENDING | On hold. |
+

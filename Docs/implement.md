@@ -198,8 +198,13 @@
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
 - [ ] PENDING: Physical sign-off P17-01 on hold (user will sign off after testing).
 
-## Step 19 - (NOT DEFINED)
-- [ ] Gate: define Step 19 scope with user + prepare `Docs/steps.md`/`Docs/test.md`/approve slot before code. No implementation started.
+## Step 19 - Agent identity customization (name/avatar/POV/chat commands) - implemented, sign-off on hold (2026-12-09)
+- [x] Gate/docs prepared before implementation (2026-12-09): scope = Helm identity parity (pov + custom avatar/data-image URL, settings UI, /name /avatar + natural-language name/avatar change, prompt uses saved identity). P14-P18 sign-offs remain on hold.
+- [x] Implemented: additive migration `0017_step19_agent_identity.sql` (`agent_identities.pov`, avatar widened to text); API identity/me return+validate `pov` and safe avatar preset/`http(s)`/`data:image`; chat system prompt uses saved name/tone/POV (`apps/api/src/routes/chat-v1.ts`); web identity settings add POV + image URL/data-image upload + live avatar preview (`apps/web/src/AgentScreens.tsx`, `ui.tsx`, `types.ts`); chat supports `/name`, `/avatar`, natural-language name/avatar changes and shows agent name in `/status`/`/whoami` (`apps/web/src/Chat.tsx`).
+- [x] Verification: `pnpm --filter @helm/api db:migrate` PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
+- [ ] PENDING: Physical sign-off P19-01 on hold (user will sign off after testing).
+
+
 
 
 

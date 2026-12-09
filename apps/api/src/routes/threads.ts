@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { threads } from "../db/schema.js";
+import { threadMessages, threads } from "../db/schema.js";
 
 export const threadsRouter = Router();
 
@@ -105,6 +105,20 @@ threadsRouter.post("/:id/archive", requireAuth, async (req, res, next) => {
         createdAt: updated!.createdAt.toISOString(), updatedAt: updated!.updatedAt.toISOString(),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+threadsRouter.post("/:id/clear-messages", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const id = String(req.params.id);
+    const [existing] = await getDb().select().from(threads).where(and(eq(threads.id, id), eq(threads.userId, userId))).limit(1);
+    if (!existing) return next(new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false }));
+    await getDb().delete(threadMessages).where(and(eq(threadMessages.threadId, id), eq(threadMessages.userId, userId)));
+    await getDb().update(threads).set({ updatedAt: new Date() }).where(eq(threads.id, id));
+    res.json({ ok: true, id });
   } catch (err) {
     next(err);
   }

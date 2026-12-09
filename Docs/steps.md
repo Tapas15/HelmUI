@@ -770,3 +770,29 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 
 > **Gate:** Step 18 signed off. Before any Step 19 code/schema/routes/tests, define scope with user and add Step 19 plan/tests/approve slots. No Plan_Backend.md rule changes.
 
+
+## 19. Agent Identity Customization (name/avatar/POV/chat commands) — PREPARED (2026-12-09)
+
+**Goal:** Let user customize agent identity (name, tone, avatar preset/custom image URL/data-image, POV) and use it in chat/UI; add chat commands for name/avatar. No new permissions.
+
+> **Gate:** Step 18 implemented (P18 sign-off on hold). This doc + S19 tests + A19/P19 slot exist before code. No Plan_Backend.md rule changes.
+> **Reuse only:** existing `agent_identities` row/schema/API, web store/settings/chat, chat-v1 prompt.
+
+### 19.1 Data/API
+- [ ] Additive migration: `agent_identities.pov` (text default ''), widen `avatar` to text (supports preset or http(s) URL or `data:image/...`).
+- [ ] Zod/API: identity patch/get accept `pov` (max 2000) and avatar preset or safe image URL/data-image (bounded).
+- [ ] `/v1/me` and `/v1/agent/identity` return `pov`.
+
+### 19.2 Web settings/UI
+- [ ] Memory/Identity screen: name, preset avatars, custom image URL/data-image upload, POV textarea, tone, show-chat-updates; save persists.
+- [ ] Avatar/name reflect in header/chat where already shown; custom image renders safely.
+
+### 19.3 Chat behavior
+- [ ] `/name <name>` and `/avatar <url|data:image...>` slash commands; natural-language name/avatar change (client-side).
+- [ ] Chat system prompt uses saved identity name/tone/pov; no fixed-name claim.
+- [ ] `/status` and `/whoami` include agent name.
+
+### 19.4 Verification
+- [ ] API/web typecheck/build pass.
+- [ ] `payload_api/step19/test_step19.py` smoke: identity patch/get persists pov+avatar url/data-image preset; invalid avatar rejected; auth required.
+- [ ] Physical sign-off P19 pending.

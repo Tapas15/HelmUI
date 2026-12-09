@@ -5,7 +5,10 @@ import { actions, agentIdentities, ideas, notifications, tasks, threads, userPre
 
 export const themeSchema = z.enum(["muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
 export const toneSchema = z.enum(["warm", "concise", "thoughtful"]);
-export const avatarSchema = z.enum(["sky", "sand", "lilac"]);
+export const avatarSchema = z.string().trim().min(1).max(700000).refine((v) =>
+  v === "sky" || v === "sand" || v === "lilac" || /^https?:\/\//i.test(v) || v.startsWith("data:image/"),
+  "Avatar must be a preset or an http(s)/data:image URL",
+);
 
 export const preferencesPatchSchema = z.object({
   theme: themeSchema.optional(),
@@ -15,6 +18,7 @@ export const identityPatchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   tone: toneSchema.optional(),
   avatar: avatarSchema.optional(),
+  pov: z.string().trim().max(2000).optional(),
   showChatUpdates: z.boolean().optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, { message: "At least one field is required" });
 
@@ -72,6 +76,7 @@ export async function getMePayload(userId: string) {
       name: identity.name,
       tone: identity.tone,
       avatar: identity.avatar,
+      pov: (identity as any).pov ?? "",
       showChatUpdates: identity.showChatUpdates,
     },
     summary,

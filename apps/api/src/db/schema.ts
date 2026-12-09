@@ -29,7 +29,8 @@ export const agentIdentities = pgTable("agent_identities", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 120 }).notNull().default("Helm"),
   tone: varchar("tone", { length: 32 }).notNull().default("warm"),
-  avatar: varchar("avatar", { length: 32 }).notNull().default("sky"),
+  avatar: text("avatar").notNull().default("sky"),
+  pov: text("pov").notNull().default(""),
   showChatUpdates: boolean("show_chat_updates").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

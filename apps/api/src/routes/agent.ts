@@ -40,6 +40,7 @@ agentRouter.get("/identity", requireAuth, async (req, res, next) => {
         name: identity.name,
         tone: identity.tone,
         avatar: identity.avatar,
+        pov: (identity as any).pov ?? "",
         showChatUpdates: identity.showChatUpdates,
       },
     });
@@ -52,7 +53,7 @@ agentRouter.patch("/identity", requireAuth, validateBody(identityPatchSchema), a
   try {
     const userId = req.user!.id;
     await getOrCreateIdentity(userId);
-    const patch = req.body as { name?: string; tone?: string; avatar?: string; showChatUpdates?: boolean };
+    const patch = req.body as { name?: string; tone?: string; avatar?: string; pov?: string; showChatUpdates?: boolean };
     await getDb().update(agentIdentities)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(agentIdentities.userId, userId));
@@ -62,6 +63,7 @@ agentRouter.patch("/identity", requireAuth, validateBody(identityPatchSchema), a
         name: identity.name,
         tone: identity.tone,
         avatar: identity.avatar,
+        pov: (identity as any).pov ?? "",
         showChatUpdates: identity.showChatUpdates,
       },
     });

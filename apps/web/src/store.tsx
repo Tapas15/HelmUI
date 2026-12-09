@@ -14,6 +14,8 @@ type Ctx = {
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
+  addLocalChat: (command: string, reply: string) => void;
+  clearThreadMessages: () => Promise<void>;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
@@ -509,7 +511,21 @@ export function Provider({ children }: { children: ReactNode }) {
       try { await api.delete(`/v1/threads/${id}`); }
       catch (err) { console.error(err); setThreads(prev); notify('Failed to delete thread.'); }
     },
-    sendMessage, chooseOption,
+    sendMessage,
+    clearThreadMessages: async () => {
+      const tid = threadId;
+      if (aiBusy) { notify('Stop the current reply before clearing chat.'); return; }
+      setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: [], updatedAt: nowIso() })));
+      try { await api.post(`/v1/threads/${tid}/clear-messages`, {}); }
+      catch (err) { console.error(err); notify('Failed to clear chat on server.'); void loadThreadMessages(tid); }
+    },
+    addLocalChat: (command: string, reply: string) => {
+      const tid = threadId;
+      const now = Date.now();
+      appendMessage(tid, { id: `cmd-${now}`, role: 'user', text: command });
+      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply });
+    },
+    chooseOption,
     saveIdentity: (patch) => {
       setAgent(a => ({ ...a, identity: { ...a.identity, ...patch } as any }));
       void api.patch('/v1/agent/identity', patch).then((res: any) => {

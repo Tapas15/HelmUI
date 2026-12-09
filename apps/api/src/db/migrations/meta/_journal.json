@@ -120,6 +120,13 @@
                         "when":  1795968000000,
                         "tag":  "0016_step18_skill_management",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  17,
+                        "version":  "7",
+                        "when":  1796054400000,
+                        "tag":  "0017_step19_agent_identity",
+                        "breakpoints":  true
                     }
                 ]
 }

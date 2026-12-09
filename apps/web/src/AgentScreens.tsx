@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type TaskDto, type TaskEventDto } from './api';
@@ -243,20 +243,61 @@ export function TasksScreen() {
 export function MemoryScreen() {
   const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
   const [memory, setMemory] = useState('');
-  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
+  const [name, setName] = useState(agent.identity.name);
+  const [tone, setTone] = useState(agent.identity.tone);
+  const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky');
+  const [pov, setPov] = useState(agent.identity.pov || '');
+  const [imageUrl, setImageUrl] = useState('');
+  const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'sky'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
+  }, [agent.identity.name, agent.identity.tone, agent.identity.avatar, agent.identity.pov, agent.identity.showChatUpdates]);
+
+  async function pickAvatarFile(file?: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    if (file.size > 350000) { alert('Choose an image under 350 KB.'); return; }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.readAsDataURL(file);
+    });
+    setAvatar(dataUrl);
+  }
+
   return <div className="stack">
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Identity" />
       <div className="muted">How your agent appears.</div>
-      <div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div>
+      <div className="row" style={{justifyContent:'center',gap:16,flexWrap:'wrap',alignItems:'flex-end'}}>
+        <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8}}>
+          {avatar === 'sky' || avatar === 'sand' || avatar === 'lilac'
+            ? <img src={`${import.meta.env.BASE_URL}capybara.png`} alt="Current avatar" style={{width:62,height:62,objectFit:'contain'}} />
+            : <img src={avatar} alt="Current avatar" style={{width:62,height:62,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />}
+          <div className="small">Current</div>
+        </div>
+        {(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)',cursor:'pointer'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}
+      </div>
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+        <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={(e)=>{ void pickAvatarFile(e.target.files?.[0]); e.currentTarget.value=''; }} />
+        <Btn small onClick={()=>fileRef.current?.click()}>Upload image</Btn>
+        {!(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') && <Btn small onClick={()=>setAvatar('sky')}>Use default</Btn>}
+      </div>
+      <Field label="Image URL" value={imageUrl} onChange={(e:any)=>setImageUrl(e.target.value)} placeholder="https://example.com/image.png or data:image/..." />
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+        <Btn small onClick={()=>{ const v=imageUrl.trim(); if(v.startsWith('https://')||v.startsWith('http://')||v.startsWith('data:image/')) { setAvatar(v); setImageUrl(''); } }}>Import from URL</Btn>
+      </div>
       <Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} />
+      <Field label="Personality / point of view" textarea value={pov} onChange={(e:any)=>setPov(e.target.value)} placeholder="How your agent should think, speak, and approach tasks across chats" />
     </Card>
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Personality" />
       <div className="muted">How your agent communicates.</div>
-      <div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div>
       <CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} />
-      <Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save</Btn>
+      <Btn onClick={()=>saveIdentity({ name, tone, avatar, pov, showChatUpdates })}>Save</Btn>
     </Card>
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Memory" />

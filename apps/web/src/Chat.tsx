@@ -147,7 +147,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   return null;
 }
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, workspace, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode } = useStore();
+  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity } = useStore();
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -164,11 +164,112 @@ export default function ChatScreen() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
+  function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); const el = inputRef.current; if (el) el.style.height = 'auto'; }
+
+  function parseIdentityCommand(raw: string): { name?: string; avatar?: string } | null {
+    const t = raw.trim();
+    const nameCmd = t.match(/^\/name\s+(.+)$/i);
+    if (nameCmd?.[1]) return { name: nameCmd[1].trim().slice(0, 120) };
+    const avatarCmd = t.match(/^\/avatar\s+(.+)$/i);
+    if (avatarCmd?.[1]) return { avatar: avatarCmd[1].trim() };
+    const nameNl = t.match(/(?:change|set|update)\s+(?:your|the\s+agent'?s?|assistant'?s?)\s+name\s+(?:to\s+)?["']?([^"'\n]{1,120})["']?$/i)
+      || t.match(/(?:call\s+yourself|your\s+name\s+is)\s+["']?([^"'\n]{1,120})["']?$/i);
+    if (nameNl?.[1]) return { name: nameNl[1].trim().replace(/[.?!]+$/, '').slice(0, 120) };
+    const avatarNl = t.match(/(?:change|set|update)\s+(?:your|the\s+agent'?s?|assistant'?s?)\s+(?:avatar|picture|photo|image)\s+(?:to\s+)?(.+)$/i);
+    if (avatarNl?.[1]) {
+      const v = avatarNl[1].trim();
+      if (/^https?:\/\//i.test(v) || v.startsWith('data:image/')) return { avatar: v };
+    }
+    if (/^(?:my\s+)?(?:avatar|profile\s+picture|photo)\s*[:=]\s*(data:image\/\S+)$/i.test(t)) {
+      const m = t.match(/(data:image\/\S+)$/i); if (m?.[1]) return { avatar: m[1] };
+    }
+    return null;
+  }
+
+  function runSlashCommand(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('/')) return false;
+    const cmd = trimmed.split(/\s+/)[0].toLowerCase();
+    const identity = parseIdentityCommand(trimmed);
+    if (identity?.name) {
+      clearDraft();
+      saveIdentity({ name: identity.name });
+      addLocalChat(trimmed, `Okay — my name is now ${identity.name}.`);
+      return true;
+    }
+    if (identity?.avatar) {
+      clearDraft();
+      saveIdentity({ avatar: identity.avatar });
+      addLocalChat(trimmed, 'Avatar updated.');
+      return true;
+    }
+    clearDraft();
+    if (cmd === '/stop') {
+      if (aiBusy || busy) { stopReply(); addLocalChat(trimmed, 'Stopping current reply...'); }
+      else addLocalChat(trimmed, 'No active reply to stop.');
+      return true;
+    }
+    if (cmd === '/help' || cmd === '/commands') {
+      addLocalChat(trimmed, [
+        'Available commands:',
+        '• /new, /clear, /reset — start a new side chat (or clear main chat)',
+        '• /stop — stop the current reply',
+        '• /name <name> — change agent name',
+        '• /avatar <url|data:image...> — change agent avatar',
+        '• /help, /commands — show this help',
+        '• /status — show chat/session status',
+        '• /whoami, /id — show workspace/profile info',
+        '',
+        'Tip: regular messages (without /) go to Helm as normal.',
+      ].join('\n'));
+      return true;
+    }
+    if (cmd === '/new' || cmd === '/clear' || cmd === '/reset') {
+      if (aiBusy || busy) { addLocalChat(trimmed, 'Stop the current reply before starting a new chat.'); return true; }
+      if (cmd === '/new' && !thread.main) { void newThread(); return true; }
+      void clearThreadMessages();
+      return true;
+    }
+    if (cmd === '/status') {
+      addLocalChat(trimmed, [
+        `Agent: ${agent.identity?.name || 'Helm'}`,
+        `Mode: ${aiLabel}`,
+        `Shell ready: ${shellReady ? 'yes' : 'no'} · busy: ${(aiBusy || busy) ? 'yes' : 'no'} · auth required: ${authRequired ? 'yes' : 'no'}`,
+        `Thread: ${thread.name || thread.id}${thread.main ? ' (main)' : ''}`,
+        `Messages: ${visible.length}`,
+        `Compute: ${computeMode}`,
+        shellError ? `Shell error: ${shellError}` : undefined,
+      ].filter(Boolean).join('\n'));
+      return true;
+    }
+    if (cmd === '/whoami' || cmd === '/id') {
+      const profile = workspace.profile || ({} as any);
+      addLocalChat(trimmed, [
+        `User: ${profile.name || 'local-user'}`,
+        profile.email ? `Email: ${profile.email}` : undefined,
+        `Workspace: ${workspace.name || 'Helm'}`,
+        `Agent: ${agent.identity?.name || 'Helm'} (${agent.identity?.tone || 'warm'})`,
+        agent.identity?.pov ? `POV: ${agent.identity.pov}` : undefined,
+        `Thread: ${thread.id}`,
+      ].filter(Boolean).join('\n'));
+      return true;
+    }
+    return false;
+  }
+
   function send(text: string) {
     const full = text.trim();
     if (!full) return;
+    if (runSlashCommand(full)) return;
+    const identity = parseIdentityCommand(full);
+    if (identity?.name || identity?.avatar) {
+      clearDraft();
+      saveIdentity(identity);
+      addLocalChat(full, identity.name ? `Okay — my name is now ${identity.name}.` : 'Avatar updated.');
+      return;
+    }
     const ids = [...attachments];
-    setDraft(''); setAttachments([]); setPicking(false); setBusy(true);
+    clearDraft(); setBusy(true);
     sendMessage(full, ids);
     setTimeout(() => setBusy(false), 700);
   }
@@ -180,6 +281,21 @@ export default function ChatScreen() {
     { label: 'Summarize copilotkit.ai', run: () => send('Summarize copilotkit.ai') },
     { label: 'Keep an eye on a website', run: () => navigate('goals') },
   ];
+
+  const slashCommands = [
+    { cmd: '/help', hint: 'Show commands' },
+    { cmd: '/status', hint: 'Show status' },
+    { cmd: '/whoami', hint: 'Show profile/agent info' },
+    { cmd: '/name', hint: 'Change agent name', template: '/name ' },
+    { cmd: '/avatar', hint: 'Set avatar URL or data image', template: '/avatar ' },
+    { cmd: '/new', hint: 'New side chat' },
+    { cmd: '/clear', hint: 'Clear current chat' },
+    { cmd: '/reset', hint: 'Reset/clear chat' },
+    { cmd: '/stop', hint: 'Stop current reply' },
+  ];
+  const slashQuery = draft.startsWith('/') ? draft.slice(1).toLowerCase() : null;
+  const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
+  const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
   return (
     <div className="chat">
@@ -197,7 +313,14 @@ export default function ChatScreen() {
       <div className="chat-dock">
         {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
         {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
-        <div className={`composer ${focused ? 'focus' : ''}`}>
+        <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
+          {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
+            <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
+            {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '9px 10px', border: 0, borderRadius: 10, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
+              <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
+            </button>)}
+          </div>}
           {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
           <div className="composer-row">
             <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }}><Plus size={22} /></button>

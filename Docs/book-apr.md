@@ -258,3 +258,10 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | GET | `/v1/skills/scans` | Working | 2026-12-09: smoke PASS | Owner-scoped scan history (filterable by `skillName`). |
 
 
+
+## Step 19 — Agent Identity Customization (name/avatar/POV/chat commands) — implemented (sign-off on hold) (2026-12-09)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET/PATCH | `/v1/agent/identity` | Working | 2026-12-09: Step 19 smoke 8/8 PASS | Persists `name,tone,avatar,pov,showChatUpdates`; avatar accepts preset or safe `http(s)`/`data:image` URL; invalid avatar rejected. |
+| GET | `/v1/me` | Working | 2026-12-09: smoke PASS | Returns identity including `pov`. |

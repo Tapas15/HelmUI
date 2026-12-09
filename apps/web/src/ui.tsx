@@ -136,9 +136,14 @@ export function CheckRow({ label, checked, onChange }: { label: string; checked:
 }
 
 const halos = { sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
-export function Mascot({ size = 42, variant = 'sky', busy }: { size?: number; variant?: keyof typeof halos; busy?: boolean }) {
+export function Mascot({ size = 42, variant = 'sky', busy }: { size?: number; variant?: string; busy?: boolean }) {
+  const preset = variant === 'sky' || variant === 'sand' || variant === 'lilac' ? variant : null;
+  const halo = halos[(preset as keyof typeof halos) || 'sky'];
+  const isCustom = !!variant && !preset;
   return <div className={`mascot ${busy ? 'busy' : ''}`} aria-hidden="true" style={{ width: size, height: size }}>
-    <div className="halo" style={{ top: size * 0.14, left: size * 0.12, width: size * 0.76, height: size * 0.76, background: halos[variant] }} />
-    <img src={`${(import.meta as any).env?.BASE_URL || "/"}capybara.png`} alt="" style={{ width: size, height: size }} />
+    <div className="halo" style={{ top: size * 0.14, left: size * 0.12, width: size * 0.76, height: size * 0.76, background: halo }} />
+    {isCustom
+      ? <img src={variant} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', position: 'relative' }} />
+      : <img src={`${(import.meta as any).env?.BASE_URL || "/"}capybara.png`} alt="" style={{ width: size, height: size, position: 'relative' }} />}
   </div>;
 }

@@ -42,7 +42,7 @@ export interface Idea { id: string; title: string; reason: string; evidence: Evi
 export interface AgentMemory { id: string; text: string; source: string; createdAt: string; }
 export interface AgentArtifact { id: string; taskId: string; kind: 'plan' | 'comparison' | 'finance' | 'report'; title: string; summary: string; data: Record<string, unknown>; createdAt: string; }
 export interface AgentNotification { id: string; taskId?: string; title: string; body: string; createdAt: string; read: boolean; }
-export interface AgentIdentity { name: string; tone: 'warm' | 'concise' | 'thoughtful'; avatar?: 'sky' | 'sand' | 'lilac'; showChatUpdates?: boolean; }
+export interface AgentIdentity { name: string; tone: 'warm' | 'concise' | 'thoughtful'; avatar?: string; pov?: string; showChatUpdates?: boolean; }
 export interface AgentWorkspace { tasks: AgentTask[]; goals: Goal[]; monitors: Monitor[]; ideas: Idea[]; memories: AgentMemory[]; artifacts: AgentArtifact[]; notifications: AgentNotification[]; identity: AgentIdentity; worker: { running: boolean; lastTickAt?: string }; }
 export interface ChatMessage { id: string; role: 'user' | 'assistant'; text: string; cards?: ChatCard[]; }
 export type UiCard =

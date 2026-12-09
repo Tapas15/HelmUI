@@ -410,3 +410,13 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 
 
 
+
+## Step 19 — Agent Identity Customization (name/avatar/POV/chat commands) — implemented (sign-off on hold) (2026-12-09)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A19-01 | Step 19 docs/gate prepared | PASS | 2026-12-09: Step 19 scope/plan added to `Docs/steps.md`, S19 tests to `Docs/test.md`, A19/P19 slots to `Docs/approve.md`. No Step 19 code before gate. |
+| A19-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/web typecheck` PASS. |
+| A19-03 | Step 19 smoke + regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0017_step19_agent_identity.sql`. `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
+| P19-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+
