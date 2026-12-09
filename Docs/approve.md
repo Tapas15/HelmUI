@@ -389,12 +389,24 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A16-02 | Step 16 smoke | PASS | `python payload_api/step16/test_step16.py --base-url http://localhost:8787` => 14/14 PASS (graph payload, order edges, explicit publish, owner-scope, failed-run suggest-fix draft v2, source version unchanged, non-failed reject). Regressions: Step 11 12/12, Step 12 12/12, Step 13 10/10, Step 14 21/21, Step 15 17/17 PASS. |
 | P16-01 | Physical sign-off | PENDING (deferred) | User requested skip sign-off for now. When ready: graph+live node status visible; failed run -> draft fix -> manual publish; previous version selectable. |
 
-## Step 17 — Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — signed off (2026-12-09)
+## Step 17 — Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — implemented (sign-off on hold) (2026-12-09)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | A17-01 | Step 17 docs/gate prepared | PASS | 2026-12-09: Step 17 gate/plan in `Docs/steps.md`, S17 tests in `Docs/test.md`, P17 slot in `Docs/approve.md`; no code before gate. |
 | A17-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS. |
 | A17-03 | Step 17 smoke + regression | PASS | 2026-12-09: `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| P17-01 | Physical sign-off | PASS | 2026-12-09: User confirmed "its completed right" / sign-off in chat after Step 17 smoke + tool verification evidence. |
+| P17-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+
+
+## Step 18 — Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — implemented (sign-off on hold) (2026-12-09)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A18-01 | Step 18 docs/gate prepared | PASS | 2026-12-09: Step 18 plan added to `Docs/steps.md`, S18 tests added to `Docs/test.md`, A18/P18 slots added to `Docs/approve.md`. No Step 18 code/schema/routes/tests implemented before gate. |
+| A18-02 | API/web static checks | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS. |
+| A18-03 | Step 18 smoke + Step 17 regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0016_step18_skill_management.sql`. `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression 17/17 PASS). |
+| P18-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
+
+
 

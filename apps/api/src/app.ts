@@ -21,6 +21,7 @@ import { searchRouter } from "./routes/search.js";
 import { playbooksRouter } from "./routes/playbooks.js";
 import { playbookRunsRouter, workflowRunsRouter } from "./routes/workflow-runs.js";
 import { workflowRecordingsRouter } from "./routes/workflow-recordings.js";
+import { skillsRouter } from "./routes/skills.js";
 import { activityRouter } from "./routes/activity.js";
 import { agentRouter } from "./routes/agent.js";
 import { agentToolsRouter } from "./routes/agent-tools.js";
@@ -68,6 +69,7 @@ export function createApp() {
   app.use("/v1/connections", rateLimit("connections", { windowMs: 60_000, max: 120 }));
   app.use("/v1/actions", rateLimit("actions", { windowMs: 60_000, max: 120 }));
   app.use("/v1/agent/tools", rateLimit("agent-tools", { windowMs: 60_000, max: 120 }));
+  app.use("/v1/skills", rateLimit("skills", { windowMs: 60_000, max: 120 }));
 
   registerHealthRoutes(app);
   app.use("/v1/auth", authRouter);
@@ -76,6 +78,7 @@ export function createApp() {
   app.use("/v1/agent/tools", agentToolsRouter);
   app.use("/v1/jobs", jobsRouter);
   app.use("/v1/search", searchRouter);
+  app.use("/v1/skills", skillsRouter);
   app.use("/v1/agent", agentRouter);
   app.use("/v1/activity", activityRouter);
   app.use("/v1/actions", actionsRouter);
@@ -128,5 +131,7 @@ export function createApp() {
 
   return app;
 }
+
+
 
 

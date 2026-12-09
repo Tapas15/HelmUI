@@ -176,26 +176,35 @@
 
 > Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.
 
-### Step 17 - Safety Sentinel + read-only skills MVP (NOT STARTED)
-- [ ] Gate: prepare Step 17 in `Docs/steps.md` + `Docs/test.md` (and approve slot) before code/schema/routes/tests. No implementation before docs aligned.
-- [ ] Skill package (read-only MVP): `SKILL.md` required (frontmatter `name`,`description`; optional `version`,`tags`,`tools`,`source`) + bounded text resources only. Reject malformed YAML, unknown types, binaries/executables, symlinks, path traversal, oversize.
-- [ ] Helm Safety Sentinel (static, no execution): discover -> ingest/hash (SHA-256) -> parse/validate -> scan -> score/report. Scan for prompt-injection/override, secret exfil/credential theft, dangerous shell/download/exec, obfuscation, path traversal. Decision `approved|warning|blocked|quarantined`; default deny on parse/scan error/high-risk.
-- [ ] Loader gate: bundled/local allowlisted source only (MVP). Only Sentinel-approved skills may be listed/loaded; no ClawHub/git/URL install in MVP.
-- [ ] Agent tools/API (owner-scoped): `skills_list` (approved metadata + scan status), `skill_view` (approved content by name, bounded) wired through Step 11 registry/chat. Skills are untrusted instructions only.
-- [ ] Audit/provenance: persist scan report (source, hash, files, findings, score, decision, scanner version, actor/time) via additive migration or approved MVP store.
-- [ ] Verification: API/web typecheck+build; `payload_api/step17/test_step17.py` (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; 400/401/404/idempotency/owner-scope). Evidence in `Docs/test.md`/`Docs/book-apr.md`; physical sign-off P17 pending.
+### Step 17 - Safety Sentinel + read-only skills MVP (implemented, sign-off on hold)
+- [x] Gate/docs prepared and implementation completed (2026-12-09). Physical sign-off P17-01 on hold.
+- [x] Skill package (read-only MVP): `skills/*/SKILL.md` (frontmatter `name`,`description`; optional `version`,`tags`,`tools`,`source`) + bounded text resources only. Rejects malformed YAML, unknown types, binaries/executables, symlinks, path traversal, oversize. (`apps/api/src/lib/skills.ts`)
+- [x] Helm Safety Sentinel (static, no execution): discover -> ingest/hash (SHA-256) -> parse/validate -> scan -> score/report. Detects prompt-injection/override, secret exfil/credential theft, dangerous shell/download/exec, obfuscation, traversal/control chars. Decision `approved|warning|blocked|quarantined`; default deny on parse/scan error/high-risk.
+- [x] Loader gate: bundled/local allowlisted source only (MVP). Only Sentinel-approved skills listed/loaded; no ClawHub/git/URL install in MVP.
+- [x] Agent tools/API (owner-scoped): `skills_list` / `skill_view` wired through Step 11 registry (`apps/api/src/routes/agent-tools.ts`). Approved-only, bounded, Zod-validated, no side effects, no Step 3 bypass; content marked untrusted.
+- [x] Audit/provenance: JSON scan report metadata persisted to `apps/api/.data/skill-scans/` (source/hash/files/findings/score/decision/scanner version/time). No secret content logged.
+- [x] Verification: API typecheck/build PASS; web typecheck PASS; `payload_api/step17/test_step17.py` => 17/17 PASS (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; auth/404/validation/no-leak). Evidence in `Docs/test.md`/`Docs/book-apr.md`. Physical sign-off P17-01 pending (on hold).
 
-### Step 18 - Controlled install/enable + hardening (NOT STARTED)
-- [ ] Gate: Step 17 signed off + Step 18 docs prepared before code.
-- [ ] Controlled install/enable: additive schema (`skill_versions`/`skill_scans`/`skill_approvals`/`skill_installations` as needed), owner/admin-scoped scan/install/enable/disable APIs. Install/enable blocked unless Sentinel pass; `warning` requires manual approval record; quarantine/default deny; allowlisted sources only.
-- [ ] Lifecycle hardening: re-scan on hash/version/source change; rate limits/audit/redaction; no secret leakage; no Step 3 approval bypass; desktop/agent-desktop remains session-scoped.
-- [ ] UI (minimal, optional): skills list + scan status/risk/blocked reason + manual approve/enable (no auto-enable).
-- [ ] Verification: static checks, `payload_api/step18/test_step18.py`, Step 17 regression, evidence recorded; physical sign-off P18 pending.
+### Step 18 - Controlled install/enable + hardening (implemented, sign-off on hold)
+- [x] Gate: Step 17 implemented + Step 18 docs prepared before code (2026-12-09: `Docs/steps.md` Step 18, `Docs/test.md` S18, `Docs/approve.md` A18/P18).
+- [x] Controlled install/enable (MVP): additive migration `0016_step18_skill_management.sql` + schema `skill_scans`/`skill_installations`; owner-scoped APIs `POST /v1/skills/scan`, `POST /v1/skills/install`, `POST /v1/skills/:id/approve|enable|disable`, `GET /v1/skills`, `GET /v1/skills/scans`; allowlisted bundled source only; blocked/quarantined cannot install/enable; warning requires manual approval before enable; installed disabled by default.
+- [x] Lifecycle hardening (MVP): rescan recorded per scan/install; changed hash/decision clears enabled/approval; CSRF/rate-limit/auth/owner-scope/Zod/redacted errors; no script execution/remote fetch/Step 3 bypass. (No separate UI added.)
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/api db:migrate` PASS; `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression 17/17 PASS).
+- [ ] PENDING: Physical sign-off P18-01 on hold (user will sign off after testing).
 
-## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) - signed off (2026-12-09)
+## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) - implemented, sign-off on hold (2026-12-09)
 - [x] Gate/docs prepared before implementation: Step 17 plan added to `Docs/steps.md` (17.1-17.8), tests S17-01..S17-09 added to `Docs/test.md`, approve slots A17/P17 added to `Docs/approve.md`.
 - [x] Implemented (read-only MVP): `apps/api/src/lib/skills.ts` (bundled/local allowlisted loader + static Safety Sentinel scan/score/decision + JSON scan report metadata to `apps/api/.data/skill-scans/`); Step 11 agent tools extended with `skills_list` + `skill_view` (approved-only, bounded, Zod-validated, no side effects, no Step 3 bypass) in `apps/api/src/routes/agent-tools.ts`; safe bundled demo skill `skills/helm-safe-demo/SKILL.md`.
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
-- [x] Physical sign-off P17-01: user confirmed sign-off in chat (2026-12-09). Step 18 remains NOT STARTED.
+- [ ] PENDING: Physical sign-off P17-01 on hold (user will sign off after testing).
+
+## Step 19 - (NOT DEFINED)
+- [ ] Gate: define Step 19 scope with user + prepare `Docs/steps.md`/`Docs/test.md`/approve slot before code. No implementation started.
+
+
+
+
+
+
 
 

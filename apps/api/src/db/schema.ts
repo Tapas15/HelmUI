@@ -729,3 +729,47 @@ export const workflowRecordings = pgTable("workflow_recordings", {
   sessionIdx: index("workflow_recordings_session_idx").on(table.sessionId),
   statusIdx: index("workflow_recordings_status_idx").on(table.status, table.updatedAt),
 }));
+export const skillScans = pgTable("skill_scans", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sourceType: varchar("source_type", { length: 32 }).notNull(),
+  sourceRef: text("source_ref").notNull(),
+  skillName: varchar("skill_name", { length: 120 }).notNull(),
+  version: varchar("version", { length: 64 }),
+  hash: varchar("hash", { length: 128 }).notNull(),
+  scannerVersion: varchar("scanner_version", { length: 64 }).notNull(),
+  decision: varchar("decision", { length: 32 }).notNull(),
+  score: integer("score").notNull().default(0),
+  findings: jsonb("findings").$type<Record<string, unknown>[]>().notNull().default([]),
+  files: jsonb("files").$type<string[]>().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("skill_scans_user_created_idx").on(table.userId, table.createdAt),
+  userNameIdx: index("skill_scans_user_name_idx").on(table.userId, table.skillName),
+  hashIdx: index("skill_scans_hash_idx").on(table.hash),
+}));
+
+export const skillInstallations = pgTable("skill_installations", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  skillName: varchar("skill_name", { length: 120 }).notNull(),
+  sourceType: varchar("source_type", { length: 32 }).notNull(),
+  sourceRef: text("source_ref").notNull(),
+  version: varchar("version", { length: 64 }),
+  hash: varchar("hash", { length: 128 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("disabled"),
+  decision: varchar("decision", { length: 32 }).notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  approvedByUserId: varchar("approved_by_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  latestScanId: varchar("latest_scan_id", { length: 64 }).references(() => skillScans.id, { onDelete: "set null" }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userNameIdx: uniqueIndex("skill_installations_user_name_idx").on(table.userId, table.skillName),
+  userEnabledIdx: index("skill_installations_user_enabled_idx").on(table.userId, table.enabled),
+  statusIdx: index("skill_installations_status_idx").on(table.status, table.updatedAt),
+}));
+

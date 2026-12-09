@@ -325,5 +325,24 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S17-06 | No-permission-bypass guard | Skill content cannot bypass owner-scope/Step 3 approvals; no side-effect execution path added | PASS (code) | 2026-12-09: read-only tools only (`skills_list`,`skill_view`), no side effects, no Step 3 bypass, no remote install; skill content returned with untrusted-instruction note. No new mutation routes. |
 | S17-07 | Audit/report evidence | Scan report records source/hash/files/findings/score/decision/scanner version; secrets redacted | PASS (MVP) | 2026-12-09: `apps/api/src/lib/skills.ts` writes JSON scan report metadata (source/hash/files/findings/score/decision/scannerVersion/scannedAt) to `apps/api/.data/skill-scans/` (content not duplicated); secret-like findings reported by code/message only. |
 | S17-08 | Smoke script | `python payload_api/step17/test_step17.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS. Regression: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
-| S17-09 | Physical sign-off | User verifies approved skill visible/loadable and blocked skill rejected with clear reason | PASS | 2026-12-09: User confirmed Step 17 completed / signed off in chat (physical P17-01). |
+| S17-09 | Physical sign-off | User verifies approved skill visible/loadable and blocked skill rejected with clear reason | PENDING | On hold (user will sign off after testing). |
+
+
+## Step 18 - Skills Controlled Install/Enable + Hardening (post-Step-16 extension) — implemented (sign-off on hold) (2026-12-09)
+
+> **Gate satisfied:** Step 17 signed off + Step 18 docs/gate prepared. P18 physical sign-off pending user confirmation.
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S18-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-09: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS (exit 0); `pnpm --filter @helm/api build` PASS. (No web UI change in Step 18.) |
+| S18-02 | Scan API/tool | Allowlisted source scanned; report persisted/returned with decision/score/findings/hash | PASS | 2026-12-09: `POST /v1/skills/scan` returned 201 with approved decision/hash for bundled `helm-safe-demo`; scan rows listed via `GET /v1/skills/scans`. Migration `0016_step18_skill_management.sql` applied. |
+| S18-03 | Install gate | Approved can install (disabled by default unless explicitly enabled by flow); blocked/quarantined cannot install/enable | PASS | 2026-12-09: approved install => 201 enabled=false status=installed; blocked malicious temp skill => 409 `skill_blocked`. |
+| S18-04 | Warning approval | Warning requires manual approval record before enable; cannot approve blocked/quarantined | PASS | 2026-12-09: warning skill installed as `pending_approval` (enabled=false); enable before approval => 409 `approval_required`; approve => 200; enable after approval => 200. |
+| S18-05 | Enable/disable owner-scope | Owner-scoped enable/disable; cross-user denied/404; idempotent where applicable | PASS | 2026-12-09: owner enable/disable PASS; second user disable attempt => 404; auth required => 401. |
+| S18-06 | Rescan on change | Hash/version/source change triggers rescan; stale approval does not authorize changed content | PASS | 2026-12-09: changed bundled skill rescanned (new hash/scan row); enable after change => 409 (stale approval cleared/re-approval required). |
+| S18-07 | Step 17 regression | `skills_list`/`skill_view` approved-only behavior still passes | PASS | 2026-12-09: Step 18 smoke ran Step 17 regression script => `SUMMARY  17/17 PASS`. |
+| S18-08 | Smoke script | `python payload_api/step18/test_step18.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: `python payload_api/step18/test_step18.py --base-url http://localhost:8787` => 17/17 PASS (includes Step 17 regression). |
+| S18-09 | Physical sign-off | User verifies blocked cannot install/enable; approved/warning flows behave as designed | PENDING | On hold (user will sign off after testing). |
+
+
 

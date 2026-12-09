@@ -270,6 +270,67 @@ export function getSkillScanStatus(name: string) {
   return { name: rec.name, decision: rec.decision, score: rec.score, findings: rec.findings.slice(0, 20), scannedAt: rec.scannedAt, hash: rec.hash, source: rec.source };
 }
 
+export function resolveBundledSkillDir(name: string) {
+  const n = String(name || "").trim();
+  if (!NAME_RE.test(n)) return null;
+  const root = skillsRoot();
+  const dir = path.resolve(root, n);
+  const rootResolved = path.resolve(root);
+  if (!dir.startsWith(rootResolved + path.sep) && dir !== rootResolved) return null;
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return null;
+  return { name: n, dir, root: rootResolved };
+}
+
+export function scanBundledSkillByName(name: string): SkillRecord {
+  const resolved = resolveBundledSkillDir(name);
+  if (!resolved) {
+    return {
+      name: String(name || "").trim().slice(0, 64) || "invalid-skill",
+      description: "Skill not found",
+      tags: [], tools: [], source: `bundled:${String(name || "").trim()}`,
+      hash: sha256("missing"), decision: "quarantined", score: 100,
+      findings: [{ severity: "critical", code: "not_found", message: "Skill source not found in allowlisted bundled skills", file: String(name || "") }],
+      files: [], content: "", scannedAt: new Date().toISOString(), scannerVersion: SCANNER_VERSION,
+    };
+  }
+  try {
+    const rec = loadBundle(resolved.dir);
+    writeReport(rec);
+    // keep cache coherent
+    cache = null;
+    return rec;
+  } catch (err: any) {
+    const rec: SkillRecord = {
+      name: resolved.name,
+      description: "Invalid skill bundle",
+      tags: [], tools: [], source: `bundled:${resolved.name}`,
+      hash: sha256(String(err?.message || "error")), decision: "quarantined", score: 100,
+      findings: [{ severity: "critical", code: "scan_error", message: String(err?.message || "Scan error"), file: resolved.name }],
+      files: [], content: "", scannedAt: new Date().toISOString(), scannerVersion: SCANNER_VERSION,
+    };
+    writeReport(rec);
+    cache = null;
+    return rec;
+  }
+}
+
+export function summarizeScan(rec: SkillRecord) {
+  return {
+    name: rec.name,
+    description: rec.description,
+    version: rec.version ?? null,
+    source: rec.source,
+    hash: rec.hash,
+    decision: rec.decision,
+    score: rec.score,
+    scannerVersion: rec.scannerVersion,
+    scannedAt: rec.scannedAt,
+    files: rec.files,
+    findings: rec.findings.slice(0, 50),
+  };
+}
+
+
 
 
 
