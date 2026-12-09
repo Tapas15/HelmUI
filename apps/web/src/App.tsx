@@ -353,7 +353,7 @@ export default function AppShell() {
   return <div className="app-shell">
     {/* Sidebar on wide screens: the same destinations and side chats as the original menu */}
     <aside className="sidebar" aria-label="Main navigation">
-      <button className="side-brand" onClick={() => navigate('activity')} aria-label={`Open ${agent.identity.name} activity and approvals`}>
+      <button className="side-brand" onClick={() => navigate('memory')} aria-label={`Open ${agent.identity.name} identity`}>
         <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
