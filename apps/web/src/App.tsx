@@ -340,7 +340,7 @@ export default function AppShell() {
   const threadName = threadId === 'main' ? 'Main chat' : threads.find(t => t.id === threadId)?.name || 'Side chat';
 
   const bell = <IconBtn icon={Bell} label={`Notifications, ${pending} unread or pending`} onClick={() => open({ type: 'notifications' })}>{pending > 0 && <span className="badge-dot" />}</IconBtn>;
-  const computeControls = <div className="compute-controls" style={{display:'flex',gap:8,alignItems:'center',justifyContent:'center',width:'100%',flexWrap:'wrap'}}>
+  const computeControls = <div className="compute-controls" style={{display:'flex',flexDirection:'column',gap:8,alignItems:'center',justifyContent:'center',width:'100%'}}>
     <button className="computer-pill" style={{justifyContent:'center',minHeight:34,padding:'6px 14px'}} onClick={() => { setComputerTab('Desktop'); navigate('computer'); open({ type:'computer' }); }}><span className="row" style={{gap:8}}><Monitor size={14} />{modeLabel}</span><span className={`dot ${modeReady ? '' : 'off'}`} /></button>
     <div className="compute-switch" role="group" aria-label="Compute mode" style={{display:'inline-flex',gap:4,padding:3,borderRadius:999,background:'var(--surface-2)',border:'1px solid var(--line)'}}>
       <button type="button" className={`compute-switch-btn ${computeMode === 'desktop' ? 'active' : ''}`} style={{minHeight:28,padding:'4px 12px',border:0,borderRadius:999,background: computeMode === 'desktop' ? 'var(--surface)' : 'transparent',color: computeMode === 'desktop' ? 'var(--text)' : 'var(--muted)',fontSize:11,fontWeight:700,cursor:'pointer',boxShadow: computeMode === 'desktop' ? 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,.08))' : 'none'}} onClick={() => setComputeMode('desktop')}>Computer</button>
@@ -409,7 +409,7 @@ export default function AppShell() {
           </span>
         </div>
       </div>}
-      <div className="side-foot"><div className="grow small">{workspace.profile.name}</div><Btn small onClick={() => { window.location.href = '/v1/auth/google/start?next=' + encodeURIComponent(window.location.pathname + window.location.search); }}>Sign in with Google</Btn>{bell}</div>
+      <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
     </aside>
 
     <main className="main">
@@ -422,7 +422,6 @@ export default function AppShell() {
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
           <div className="topbar-actions">
-            <Btn small onClick={() => { window.location.href = '/v1/auth/google/start?next=' + encodeURIComponent(window.location.pathname + window.location.search); }}>Sign in with Google</Btn>
             {!device.isDesktop && bell}
           </div>
           {!device.isDesktop && <div className="topbar-subrow">{computeControls}</div>}

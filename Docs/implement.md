@@ -101,7 +101,7 @@
 - **Mapped tools:** `read_email`, `search_email`, `draft_email` (draft only), `create_goal`, `list_goals`, `list_tasks`, `remember` (local memory/activity record), `open_screen` (client action), `propose_event` (creates approval-gated `calendar.create` Step 3 action).
 - **Deferred/follow-up:** `track_website` (501, needs Step 12 worker/monitor). No LangGraph runtime added. User signed off MVP as working; noted improvements to fix later.
 
-## ✅ Step 12 - Cross-Cutting Backend Requirements (Plan_Backend.md §12) — implementation complete, pending physical sign-off (2026-12-06)
+## ✅ Step 12 - Cross-Cutting Backend Requirements (Plan_Backend.md §12) — signed off (2026-12-07)
 - [x] Auth/session hardening: dev-session gated (prod disabled; non-prod explicit `ALLOW_DEV_SESSION`), session cookie hardened, `/v1/me` contract preserved. Google OIDC sign-in flow verified working by user (2026-12-06) with configured Google env/redirect URI; web login gate added.
 - [x] Security controls: CSRF middleware for cookie-auth mutating requests, in-memory rate limits on auth/chat/connections/actions/agent-tools, expanded log redaction.
 - [x] Persistence replaces localStorage as source of truth for core shell data (chat/tasks/actions/goals/files/ideas/settings via API/preferences; web localStorage fallback removed).
@@ -113,8 +113,8 @@
 - [x] Permissions/privacy/redaction: owner-scope checks on protected routes, secret redaction, signed URL scope+expiry.
 - [x] Observability baseline: request IDs, structured pino logs, rate limits, CSRF/errors. (External metrics/tracing exporter not added.)
 
-**Remaining for physical sign-off / production ops (not code-blocking for this MVP slice):**
-- [ ] PENDING (deferred; do later): Physical Step 12 sign-off (`Docs/approve.md` P12-01). Requires manual user UI verification/approval; cannot be marked passed by agent.
+**Sign-off / deferred ops:**
+- [x] Physical Step 12 sign-off recorded (`Docs/approve.md` P12-01, user "ok 12 is sign off", 2026-12-07). Google sign-in verified working by user (2026-12-06).
 - [ ] PENDING (deferred; do later): Production env hardening: `ALLOW_DEV_SESSION=false`, strong secrets, HTTPS/Secure cookies, real Google OAuth env in target environment.
 - [ ] PENDING (deferred; do later): Optional production upgrades (future): S3 storage adapter, semantic/vector search, metrics/tracing exporter, deeper global policy engine, DB-backed session rotation/CSRF token binding, Temporal/external scheduler for distributed workers.
 
@@ -149,7 +149,8 @@
 - [ ] PENDING (deferred; do later): Physical sign-off P14-01 (run 3-step mixed playbook in UI, live updates, approval pause/resume, reload shows history). Requires manual user UI verification/approval.
 - [x] OPEN (2026-12-08): Chat-to-playbook fast path wired. Matched run/playbook command (or exact-ish name) resolves published/latest playbook version via in-memory cache+DB fallback, starts workflow run directly (no LLM planning), pushes run/status card, and polls run status into chat stream (deterministic progress updates). New/unknown tasks still fall back to normal path. Smokes 14/15/16 PASS (2026-12-08).
 - [x] OPEN (2026-12-08, closed for code path): Deterministic runner is no-LLM and explicit-fallback. Supported browser/desktop/api/condition/approval steps execute deterministically (0 LLM tokens). Unsupported/under-specified steps now fail with explicit `... (no fake replay)` (unknown kind, missing sessionId/tool input, script/file/unsupported actions). Successful non-chat-fast-path ad-hoc runs (>=2 steps) auto-save as a NEW draft playbook/version (deduped by source playbook+version, no auto-publish) and emit `run.auto_saved_playbook`. Manual/chat "Save as playbook" remains. Evidence: API/web typecheck PASS; API build PASS; `payload_api/step14/test_step14.py` 31/31 PASS (includes auto-save heuristic); Step 15 17/17, Step 16 14/14 PASS (2026-12-08, local API restarted with `--env-file=apps/api/.env`).
-- [x] OPEN (2026-12-08, partial): In-memory cache read-path wired for chat fast-path playbook lookup (`cacheGet/cacheSet` + version key, TTL 30s); invalidation on create/update/publish/delete/version-save/suggest-fix/recording-draft remains wired. Redis still not added; DB remains source of truth.
+- [x] OPEN (2026-12-08, decided): In-memory process cache (Map+TTL) is required/sufficient for current single-instance HelmUI fast lookups; DB remains source of truth. Redis not required now (only if multi-instance/shared cache or restart-persistent cache is needed). Chat fast-path playbook lookup already uses in-memory cache (`cacheGet/cacheSet`, TTL 30s) with invalidation.
+- [x] OPEN (2026-12-08, done): Chat same-prompt fast result implemented (in-memory, single-instance). Added `apps/api/src/lib/chat-response-cache.ts` (Map+TTL, 120s, normalized `userId+computeMode+prompt` key) and cache check/return in `POST /v1/chat/runs` (`apps/api/src/routes/chat-v1.ts`) before deterministic/LLM work. Cached only safe completed responses (no-AI scripted fallback; LLM responses with no tool calls and no cards). No side-effect tool/playbook/desktop/browser mutation results cached. DB remains source of truth. Evidence: `npx tsc --noEmit -p apps/api/tsconfig.json` PASS (2026-12-08).
 
 ### Step 15 - Record demo -> draft playbook (implemented, pending physical sign-off)
 - [x] `0015_step15_workflow_recordings.sql` + schema: `workflow_recordings` (owner/session/status/source/events/evidence/draft link).
@@ -170,4 +171,31 @@
 - [ ] PENDING (deferred; do later): Physical sign-off P16-01. Requires manual user UI verification/approval.
 - [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
 - [x] OPEN (2026-12-08): Node details now embed step evidence media/links (recording video/screenshot when present) and show action/input + execution output/error + approval/action IDs + timestamps for run inspection. Web typecheck PASS.
+
+## Planned (post-Step-16 extension) - Skills + Helm Safety Sentinel (NOT STARTED, do not implement before step docs/gates)
+
+> Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.
+
+### Step 17 - Safety Sentinel + read-only skills MVP (NOT STARTED)
+- [ ] Gate: prepare Step 17 in `Docs/steps.md` + `Docs/test.md` (and approve slot) before code/schema/routes/tests. No implementation before docs aligned.
+- [ ] Skill package (read-only MVP): `SKILL.md` required (frontmatter `name`,`description`; optional `version`,`tags`,`tools`,`source`) + bounded text resources only. Reject malformed YAML, unknown types, binaries/executables, symlinks, path traversal, oversize.
+- [ ] Helm Safety Sentinel (static, no execution): discover -> ingest/hash (SHA-256) -> parse/validate -> scan -> score/report. Scan for prompt-injection/override, secret exfil/credential theft, dangerous shell/download/exec, obfuscation, path traversal. Decision `approved|warning|blocked|quarantined`; default deny on parse/scan error/high-risk.
+- [ ] Loader gate: bundled/local allowlisted source only (MVP). Only Sentinel-approved skills may be listed/loaded; no ClawHub/git/URL install in MVP.
+- [ ] Agent tools/API (owner-scoped): `skills_list` (approved metadata + scan status), `skill_view` (approved content by name, bounded) wired through Step 11 registry/chat. Skills are untrusted instructions only.
+- [ ] Audit/provenance: persist scan report (source, hash, files, findings, score, decision, scanner version, actor/time) via additive migration or approved MVP store.
+- [ ] Verification: API/web typecheck+build; `payload_api/step17/test_step17.py` (benign allowed; malicious blocked: injection, exfil, shell/download, base64 obfuscation, traversal, binary; 400/401/404/idempotency/owner-scope). Evidence in `Docs/test.md`/`Docs/book-apr.md`; physical sign-off P17 pending.
+
+### Step 18 - Controlled install/enable + hardening (NOT STARTED)
+- [ ] Gate: Step 17 signed off + Step 18 docs prepared before code.
+- [ ] Controlled install/enable: additive schema (`skill_versions`/`skill_scans`/`skill_approvals`/`skill_installations` as needed), owner/admin-scoped scan/install/enable/disable APIs. Install/enable blocked unless Sentinel pass; `warning` requires manual approval record; quarantine/default deny; allowlisted sources only.
+- [ ] Lifecycle hardening: re-scan on hash/version/source change; rate limits/audit/redaction; no secret leakage; no Step 3 approval bypass; desktop/agent-desktop remains session-scoped.
+- [ ] UI (minimal, optional): skills list + scan status/risk/blocked reason + manual approve/enable (no auto-enable).
+- [ ] Verification: static checks, `payload_api/step18/test_step18.py`, Step 17 regression, evidence recorded; physical sign-off P18 pending.
+
+## Step 17 - Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) - signed off (2026-12-09)
+- [x] Gate/docs prepared before implementation: Step 17 plan added to `Docs/steps.md` (17.1-17.8), tests S17-01..S17-09 added to `Docs/test.md`, approve slots A17/P17 added to `Docs/approve.md`.
+- [x] Implemented (read-only MVP): `apps/api/src/lib/skills.ts` (bundled/local allowlisted loader + static Safety Sentinel scan/score/decision + JSON scan report metadata to `apps/api/.data/skill-scans/`); Step 11 agent tools extended with `skills_list` + `skill_view` (approved-only, bounded, Zod-validated, no side effects, no Step 3 bypass) in `apps/api/src/routes/agent-tools.ts`; safe bundled demo skill `skills/helm-safe-demo/SKILL.md`.
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit` PASS; `pnpm --filter @helm/api build` PASS; `pnpm --filter @helm/web typecheck` PASS; `python payload_api/step17/test_step17.py --base-url http://localhost:8787` => 17/17 PASS; regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS.
+- [x] Physical sign-off P17-01: user confirmed sign-off in chat (2026-12-09). Step 18 remains NOT STARTED.
+
 

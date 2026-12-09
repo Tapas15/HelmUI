@@ -669,3 +669,56 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Replace lightweight flow strip with React Flow (`@xyflow/react`) n8n-style graph (2026-12-08): visual desktop/browser + non-visual api/script/file/condition/approval nodes, ordered/dep edges, drag + connect dependencies + add/remove node, node detail panel, live run-status overlay, Save graph as NEW draft version. Web typecheck PASS.`n- [x] Node detail panel now shows action/input, execution output/error, approval/action IDs, timestamps, and embedded step evidence links/media (video/screenshots) when available (2026-12-08).
 - [ ] Show live execution overlay on graph (step running/succeeded/failed/waiting_approval) + node detail panel (output/error/evidence/video/screenshots).
 - [ ] Non-visual nodes show behind-the-scenes skill/tool execution: tool/action name, redacted input summary, output/error, approval/action IDs, timestamps.
+
+## 17. Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension / Step 17) â€” PREPARED (2026-12-09)
+
+**Goal:** Add Helm-owned skills (instruction packages) with mandatory Safety Sentinel scanning before a skill is listed/loaded. MVP is read-only/bundled-local only; no install from URL/git/ClawHub, no skill scripts/binaries execution, no permission bypass.
+
+> **Gate (must satisfy before code):** Step 17 docs prepared in `Docs/steps.md` + `Docs/test.md` and P17 slot added in `Docs/approve.md`; align to `Docs/implement.md` Step 17 plan. No code/schema/routes/tests before this gate is satisfied.
+> **Reuse only:** existing auth/owner-scope, Step 11 agent tool registry/chat wiring, Zod validation, rate limits/CSRF/audit/redaction patterns, existing API/web static-check and smoke-test workflow. No new orchestration engine. No Plan_Backend.md rule changes.
+
+### 17.1 Preconditions / audit
+- [ ] Confirm Step 16 code verified (smokes/static evidence recorded); physical sign-offs P14-P16 remain user-owned.
+- [ ] Confirm Step 11 tool registry is the only execution surface for new skills tools (no direct unguarded route behavior).
+- [ ] Confirm no existing `apps/api/src/skills`/sentinel implementation (or record baseline if present).
+
+### 17.2 Skill package contract (MVP, read-only)
+- [ ] Source: bundled/local allowlisted directory only (repo-managed, read-only at runtime). No remote install/fetch in MVP.
+- [ ] Required: `SKILL.md` with YAML frontmatter + markdown body.
+- [ ] Frontmatter required: `name` (slug `a-z0-9-_`), `description` (bounded). Optional: `version`, `tags`, `tools` (declared tool names), `source`, `author`.
+- [ ] Optional resources: small text files only (`.md/.txt/.json/.yaml/.yml`) referenced by skill; reject unknown/binary/executable extensions (`.ps1/.sh/.bat/.exe/.dll/.so` etc.), symlinks, path traversal (`../`, absolute escapes), oversize bundle/file/line count.
+- [ ] Loader reads normalized files only; skill text treated as untrusted instructions (never system/developer policy).
+
+### 17.3 Safety Sentinel (static, no execution)
+- [ ] Pipeline: discover -> ingest/canonicalize -> SHA-256 hash -> parse/validate frontmatter -> static scan -> score/decision -> persist report -> expose only approved skills.
+- [ ] Hard-block (default deny): parse/schema failure, scanner error, path traversal/symlink, executable/binary/unknown type, obfuscated shell/download+exec, explicit secret exfil/instruction-override/bypass-approval findings.
+- [ ] Detect minimum categories: prompt injection/control override, secret/credential exfil, dangerous shell/download/exec, obfuscation (base64/hex/long one-liners), filesystem/network boundary abuse.
+- [ ] Decision: `approved | warning | blocked | quarantined`. MVP exposes only `approved` to agent loader; warning/blocked/quarantined never loadable.
+- [ ] Report fields: source/path, hash, files scanned, findings (severity/code/message/file/line), score, decision, scanner version, scannedAt, actor/context.
+
+### 17.4 Storage / audit (MVP)
+- [ ] MVP persistence: file-based scan report artifact under a safe local data path (or equivalent additive store) with deterministic hash reference; no destructive schema change required.
+- [ ] If DB persistence is chosen instead, use additive migration only (`skill_scans`/versions) and document in steps/test/book-apr. Do not mix partial stores without evidence.
+- [ ] Never log secrets or full sensitive file contents; redact secret-like matches in findings.
+
+### 17.5 Agent tools / APIs (owner-scoped, read-only)
+- [ ] Step 11 tools: `skills_list` (lists approved skills + scan status/decision metadata) and `skill_view` (returns approved skill content by bounded name).
+- [ ] Inputs Zod-validated; unknown skill => 404; non-approved skill => 404/blocked response (no content leak).
+- [ ] No new side effects; no Step 3 approval bypass; no desktop/session-scope expansion.
+- [ ] Optional read endpoint only if needed for UI/debug (`GET /v1/skills`, `GET /v1/skills/:name`) must enforce same Sentinel-approved-only rule; avoid extra endpoints if Step 11 tools suffice.
+
+### 17.6 Frontend (minimal/no new surface preferred)
+- [ ] MVP default: no new UI required; skills consumed via existing chat/agent tool path.
+- [ ] If a minimal debug surface is added, it must be read-only and show approved/blocked status + reason only (no install/enable actions).
+
+### 17.7 Verification / docs / sign-off
+- [ ] Static checks: `pnpm --filter @helm/web typecheck` (if web touched), `npx --no-install tsc -p apps/api/tsconfig.json --noEmit`, `pnpm --filter @helm/api build`.
+- [ ] Add `payload_api/step17/test_step17.py` smoke: benign approved skill listed/viewed; malicious samples blocked (prompt injection, secret exfil, shell/download, base64 obfuscation, path traversal, binary/executable); malformed frontmatter rejected; unknown 404; auth/owner-scope/validation negatives; no secret leakage.
+- [ ] Manual fixtures: safe sample + malicious samples under test fixtures (not auto-enabled runtime source).
+- [ ] Update `Docs/test.md` S17-*, `Docs/book-apr.md`, `Docs/working_api.md`/API docs as applicable, `Docs/approve.md` A17/P17, `Docs/implement.md` status only after evidence.
+- [ ] Physical sign-off P17 pending user verification.
+
+### 17.8 Deferred (Step 18+)
+- [ ] Controlled install/enable/disable APIs + DB-backed versions/approvals/installations.
+- [ ] Warning-level manual approval workflow.
+- [ ] Rescan on hash/version/source change + richer policy admin UI.

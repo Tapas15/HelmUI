@@ -236,3 +236,11 @@ Evidence (2026-12-08): API/web typecheck PASS; API/web build PASS; `python paylo
 
 UI follow-up (2026-12-08): React Flow (@xyflow/react) n8n-style editor added in Workflows UI (drag/connect/add/remove nodes, node detail/status panel, save graph as NEW draft version via existing POST /v1/playbooks/:id/versions). Web typecheck PASS. Physical sign-off still pending.
 UI follow-up (2026-12-08): Node detail panel now includes action/input, execution output/error, approval/action IDs, timestamps, and embedded step evidence media/links (video/screenshot) when available. Web typecheck PASS.
+
+## Step 17 — Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension) — signed off (2026-12-09)
+
+| Method | Path / Tool | Status | Evidence | Notes |
+|---|---|---|---|---|
+| POST | Step 11 tool `skills_list` (`/v1/agent/tools/skills_list/execute`) | Working (read-only) | 2026-12-09: Step 17 smoke PASS (`payload_api/step17/test_step17.py --base-url http://localhost:8787` 17/17) | Returns only Safety-Sentinel-approved bundled/local skills + scan metadata; no side effects. |
+| POST | Step 11 tool `skill_view` (`/v1/agent/tools/skill_view/execute`) | Working (read-only) | 2026-12-09: smoke PASS | Approved skill content returned with untrusted-instructions note; unknown/non-approved => 404 (no content leak); invalid name => 400. |
+| GET | `/v1/agent/tools` (manifest) | Working | 2026-12-09: smoke PASS | Includes `skills_list` and `skill_view` manifests. |
