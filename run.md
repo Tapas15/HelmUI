@@ -118,3 +118,48 @@ Start-Sleep -Seconds 2
 
 # 3. Restart one clean dev instance
 pnpm dev
+
+
+
+pnpm --filter @helm/api db:migrate
+pnpm --filter @helm/api dev
+
+
+
+
+
+Step 1 
+## remove everything from docker  
+docker ps -aq | ForEach-Object { docker rm -f $_ }; docker system prune -a --volumes -f
+
+Step 2 
+#Reset your build cache clear
+docker compose down -v --remove-orphans
+
+step 3 
+#Run postgres
+docker compose up -d postgres browser-worker
+
+Step 4 
+#Build Profile 
+docker compose --profile desktop up -d --build desktop
+pnpm --filter @helm/api build
+pnpm --filter @helm/web build
+
+pnpm --filter @helm/api build; pnpm --filter @helm/web build
+
+Step 5 
+Database-Migrate
+$env:DATABASE_URL="postgres://helm:helm@localhost:5432/helm"
+pnpm --filter @helm/api exec drizzle-kit migrate --config drizzle.config.ts
+
+step 6 pnpm install
+# or, to match lockfile exactly: 5.5 step 
+pnpm install --frozen-lockfile
+
+Step 7 
+#Run in DEV mode for development 
+pnpm dev
+pnpm install
+# or, to match lockfile exactly: 5.5 step 
+pnpm install --frozen-lockfile

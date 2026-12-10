@@ -1,5 +1,6 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { resolveOwnedThread } from "../lib/thread-access.js";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -37,7 +38,7 @@ function bufferEvent(runId: string, id: number, event: string, data: unknown) {
 }
 
 async function assertThread(userId: string, threadId: string) {
-  const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, threadId), eq(threads.userId, userId))).limit(1);
+  const thread = await resolveOwnedThread(userId, threadId);
   if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
   return thread;
 }

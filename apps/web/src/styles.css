@@ -6,7 +6,7 @@
    ========================================================================= */
 
 /* Theme presets - user selectable */
-:root, [data-theme="muse"] {
+:root, [data-theme="paper"], [data-theme="muse"] {
   --bg: #ffffff; --surface: #ffffff; --surface-2: #f7f7f8; --surface-3: #f0f0f2;
   --overlay: rgba(17,17,19,0.35);
   --text: #111113; --muted: #66666e; --faint: #94949c;
