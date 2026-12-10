@@ -250,6 +250,7 @@ export function MemoryScreen() {
   const [imageUrl, setImageUrl] = useState('');
   const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
   const [preview, setPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'bunny'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
   }, [agent.identity.name, agent.identity.tone, agent.identity.avatar, agent.identity.pov, agent.identity.showChatUpdates]);

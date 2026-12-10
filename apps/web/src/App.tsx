@@ -331,7 +331,7 @@ export default function AppShell() {
   const modeReady = computeMode === 'desktop' ? true : browserConnected;
   const modeLabel = computeMode === 'desktop' ? 'Computer ready' : 'Browser ready';
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
-  const onesphereActive = onesphereSectionIds.has(section) && section !== 'memory';
+  const onesphereActive = onesphereSectionIds.has(section);
   const page = onesphereActive ? pages.onesphere : pages[section];
   const isActive = (id: Section) => section === id
     || (id === 'apps' && ['mail', 'calendar', 'connections'].includes(section))
