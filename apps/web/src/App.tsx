@@ -283,7 +283,7 @@ export default function AppShell() {
   const closeTheme = () => { setThemeOpen(false); setThemeAnchor(null); };
 
   const themes = [
-    { id: 'paper', name: 'White', accent: '#111113', bg: '#ffffff' },
+    { id: 'paper', name: 'White paper', accent: '#111113', bg: '#ffffff' },
     { id: 'sand', name: 'Sand', accent: '#0f7a6c', bg: '#f7f5f0' },
     { id: 'transparent', name: 'Transparent', accent: '#0f7a6c', bg: 'rgba(255,255,255,0.45)' },
     { id: 'midnight', name: 'Midnight', accent: '#c9a55c', bg: '#121418' },
@@ -360,7 +360,7 @@ export default function AppShell() {
       <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
         {computeControls}
       </div>
-      <button className="side-link" onClick={() => openTheme('sidebar')} aria-expanded={themeOpen && themeAnchor === 'sidebar'} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme}</span></button>
+      <button className="side-link" onClick={() => openTheme('sidebar')} aria-expanded={themeOpen && themeAnchor === 'sidebar'} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme === 'paper' ? 'White' : theme}</span></button>
       {themeOpen && themeAnchor === 'sidebar' && <div className="theme-popover side" role="dialog" aria-label="Appearance">
         <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
         <div className="theme-grid">

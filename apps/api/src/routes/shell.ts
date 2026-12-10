@@ -3,10 +3,10 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { actions, agentIdentities, ideas, notifications, tasks, threads, userPreferences, users } from "../db/schema.js";
 
-export const themeSchema = z.enum(["muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
+export const themeSchema = z.enum(["paper", "muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
 export const toneSchema = z.enum(["warm", "concise", "thoughtful"]);
 export const avatarSchema = z.string().trim().min(1).max(700000).refine((v) =>
-  v === "sky" || v === "sand" || v === "lilac" || /^https?:\/\//i.test(v) || v.startsWith("data:image/"),
+  ["sky", "sand", "lilac", "bunny", "man", "woman"].includes(v) || /^https?:\/\//i.test(v) || v.startsWith("data:image/"),
   "Avatar must be a preset or an http(s)/data:image URL",
 );
 
@@ -27,7 +27,7 @@ export async function getOrCreatePreferences(userId: string) {
   const db = getDb();
   const rows = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
   if (rows[0]) return rows[0];
-  await db.insert(userPreferences).values({ userId, theme: "muse" }).onConflictDoNothing();
+  await db.insert(userPreferences).values({ userId, theme: "paper" }).onConflictDoNothing();
   return (await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1))[0]!;
 }
 
