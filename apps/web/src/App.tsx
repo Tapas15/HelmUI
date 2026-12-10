@@ -247,7 +247,7 @@ function SignInScreen() {
       <div style={{position:'absolute',inset:0,background:'linear-gradient(180deg, rgba(24,20,16,.18), rgba(24,20,16,.38))'}} />
       <div style={{position:'relative',width:'min(460px, 100%)',padding:'28px 28px 24px',borderRadius:28,background:'rgba(255,250,242,.88)',backdropFilter:'blur(18px)',boxShadow:'0 24px 80px rgba(20,16,12,.22)',border:'1px solid rgba(255,255,255,.45)'}}>
         <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:18}}>
-          <Mascot size={56} variant="sky" />
+          <Mascot size={56} variant="bunny" />
           <div>
             <div style={{fontSize:28,lineHeight:'32px',fontWeight:700,color:'#2b241d',letterSpacing:'-0.02em'}}>Helm</div>
             <div style={{fontSize:14,color:'#6b6258',marginTop:4}}>Your calm workspace for work that matters.</div>
@@ -354,7 +354,7 @@ export default function AppShell() {
     {/* Sidebar on wide screens: the same destinations and side chats as the original menu */}
     <aside className="sidebar" aria-label="Main navigation">
       <button className="side-brand" onClick={() => navigate('memory')} aria-label={`Open ${agent.identity.name} identity`}>
-        <Mascot size={46} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
+        <Mascot size={46} variant={agent.identity.avatar || 'bunny'} busy={!!activeTask} />
         <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
       </button>
       <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
@@ -417,7 +417,7 @@ export default function AppShell() {
         <header className="topbar">
           {!device.isDesktop && <IconBtn icon={Menu} label="Open conversations and menu" onClick={() => setMenuOpen(true)} />}
           <button className="topbar-identity" onClick={() => openTheme('topbar')} aria-label={`Open appearance settings. Current theme: ${theme}`} aria-expanded={themeOpen && themeAnchor === 'topbar'}>
-            <Mascot size={40} variant={agent.identity.avatar || 'sky'} busy={!!activeTask} />
+            <Mascot size={40} variant={agent.identity.avatar || 'bunny'} busy={!!activeTask} />
             <div className="text"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
           </button>
           <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>

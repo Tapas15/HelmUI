@@ -245,14 +245,13 @@ export function MemoryScreen() {
   const [memory, setMemory] = useState('');
   const [name, setName] = useState(agent.identity.name);
   const [tone, setTone] = useState(agent.identity.tone);
-  const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky');
+  const [avatar, setAvatar] = useState(agent.identity.avatar || 'bunny');
   const [pov, setPov] = useState(agent.identity.pov || '');
   const [imageUrl, setImageUrl] = useState('');
   const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
   const [preview, setPreview] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'sky'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
+    setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'bunny'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
   }, [agent.identity.name, agent.identity.tone, agent.identity.avatar, agent.identity.pov, agent.identity.showChatUpdates]);
   useEffect(() => {
     if (!preview) return;
@@ -307,20 +306,34 @@ export function MemoryScreen() {
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Identity" />
       <div className="muted">How your agent appears.</div>
-      <div className="row" style={{justifyContent:'center',gap:16,flexWrap:'wrap',alignItems:'flex-end'}}>
-        <button type="button" onClick={() => { if (!(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac')) setPreview(avatar); }} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8,border:0,background:'none',padding:0,cursor:(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') ? 'default' : 'zoom-in'}}>
-          {avatar === 'sky' || avatar === 'sand' || avatar === 'lilac'
-            ? <img src={`${import.meta.env.BASE_URL}capybara.png`} alt="Current avatar" style={{width:72,height:72,objectFit:'contain'}} />
-            : <img src={avatar} alt="Current avatar" style={{width:72,height:72,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />}
-          <div className="small">{(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') ? 'Current' : 'Current (tap to view)'}</div>
-        </button>
-        {(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)',cursor:'pointer'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}
-      </div>
-      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-        <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={(e)=>{ void pickAvatarFile(e.target.files?.[0]); e.currentTarget.value=''; }} />
-        <Btn small onClick={()=>fileRef.current?.click()}>Upload image</Btn>
-        {!(avatar === 'sky' || avatar === 'sand' || avatar === 'lilac') && <Btn small onClick={()=>setAvatar('sky')}>Use default</Btn>}
-      </div>
+      {(() => {
+        const presets = [
+          { id: 'bunny', label: 'Bunny', src: `${import.meta.env.BASE_URL}avatar-bunny.jpg` },
+          { id: 'man', label: 'Man', src: `${import.meta.env.BASE_URL}avatar-man.jpg` },
+          { id: 'woman', label: 'Woman', src: `${import.meta.env.BASE_URL}avatar-woman.webp` },
+        ] as const;
+        const presetIds = new Set(presets.map(p => p.id));
+        const legacy: Record<string,string> = { sky: presets[0].src, sand: presets[1].src, lilac: presets[2].src };
+        const currentSrc = legacy[avatar] || (presetIds.has(avatar as any) ? presets.find(p=>p.id===avatar)!.src : avatar);
+        const isCustom = !presetIds.has(avatar as any) && !legacy[avatar];
+        return <>
+          <div className="row" style={{justifyContent:'center',gap:16,flexWrap:'wrap',alignItems:'flex-end'}}>
+            <button type="button" onClick={() => { if (isCustom) setPreview(avatar); }} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8,border:0,background:'none',padding:0,cursor:isCustom ? 'zoom-in' : 'default'}}>
+              <img src={currentSrc} alt="Current avatar" style={{width:72,height:72,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />
+              <div className="small">{isCustom ? 'Current (tap to view)' : 'Current'}</div>
+            </button>
+            {presets.map(p => <button key={p.id} onClick={()=>setAvatar(p.id)} style={{padding:6,borderRadius:18,border:avatar===p.id?'2px solid var(--accent)':'2px solid transparent',background:'var(--bg)',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:6}}>
+              <img src={p.src} alt={p.label} style={{width:62,height:62,borderRadius:'50%',objectFit:'cover'}}/>
+              <span className="small">{p.label}</span>
+            </button>)}
+          </div>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+            <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={(e)=>{ void pickAvatarFile(e.target.files?.[0]); e.currentTarget.value=''; }} />
+            <Btn small onClick={()=>fileRef.current?.click()}>Upload image</Btn>
+            {isCustom && <Btn small onClick={()=>setAvatar('bunny')}>Use default</Btn>}
+          </div>
+        </>;
+      })()}
       <Field label="Image URL" value={imageUrl} onChange={(e:any)=>setImageUrl(e.target.value)} placeholder="https://example.com/image.png or data:image/..." />
       <div className="row" style={{gap:8,flexWrap:'wrap'}}>
         <Btn small onClick={()=>{ const v=imageUrl.trim(); if(v.startsWith('https://')||v.startsWith('http://')||v.startsWith('data:image/')) { setAvatar(v); setImageUrl(''); } }}>Import from URL</Btn>

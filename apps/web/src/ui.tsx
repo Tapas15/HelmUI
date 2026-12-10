@@ -135,15 +135,16 @@ export function CheckRow({ label, checked, onChange }: { label: string; checked:
   return <label className="check-row"><span className={`checkbox ${checked ? 'checked' : ''}`}>{checked && <Check size={13} strokeWidth={3} />}</span><span style={{ fontSize: 15, textDecoration: checked ? 'line-through' : undefined, color: checked ? 'var(--muted)' : 'var(--text)' }}>{label}</span><input type="checkbox" checked={checked} onChange={onChange} style={{ display: 'none' }} /></label>;
 }
 
-const halos = { sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
-export function Mascot({ size = 42, variant = 'sky', busy }: { size?: number; variant?: string; busy?: boolean }) {
-  const preset = variant === 'sky' || variant === 'sand' || variant === 'lilac' ? variant : null;
-  const halo = halos[(preset as keyof typeof halos) || 'sky'];
+const halos = { bunny: 'var(--accent-soft)', man: 'var(--warm-soft)', woman: 'var(--violet-soft)', sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
+const presetSrc: Record<string, string> = { bunny: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, man: `${import.meta.env.BASE_URL}avatar-man.jpg`, woman: `${import.meta.env.BASE_URL}avatar-woman.webp`, sky: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, sand: `${import.meta.env.BASE_URL}avatar-man.jpg`, lilac: `${import.meta.env.BASE_URL}avatar-woman.webp` };
+export function Mascot({ size = 42, variant = 'bunny', busy }: { size?: number; variant?: string; busy?: boolean }) {
+  const preset = variant && presetSrc[variant] ? variant : null;
+  const halo = halos[(preset as keyof typeof halos) || 'bunny'];
   const isCustom = !!variant && !preset;
   return <div className={`mascot ${busy ? 'busy' : ''}`} aria-hidden="true" style={{ width: size, height: size }}>
     <div className="halo" style={{ top: size * 0.14, left: size * 0.12, width: size * 0.76, height: size * 0.76, background: halo }} />
     {isCustom
       ? <img src={variant} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', position: 'relative' }} />
-      : <img src={`${(import.meta as any).env?.BASE_URL || "/"}capybara.png`} alt="" style={{ width: size, height: size, position: 'relative' }} />}
+      : <img src={presetSrc[preset || 'bunny']} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', position: 'relative' }} />}
   </div>;
 }
