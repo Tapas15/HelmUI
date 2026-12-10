@@ -330,7 +330,7 @@ export default function AppShell() {
   const modeReady = computeMode === 'desktop' ? true : browserConnected;
   const modeLabel = computeMode === 'desktop' ? 'Computer ready' : 'Browser ready';
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
-  const onesphereActive = onesphereSectionIds.has(section);
+  const onesphereActive = onesphereSectionIds.has(section) && section !== 'memory';
   const page = onesphereActive ? pages.onesphere : pages[section];
   const isActive = (id: Section) => section === id
     || (id === 'apps' && ['mail', 'calendar', 'connections'].includes(section))
@@ -416,7 +416,7 @@ export default function AppShell() {
       <div className="main-inner">
         <header className="topbar">
           {!device.isDesktop && <IconBtn icon={Menu} label="Open conversations and menu" onClick={() => setMenuOpen(true)} />}
-          <button className="topbar-identity" onClick={() => openTheme('topbar')} aria-label={`Open appearance settings. Current theme: ${theme}`} aria-expanded={themeOpen && themeAnchor === 'topbar'}>
+          <button className="topbar-identity" onClick={() => navigate('memory')} aria-label={`Open ${agent.identity.name} identity`}>
             <Mascot size={40} variant={agent.identity.avatar || 'bunny'} busy={!!activeTask} />
             <div className="text"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
           </button>
