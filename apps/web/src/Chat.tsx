@@ -24,35 +24,85 @@ function TaskCardInline({ taskId }: { taskId: string }) {
 function BrowserCardInline({ browserId }: { browserId: string }) {
   const { workspace, open, controlBrowser } = useStore();
   const [shot, setShot] = useState(0);
+  const [live, setLive] = useState<'connecting' | 'live' | 'fallback'>('connecting');
   const [showDesktopLive, setShowDesktopLive] = useState(false);
+  const [typeText, setTypeText] = useState('');
+  const imgRef = useRef<HTMLImageElement>(null);
   const b = workspace.browsers.find((x) => x.id === browserId) || workspace.browsers[0];
+  const desktop = !!b && b.mode === 'desktop';
+  const controlling = !!b && (b.controlState === 'human' || b.status === 'human_control');
+  const shotUrl = b ? (desktop
+    ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`
+    : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`) : '';
+  useEffect(() => {
+    if (!b || b.status === 'closed' || b.mode === 'desktop') return;
+    let es: EventSource | null = null;
+    let closed = false;
+    try {
+      es = new EventSource(`/v1/browser/sessions/${encodeURIComponent(b.id)}/live`);
+      es.addEventListener('frame', (ev: MessageEvent) => {
+        try {
+          const payload = JSON.parse(String(ev.data || '{}'));
+          if (payload?.data && imgRef.current) {
+            imgRef.current.src = `data:image/jpeg;base64,${payload.data}`;
+            imgRef.current.style.opacity = '1';
+            setLive((s) => (s === 'live' ? s : 'live'));
+          }
+        } catch {}
+      });
+      es.addEventListener('ready', () => { if (!closed) setLive((s) => (s === 'fallback' ? s : 'connecting')); });
+      es.onerror = () => { if (closed) return; setLive('fallback'); try { es?.close(); } catch {} es = null; };
+    } catch { setLive('fallback'); }
+    return () => { closed = true; try { es?.close(); } catch {} };
+  }, [b?.id, b?.status, b?.mode]);
   useEffect(() => {
     if (!b || b.status === 'closed') return;
     if (b.mode === 'desktop' && (showDesktopLive || b.controlState === 'human' || b.status === 'human_control')) return;
+    if (b.mode !== 'desktop' && live !== 'fallback') return;
     const t = setInterval(() => setShot(s => s + 1), 3000);
     return () => clearInterval(t);
-  }, [b?.id, b?.status, b?.mode, b?.controlState, showDesktopLive]);
+  }, [b?.id, b?.status, b?.mode, b?.controlState, showDesktopLive, live]);
+  useEffect(() => {
+    if (!imgRef.current) return;
+    if (desktop || live === 'fallback' || !imgRef.current.src.startsWith('data:image/jpeg;base64,')) imgRef.current.src = shotUrl;
+  }, [shotUrl, desktop, live]);
   if (!b) return null;
-  const desktop = b.mode === 'desktop';
-  const controlling = b.controlState === 'human' || b.status === 'human_control';
   const liveDesktop = desktop && (showDesktopLive || controlling);
-  const shotUrl = desktop
-    ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`
-    : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`;
+  const viewSrc = shotUrl;
+  async function sendBrowserInput(body: Record<string, unknown>) {
+    if (!b || desktop) return;
+    try {
+      await fetch(`/v1/browser/sessions/${encodeURIComponent(b.id)}/input`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, actor: 'human' }),
+      });
+    } catch {}
+  }
+  function mapPoint(e: any) {
+    const img = imgRef.current; if (!img) return null;
+    const rect = img.getBoundingClientRect();
+    const nw = img.naturalWidth || 1280; const nh = img.naturalHeight || 800;
+    const x = Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * nw);
+    const y = Math.round(((e.clientY - rect.top) / Math.max(1, rect.height)) * nh);
+    return { x, y };
+  }
   return (
     <div className={`thread-card ${liveDesktop ? 'thread-card-desktop-live' : ''}`}>
       <div className="row" style={{justifyContent:'space-between'}}>
         <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Computer session' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
-        <span className="chip">{b.status}</span>
+        <span className="chip">{desktop ? b.status : (live === 'live' ? 'live' : b.status)}</span>
       </div>
-      <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)' }}>
-        {liveDesktop
-          ? <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>
-          : <img src={shotUrl} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display:'block', minHeight:180, maxHeight:320, objectFit:'contain', background:'#111'}} onError={(e:any)=>{ e.currentTarget.style.opacity='0.25'; }} />}
+      <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)', position:'relative' }}>
+        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
+        <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:180, maxHeight:420, objectFit:'contain', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
+              onClick={async (e) => { if (desktop || !controlling) return; const p = mapPoint(e); if (p) await sendBrowserInput({ type: 'click', x: p.x, y: p.y }); }}
+              onWheel={async (e) => { if (desktop || !controlling) return; await sendBrowserInput({ type: 'scroll', deltaY: Math.round(e.deltaY) }); }}
+              onError={(e:any)=>{ if (live === 'fallback' || desktop) e.currentTarget.style.opacity='0.25'; }} />
+        {!desktop && <div className="small" style={{position:'absolute', left:8, top:8, padding:'2px 8px', borderRadius:999, background:'rgba(0,0,0,.55)', color:'#fff'}}>{live === 'live' ? 'Live (CDP)' : live === 'connecting' ? 'Connecting live...' : 'Screenshot fallback'}</div>}
       </div>
       <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
         <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
-        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright + CDP'} - Control: {b.controlState || 'agent'}{!desktop && controlling ? ' (click image to interact)' : ''}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
         <Btn small primary onClick={async () => {
@@ -69,6 +119,17 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
           await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
         }}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
       </div>
+      {!desktop && controlling && <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+        <input value={typeText} onChange={(e) => setTypeText(e.target.value)} placeholder="Type into browser..." style={{flex:1, minWidth:180, padding:'8px 10px', borderRadius:10, border:'1px solid var(--line)', background:'var(--surface)', color:'var(--text)'}}
+          onKeyDown={async (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); await sendBrowserInput({ type: 'key', key: 'Enter' }); }
+            if (e.key === 'Tab') { e.preventDefault(); await sendBrowserInput({ type: 'key', key: e.shiftKey ? 'Shift+Tab' : 'Tab' }); }
+            if (e.key === 'Escape') { e.preventDefault(); await sendBrowserInput({ type: 'key', key: 'Escape' }); }
+          }} />
+        <Btn small onClick={async () => { const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); }}>Type</Btn>
+        <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Enter' }); }}>Enter</Btn>
+        <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Backspace' }); }}>Backspace</Btn>
+      </div>}
     </div>
   );
 }

@@ -81,26 +81,27 @@
   - Idempotency storage, audit/event DB persistence
   - Real OpenAI/CopilotKit runtime verification with API key
 
-## Step 9 - Browser / Agent Computer (Ã¢Å“â€¦ completed and physically signed off 2026-12-03)
+## Step 9 - Browser / Agent Computer (completed and physically signed off 2026-12-03)
 
 > **Sign-off:** User approved Step 9 before Step 4 and physically signed off 2026-12-03. Desktop/computer runtime kept as-is. Legacy Step 2 computer stubs kept deprecated, not removed. Contract: keep v1 session paths; add DELETE + SSE stream.
 
 | Method | Path | Status | Evidence | Notes |
 |---|---|---|---|---|
-| GET/POST | /v1/browser/sessions | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped browser sessions; live worker-dependent behavior requires env/runtime. |
-| GET | /v1/browser/sessions/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped detail. |
-| POST | /v1/browser/sessions/:id/navigate|input|control|close | [~] Implemented, verification pending | code audit 2026-12-03 | Existing contract kept. |
-| GET | /v1/browser/sessions/:id/read|screenshot | [~] Implemented, verification pending | code audit 2026-12-03 | Worker-dependent. |
-| DELETE | /v1/browser/sessions/:id | [ ] Planned in this pass |  | Contract gap to close. |
-| GET | /v1/browser/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
-| GET/POST | /v1/computer/sessions | [~] Implemented, verification pending | code audit 2026-12-03 | Desktop/BrowserOS Neo mode; runtime kept as-is. |
-| GET | /v1/computer/sessions/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Owner-scoped detail. |
-| POST | /v1/computer/sessions/:id/action|control|close | [~] Implemented, verification pending | code audit 2026-12-03 | Existing contract kept. |
-| GET | /v1/computer/sessions/:id/observe|screenshot | [~] Implemented, verification pending | code audit 2026-12-03 | KDE/control dependent. |
-| DELETE | /v1/computer/sessions/:id | [ ] Planned in this pass |  | Contract gap to close. |
-| GET | /v1/computer/sessions/:id/stream | [ ] Planned in this pass |  | SSE contract gap to close. |
-| GET | /v1/browsers/:id | [~] Implemented, verification pending | code audit 2026-12-03 | Real hydration from rowser_sessions; replaces Step 2 501 stub behavior. |
-| GET/POST | /v1/computer/session + POST /v1/computer/actions | Ã¢Å“â€¦ Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
+| GET/POST | /v1/browser/sessions | Working | 2026-12-03 Step 9 smoke PASS (23/23) + user sign-off | Owner-scoped browser sessions. |
+| GET | /v1/browser/sessions/:id | Working | 2026-12-03 smoke PASS | Owner-scoped detail. |
+| POST | /v1/browser/sessions/:id/navigate|input|control|close | Working | 2026-12-03 smoke PASS | Existing contract kept. |
+| GET | /v1/browser/sessions/:id/read|screenshot | Working | 2026-12-03 smoke PASS | Worker-dependent. |
+| DELETE | /v1/browser/sessions/:id | Working | 2026-12-03 smoke PASS (idempotent) | Contract closed. |
+| GET | /v1/browser/sessions/:id/stream | Working | 2026-12-03 smoke PASS | SSE session events. |
+| GET | /v1/browser/sessions/:id/live | Working (smoke) | 2026-12-10 Step 20 smoke PASS (`:18797` temp stack) | Owner-scoped live CDP screencast SSE proxy; unauth 401. No WebRTC/DevTools MCP. |
+| GET/POST | /v1/computer/sessions | Working | 2026-12-03 smoke PASS | Desktop/BrowserOS Neo mode; runtime kept as-is. |
+| GET | /v1/computer/sessions/:id | Working | 2026-12-03 smoke PASS | Owner-scoped detail. |
+| POST | /v1/computer/sessions/:id/action|control|close | Working | 2026-12-03 smoke PASS | Existing contract kept. |
+| GET | /v1/computer/sessions/:id/observe|screenshot | Working (partial evidence) | 2026-12-03 smoke PASS observe; screenshot not separately smoke-asserted | KDE/control dependent. |
+| DELETE | /v1/computer/sessions/:id | Working | 2026-12-03 smoke PASS | Contract closed. |
+| GET | /v1/computer/sessions/:id/stream | Working | 2026-12-03 smoke PASS | SSE contract closed. |
+| GET | /v1/browsers/:id | Working | 2026-12-03 smoke PASS | Real hydration from `browser_sessions`; replaces Step 2 501 stub behavior. |
+| GET/POST | /v1/computer/session + POST /v1/computer/actions | Legacy stub retained (deprecated) | Step 2 smoke 2026-11-29 | Kept for compatibility; not Step 9 target contract. |
 ## Ã¢Å“â€¦ Step 6 Ã¢â‚¬â€ Connections (Composio connector layer, Connections only) (2026-12-05)
 
 **Status:** Completed and physically signed off by user (2026-12-05).
@@ -265,3 +266,13 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 |---|---|---|---|---|
 | GET/PATCH | `/v1/agent/identity` | Working | 2026-12-09: Step 19 smoke 8/8 PASS | Persists `name,tone,avatar,pov,showChatUpdates`; avatar accepts preset or safe `http(s)`/`data:image` URL; invalid avatar rejected. |
 | GET | `/v1/me` | Working | 2026-12-09: smoke PASS | Returns identity including `pov`. |
+
+## Step 20 — Live Interactive Browser (Playwright + CDP + SSE, MVP) — implemented, smoke PASS, physical sign-off pending (2026-12-10)
+
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| GET | `/v1/browser/sessions/:id/live` | Working (smoke) | 2026-12-10: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` PASS (`ok:true`, `live.ready:true`, `live.frame:true`, `unauth:401`) | Authenticated owner-scoped SSE proxy to browser-worker CDP screencast stream. No WebRTC; no Chrome DevTools MCP. |
+| POST | `/v1/browser/sessions/:id/input` | Working (smoke) | 2026-12-10: same smoke PASS (`scroll` + `text` input 200, `actor:'human'`) | Playwright real input path (click/scroll/text/key). Web UI wired for click/scroll/text/Enter/Backspace/Tab/Esc when human control active. |
+| GET | browser-worker `/sessions/:id/stream` | Working (smoke via proxy) | 2026-12-10: smoke PASS | Worker attaches CDP to Playwright page, emits `ready`/`frame` SSE events; keepalive + cleanup. |
+
+**Notes:** Static checks PASS (api/worker/web typecheck). Smoke run used isolated temp API `:18797` + worker `:18796` (current code). Normal `:8787` API was old code during check (returned 404 for `/live`) and was not restarted by agent. P20-01 physical UI sign-off still pending.

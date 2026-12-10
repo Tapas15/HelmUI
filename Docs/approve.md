@@ -420,3 +420,12 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A19-03 | Step 19 smoke + regression | PASS | 2026-12-09: `pnpm --filter @helm/api db:migrate` applied `0017_step19_agent_identity.sql`. `python payload_api/step19/test_step19.py --base-url http://localhost:8787` => 8/8 PASS. Regression `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
 | P19-01 | Physical sign-off | PENDING | On hold (user will sign off after testing). |
 
+
+## Step 20 — Live Interactive Browser (Playwright + CDP + SSE stream MVP) — IMPLEMENTED (MVP, 2026-12-09)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| A20-01 | Step 20 docs/gate prepared | PASS | 2026-12-09: Step 20 plan added to docs. No code before gate. |
+| A20-02 | Static checks | PASS | 2026-12-10: API/worker/web typecheck PASS (`tsc -p apps/api/tsconfig.json --noEmit`, `tsc -p apps/browser-worker/tsconfig.json --noEmit`, `pnpm --filter @helm/web typecheck`). |
+| A20-03 | Smoke/manual evidence | PASS (smoke, temp stack) | 2026-12-10: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` PASS (`ok:true`, live ready+frame, scroll+text input ok, unauth 401). Verified on isolated temp API+worker with current code (Playwright+CDP SSE). Main `:8787` API was old code during check (returned 404 for `/live`) and was not restarted by agent. Manual UI/live-control evidence still needed. |
+| P20-01 | Physical sign-off | PENDING | Requires user sign-off after restart of normal stack. |

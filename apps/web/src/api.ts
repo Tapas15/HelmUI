@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 export type ApiError = { code: string; message: string; retryable: boolean; details?: unknown };
 
 export class ApiClientError extends Error {
@@ -51,7 +51,7 @@ export const api = {
 
 export type MePayload = {
   user: { id: string; email: string; name: string; avatarUrl?: string | null };
-  preferences: { theme: string };
+  preferences: { theme: string; autoWorkflowRecording?: boolean };
   identity: { name: string; tone: "warm" | "concise" | "thoughtful"; avatar: "sky" | "sand" | "lilac"; showChatUpdates: boolean };
   summary: { unreadNotifications: number; awaitingApprovals: number; newIdeas: number; activeTask: null | { id: string; title: string; status: string }; threadCount: number };
 };

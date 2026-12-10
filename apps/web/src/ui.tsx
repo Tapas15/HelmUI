@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { ArrowUpRight, Check, ChevronRight, Minus, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties, type ElementType } from 'react';
 
@@ -36,7 +36,7 @@ export function Empty({ icon: Icon, title, detail, children }: { icon: LucideIco
 export function ErrorNotice({ error }: { error?: string }) { return error ? <div className="error" role="alert">{error}</div> : null; }
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
-export function Sheet({ title, subtitle, children, onClose, wide, floating, minimized: controlledMin, onMinimizedChange }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; floating?: boolean; minimized?: boolean; onMinimizedChange?: (v: boolean) => void }) {
+export function Sheet({ title, subtitle, children, onClose, wide, floating, minimized: controlledMin, onMinimizedChange, hidden }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; floating?: boolean; minimized?: boolean; onMinimizedChange?: (v: boolean) => void; hidden?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [localMin, setLocalMin] = useState(false);
   const minimized = controlledMin ?? localMin;
@@ -95,8 +95,8 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     { edge: 'se', style: { bottom: 0, right: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nwse-resize' } },
     { edge: 'sw', style: { bottom: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
   ] : [];
-  return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
-    <div ref={ref} className={cls} style={style} role="dialog" aria-modal={!floating} aria-label={title}>
+  return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!hidden && !floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (!hidden && e.key === 'Escape') onClose(); }} style={hidden ? { position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, opacity: 0.01, pointerEvents: 'none' as const, overflow: 'hidden' } : undefined} aria-hidden={hidden ? true : undefined}>
+    <div ref={ref} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
       {!floating && <div className="sheet-head" onPointerDown={startDrag}>
         <div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div>
         <IconBtn icon={X} label="Close" onClick={onClose} />

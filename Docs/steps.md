@@ -796,3 +796,29 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [ ] API/web typecheck/build pass.
 - [ ] `payload_api/step19/test_step19.py` smoke: identity patch/get persists pov+avatar url/data-image preset; invalid avatar rejected; auth required.
 - [ ] Physical sign-off P19 pending.
+
+## 20. Live Interactive Browser (Playwright + CDP + SSE stream MVP) — IMPLEMENTED (MVP, 2026-12-09)
+
+**Goal:** Make Playwright browser sessions live/interactive in Helm UI with real-time frames and input control.
+
+> **Gate:** Step 19 implemented (sign-off on hold). This doc + S20 tests + A20/P20 slot exist before code. No Plan_Backend.md rule changes.
+> **Reuse only:** existing `browser-sessions` routes/model, browser-worker Playwright sessions, web BrowserCardInline, auth/owner-scope.
+
+### 20.1 Architecture (MVP)
+- [x] Playwright owns session lifecycle/actions (`apps/browser-worker`).
+- [x] CDP screencast (`Page.startScreencast`) provides live frames/events from the same Playwright page.
+- [x] SSE transport streams frames to web (`browser-worker` `/sessions/:id/stream` -> API owner-scoped proxy `GET /v1/browser/sessions/:id/live` -> web `EventSource`). No WebRTC/Chrome DevTools MCP.
+- [x] User input maps to existing Playwright input actions via `POST /v1/browser/sessions/:id/input`; agent actions continue to work.
+
+### 20.2 Worker/API
+- [x] Browser worker: CDP attach per session, start/stop screencast, emit frame + metadata; SSE stream endpoint for subscribe.
+- [x] API: authenticated owner-scoped SSE proxy endpoint (`GET /v1/browser/sessions/:id/live`) validates session ownership.
+
+### 20.3 Web UI
+- [x] BrowserCardInline uses live stream when available (fallback to screenshot polling).
+- [x] Mouse click/scroll + text/key input sent to session when human control is active; take-control/return-to-agent respected.
+
+### 20.4 Verification
+- [~] Static checks: web typecheck PASS (2026-12-09). API typecheck pending confirmation.
+- [ ] Smoke `payload_api/step20/test_step20.py` (live ready/frame + input + unauth) pending runtime evidence.
+- [ ] Physical sign-off P20 pending.

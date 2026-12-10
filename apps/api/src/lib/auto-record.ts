@@ -4,6 +4,7 @@ import { browserSessionEvents, browserSessions, playbookVersions, playbooks, wor
 import { newId } from "./ids.js";
 import { kdeControl } from "./kde-control.js";
 import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
+import { isAutoWorkflowRecordingEnabled } from "../routes/shell.js";
 
 type Rec = typeof workflowRecordings.$inferSelect;
 
@@ -34,6 +35,7 @@ async function getActive(userId: string, sessionId: string) {
 export async function ensureAutoRecording(args: { userId: string; sessionId: string; sessionMode: "desktop"|"browser"; sessionTitle?: string; sessionUrl?: string }) {
   const existing = await getActive(args.userId, args.sessionId);
   if (existing) return existing;
+  if (!(await isAutoWorkflowRecordingEnabled(args.userId))) return null;
   const now = new Date();
   const id = newId("wfrc");
   const source: Record<string, unknown> = { sessionId: args.sessionId, mode: args.sessionMode, sessionTitle: args.sessionTitle || "", sessionUrl: args.sessionUrl || "", auto: true };
@@ -76,6 +78,7 @@ export async function captureAutoDesktopAction(args: { userId: string; sessionId
     const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, args.sessionId), eq(browserSessions.userId, args.userId))).limit(1);
     if (!session || session.mode !== "desktop") return;
     const rec = await ensureAutoRecording({ userId: args.userId, sessionId: args.sessionId, sessionMode: "desktop", sessionTitle: session.title, sessionUrl: session.url });
+    if (!rec) return;
     const events = Array.isArray((rec as any).events) ? [...((rec as any).events as any[])] : [];
     events.push(redact({ ts: new Date().toISOString(), type: "desktop_action", action: args.action, ok: args.ok ?? true, result: typeof args.result === "object" ? args.result : { value: args.result } }) as any);
     const capped = events.slice(-300);
@@ -88,6 +91,7 @@ export async function captureAutoBrowserAction(args: { userId: string; sessionId
     const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, args.sessionId), eq(browserSessions.userId, args.userId))).limit(1);
     if (!session || session.mode !== "browser") return;
     const rec = await ensureAutoRecording({ userId: args.userId, sessionId: args.sessionId, sessionMode: "browser", sessionTitle: session.title, sessionUrl: session.url });
+    if (!rec) return;
     const events = Array.isArray((rec as any).events) ? [...((rec as any).events as any[])] : [];
     events.push(redact({ ts: new Date().toISOString(), type: "browser_action", action: args.action, ok: args.ok ?? true, result: typeof args.result === "object" ? args.result : { value: args.result } }) as any);
     const capped = events.slice(-300);

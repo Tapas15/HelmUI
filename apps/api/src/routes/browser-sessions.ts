@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { browserSessionEvents, browserSessions, threads } from "../db/schema.js";
 import { captureAutoBrowserAction, ensureAutoRecording, finalizeAutoRecordingForSession } from "../lib/auto-record.js";
+import { env } from "../config/env.js";
 import { workerFetch } from "../lib/browser-worker.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -154,7 +155,33 @@ browserRouter.get("/sessions/:id/screenshot", requireAuth, async (req, res, next
   } catch (err) { next(err); }
 });
 
-browserRouter.post("/sessions/:id/input", requireAuth, validateBody(inputSchema), async (req, res, next) => {
+
+browserRouter.get("/sessions/:id/live", requireAuth, async (req, res, next) => {
+  try {
+    const session = await getOwnedSession(req.user!.id, String(req.params.id));
+    if (!env.BROWSER_WORKER_URL || !env.WORKER_TOKEN) return res.status(503).json({ error: { code: "browser_worker_not_configured", message: "BROWSER_WORKER_URL/WORKER_TOKEN not configured", retryable: false } });
+    const url = env.BROWSER_WORKER_URL.replace(/\/$/, "") + `/sessions/${encodeURIComponent(session.id)}/stream`;
+    const upstream = await fetch(url, { headers: { Authorization: `Bearer ${env.WORKER_TOKEN}` } });
+    if (!upstream.ok || !upstream.body) {
+      const body = await upstream.text().catch(() => "");
+      return res.status(upstream.status || 502).json({ error: { code: "stream_unavailable", message: body || "Live stream unavailable", retryable: true } });
+    }
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+    const reader = (upstream.body as any).getReader();
+    let closed = false;
+    const close = async () => { if (closed) return; closed = true; try { await reader.cancel(); } catch {} };
+    req.on("close", () => { void close(); });
+    while (!closed) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      res.write(Buffer.from(value));
+    }
+    res.end();
+  } catch (err) { next(err); }
+});browserRouter.post("/sessions/:id/input", requireAuth, validateBody(inputSchema), async (req, res, next) => {
   try {
     const userId = req.user!.id; const id = String(req.params.id);
     const session = await getOwnedSession(userId, id);
@@ -251,6 +278,8 @@ browserRouter.get("/sessions/:id/stream", requireAuth, async (req, res, next) =>
     req.on("close", () => { closed = true; clearInterval(heartbeat); clearInterval(poll); });
   } catch (err) { next(err); }
 });
+
+
 
 
 

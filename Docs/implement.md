@@ -213,3 +213,11 @@
 
 
 
+
+
+## Step 20 - Live interactive browser (Playwright + CDP + SSE stream MVP) - IMPLEMENTED (MVP, smoke PASS; P20 pending 2026-12-10)
+- [x] Gate/docs prepared before implementation (2026-12-09).
+- [x] Implemented (MVP): Playwright owns `brs_*` lifecycle; `apps/browser-worker` attaches CDP and uses `Page.startScreencast` (JPEG) + SSE `GET /sessions/:id/stream`; API adds owner-scoped auth SSE proxy `GET /v1/browser/sessions/:id/live`; web `BrowserCardInline` renders live frames with screenshot fallback and sends click/scroll/text/key input via `POST /v1/browser/sessions/:id/input` (`actor:'human'`) when take-control is active. No WebRTC; no Chrome DevTools MCP.
+- [x] Static checks PASS (2026-12-10): `tsc -p apps/api/tsconfig.json --noEmit` (exit 0), `tsc -p apps/browser-worker/tsconfig.json --noEmit` (exit 0), `pnpm --filter @helm/web typecheck` PASS.
+- [x] Smoke PASS (2026-12-10, isolated temp stack): `python payload_api/step20/test_step20.py --base-url http://localhost:18797` => `ok:true`, `live.ready:true`, `live.frame:true`, `input:ok`, `unauth:401` (temp API :18797 + temp browser-worker :18796, strong WORKER_TOKEN). 
+- [ ] PENDING: manual UI evidence on restarted normal stack + physical sign-off P20-01. Main `:8787` API process was old code during smoke (returned 404 for `/live`) and was not restarted by agent.

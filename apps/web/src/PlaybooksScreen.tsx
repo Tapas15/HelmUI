@@ -5,6 +5,7 @@ import { addEdge, Background, Controls, MiniMap, ReactFlow, useEdgesState, useNo
 import '@xyflow/react/dist/style.css';
 import { api, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
 import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
+import { useStore } from './store';
 
 const kinds: PlaybookStepDto['kind'][] = ['desktop','browser','api','script','file','condition','approval'];
 const emptyStep = (n:number): PlaybookStepDto => ({ id: `step_${n}`, kind: 'desktop', title: '', inputs:{}, dependsOn:[], successCriteria:'', errorPolicy:'fail', requiresApproval:false, evidence:[] });
@@ -15,6 +16,7 @@ const pill = (tone: string, text: string) => {
 const statusColor = (st:string) => st==='succeeded'?'#16a34a':st==='failed'?'#dc2626':st==='waiting_approval'?'#ca8a04':st==='running'?'#2563eb':'#9ca3af';
 
 export default function PlaybooksScreen() {
+  const { autoWorkflowRecording, setAutoWorkflowRecording } = useStore() as any;
   const [items, setItems] = useState<PlaybookDto[]>([]);
   const [name, setName] = useState(''); const [desc, setDesc] = useState('');
   const [steps, setSteps] = useState<PlaybookStepDto[]>([emptyStep(1)]);
@@ -421,7 +423,7 @@ export default function PlaybooksScreen() {
 
     <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
       <div className="between" style={{gap:12,flexWrap:'wrap'}}>
-        <div><div style={{fontWeight:700,fontSize:16}}>Record demo → draft playbook</div><div className="muted">Auto-capture: new desktop/browser sessions record automatically and save a draft playbook when closed. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div></div>
+        <div><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:16}}>Record demo → draft playbook</div><span className="small" style={{padding:'2px 8px',borderRadius:999,border:'1px solid rgba(245,158,11,.35)',background:'rgba(245,158,11,.12)',color:'#b45309',fontWeight:700}}>Work in progress</span></div><div className="muted">Auto-capture: new desktop/browser sessions record automatically and save a draft playbook when closed. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div><label className="row" style={{gap:10,alignItems:'center',cursor:'pointer',width:'fit-content'}}><input type="checkbox" checked={!!autoWorkflowRecording} onChange={(e)=>void setAutoWorkflowRecording(e.target.checked)} /><span style={{fontWeight:600}}>Auto record workflows</span><span className="small muted">({autoWorkflowRecording ? 'On' : 'Off'})</span></label></div>
         <Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn>
       </div>
       <div className="two-col" style={{alignItems:'start'}}>

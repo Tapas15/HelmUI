@@ -1,10 +1,10 @@
 ﻿import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright";
+import { chromium, type BrowserContext, type CDPSession, type Page } from "playwright";
 
 type Session = { id: string; title: string; url: string; status: "active"|"closed"|"error"; updatedAt: string };
-type Running = { context: BrowserContext; page: Page; touched: number };
+type Running = { context: BrowserContext; page: Page; cdp: CDPSession; touched: number; screencasting: boolean; clients: Set<ServerResponse> };
 
 const PORT = Number(process.env.PORT || 8790);
 const TOKEN = process.env.WORKER_TOKEN || "";
@@ -42,6 +42,26 @@ async function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
   queues.set(id, next);
   try { return await next; } finally { if (queues.get(id) === next) queues.delete(id); }
 }
+function sseWrite(res: ServerResponse, event: string, data: unknown) {
+  try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch {}
+}
+async function ensureScreencast(r: Running) {
+  if (r.screencasting) return;
+  r.screencasting = true;
+  r.cdp.on("Page.screencastFrame", async (frame: any) => {
+    const payload = JSON.stringify({ type: "frame", data: frame.data, metadata: frame.metadata, sessionId: undefined });
+    for (const client of r.clients) {
+      try { client.write(`event: frame\ndata: ${payload}\n\n`); } catch {}
+    }
+    try { await r.cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }); } catch {}
+  });
+  await r.cdp.send("Page.startScreencast", { format: "jpeg", quality: 50, maxWidth: 1280, maxHeight: 800, everyNthFrame: 2 }).catch(() => {});
+}
+async function stopScreencastIfIdle(r: Running) {
+  if (r.clients.size > 0 || !r.screencasting) return;
+  r.screencasting = false;
+  await r.cdp.send("Page.stopScreencast").catch(() => {});
+}
 async function ensureContext(id: string) {
   let r = running.get(id);
   if (r && !r.page.isClosed()) { r.touched = Date.now(); return r; }
@@ -77,7 +97,8 @@ async function ensureContext(id: string) {
     Object.defineProperty(navigator, "webdriver", { get: () => undefined });
   });
   const page = context.pages()[0] || await context.newPage();
-  r = { context, page, touched: Date.now() };
+  const cdp = await context.newCDPSession(page);
+  r = { context, page, cdp, touched: Date.now(), screencasting: false, clients: new Set() };
   running.set(id, r);
   return r;
 }
@@ -107,11 +128,21 @@ const server = createServer(async (req, res) => {
       });
       return json(res, 201, { session: s });
     }
-    const m = u.pathname.match(/^\/sessions\/([^/]+)(?:\/(navigate|read|screenshot|input|close))?$/);
+    const m = u.pathname.match(/^\/sessions\/([^/]+)(?:\/(navigate|read|screenshot|input|close|stream))?$/);
     if (!m) return json(res, 404, { error: { code: "not_found", message: "Not found" } });
     const id = sid(decodeURIComponent(m[1]));
     const action = m[2];
     if (!action && req.method === "GET") return json(res, 200, { session: await snapshot(id) });
+    if (action === "stream" && req.method === "GET") {
+      const r = await ensureContext(id);
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(`event: ready\ndata: ${JSON.stringify({ ok: true, sessionId: id })}\n\n`);
+      r.clients.add(res);
+      await ensureScreencast(r);
+      const keep = setInterval(() => { try { res.write(": keepalive\n\n"); } catch {} }, 15000);
+      req.on("close", async () => { clearInterval(keep); r.clients.delete(res); await stopScreencastIfIdle(r); });
+      return;
+    }
     if (action === "navigate" && req.method === "POST") {
       const body = await readJson(req) as any;
       const url = typeof body.url === "string" ? body.url : "";
@@ -155,7 +186,7 @@ const server = createServer(async (req, res) => {
     if (action === "close" && req.method === "POST") {
       const s = await serial(id, async () => {
         const r = running.get(id);
-        if (r) { await r.context.close().catch(() => {}); running.delete(id); }
+        if (r) { try { await r.cdp.send("Page.stopScreencast"); } catch {} for (const c of r.clients) try { c.end(); } catch {} await r.context.close().catch(() => {}); running.delete(id); }
         const prev = sessions.get(id);
         const closed: Session = { id, title: prev?.title || "Browser session", url: prev?.url || "about:blank", status: "closed", updatedAt: new Date().toISOString() };
         sessions.set(id, closed);

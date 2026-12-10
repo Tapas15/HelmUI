@@ -1,4 +1,4 @@
-﻿import { relations, sql } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -22,6 +22,7 @@ export const sessions = pgTable("sessions", {
 export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
   theme: varchar("theme", { length: 32 }).notNull().default("muse"),
+  autoWorkflowRecording: boolean("auto_workflow_recording").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

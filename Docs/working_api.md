@@ -203,5 +203,13 @@ Notes: deterministic registry (no LangGraph/second orchestration). 	rack_website
 | ✅ | GET | /v1/browser/sessions/:id/stream | SSE IDs + recent event replay on reconnect. |
 | ✅ | GET | /v1/computer/sessions/:id/stream | SSE IDs + recent event replay on reconnect. |
 
+## Step 20 — Live Interactive Browser (Playwright + CDP + SSE, MVP) — smoke PASS (2026-12-10)
+
+| Status | Method | Path | Notes |
+|---|---|---|---|
+| ✅ (smoke) | GET | /v1/browser/sessions/:id/live | Owner-scoped auth SSE proxy to browser-worker CDP screencast. 2026-12-10 smoke PASS on temp stack (`:18797`): ready+frame received, unauth 401. No WebRTC/DevTools MCP. |
+| ✅ (smoke) | POST | /v1/browser/sessions/:id/input | Playwright real input (click/scroll/text/key). Smoke PASS (scroll+text 200). Web UI sends click/scroll/text/Enter/Backspace/Tab/Esc on human control. |
+| ⏳ | - | P20-01 physical sign-off | Pending user UI verification on restarted normal stack (`:8787` was old code during check; not restarted by agent). |
+
 **Notes:** CSRF/rate-limit/redaction active. Worker supports retry/backoff and worker loop/worker:once. Live Google OIDC prod env/credentials and S3 production credentials require environment setup.
 

@@ -360,3 +360,16 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S19-05 | Smoke script | `python payload_api/step19/test_step19.py --base-url http://localhost:8787` passes | PASS | 2026-12-09: 8/8 PASS. Regression: `python payload_api/step11/test_step11.py --base-url http://localhost:8787` => 12/12 PASS. |
 | S19-06 | Physical sign-off | User verifies settings save + chat reflects identity | PENDING | On hold. |
 
+
+## Step 20 - Live Interactive Browser (Playwright + CDP + SSE stream MVP) — implemented (MVP, 2026-12-09)
+
+> **Gate:** Step 20 docs/gate prepared before code.
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| S20-01 | Static checks | worker/api/web typecheck/build pass | PASS | 2026-12-10: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `npx --no-install tsc -p apps/browser-worker/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/web typecheck` PASS. |
+| S20-02 | Live stream auth/owner-scope | unauth/other-user cannot subscribe to session live stream | PASS (API smoke, partial) | 2026-12-10: temp stack smoke (`:18797` API + `:18796` browser-worker, Playwright+CDP) `python payload_api/step20/test_step20.py --base-url http://localhost:18797` => `{"ok":true,...,"unauth":401}`. Cross-user owner-scope not separately re-run; route uses existing owner-scoped session lookup. |
+| S20-03 | Live frames | browser session emits CDP screencast frames over SSE live stream | PASS (smoke) | 2026-12-10: same smoke PASS, `live.ready=true live.frame=true` (SSE `ready` + `frame` events from CDP screencast). |
+| S20-04 | Interactive input | click/text/scroll/key reaches Playwright session | PASS (API smoke, partial) | 2026-12-10: smoke PASS posted `scroll` and `text` to `/v1/browser/sessions/:id/input` with `actor:'human'` (200). Web UI also wired for click/scroll/text/Enter/Backspace/Tab/Esc (code path); manual browser control evidence pending. |
+| S20-05 | Smoke script | `payload_api/step20/test_step20.py` passes (where feasible) | PASS | 2026-12-10: PASS on temp isolated stack (`http://localhost:18797` API, `http://localhost:18796` worker). Command: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` |
+| S20-06 | Physical sign-off | user sees live browser and can control it | PENDING | Requires user physical UI sign-off on restarted normal stack (`:8787`). |

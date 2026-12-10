@@ -22,14 +22,15 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
   try {
     const userId = req.user!.id;
     await getOrCreatePreferences(userId);
-    const patch = req.body as { theme?: string };
-    if (patch.theme) {
-      await getDb().update(userPreferences)
-        .set({ theme: patch.theme, updatedAt: new Date() })
-        .where(eq(userPreferences.userId, userId));
+    const patch = req.body as { theme?: string; autoWorkflowRecording?: boolean };
+    const next: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.theme) next.theme = patch.theme;
+    if (typeof patch.autoWorkflowRecording === "boolean") next.autoWorkflowRecording = patch.autoWorkflowRecording;
+    if (Object.keys(next).length > 1) {
+      await getDb().update(userPreferences).set(next).where(eq(userPreferences.userId, userId));
     }
     const preferences = await getOrCreatePreferences(userId);
-    res.json({ preferences: { theme: preferences.theme } });
+    res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording !== false } });
   } catch (err) {
     next(err);
   }

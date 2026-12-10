@@ -9,24 +9,26 @@ import { fmtDate, fmtTime, statusLabel } from './utils';
 import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
-  const { detail, close } = useStore();
-  if (!detail) return null;
-  if (detail.type === 'task') return <TaskDetail taskId={detail.taskId} />;
-  if (detail.type === 'notifications') return <NotificationsSheet />;
-  if (detail.type === 'computer') return <DesktopSheet />;
-  if (detail.type === 'review') return <ReviewSheet />;
-  if (detail.type === 'mail') return <MailSheet />;
-  if (detail.type === 'email') return <EmailSheet />;
-  if (detail.type === 'event') return <EventSheet />;
-  if (detail.type === 'file') return <FileSheet />;
-  if (detail.type === 'browser') return <BrowserSheet />;
-  if (detail.type === 'delegate') return <DelegateSheet />;
-  return null;
+  const { detail, desktopWarmed } = useStore();
+  const showDesktop = detail?.type === 'computer';
+  const desktop = (desktopWarmed || showDesktop) ? <DesktopSheet hidden={!showDesktop} /> : null;
+  if (!detail) return desktop;
+  if (detail.type === 'task') return <>{desktop}<TaskDetail taskId={detail.taskId} /></>;
+  if (detail.type === 'notifications') return <>{desktop}<NotificationsSheet /></>;
+  if (showDesktop) return desktop;
+  if (detail.type === 'review') return <>{desktop}<ReviewSheet /></>;
+  if (detail.type === 'mail') return <>{desktop}<MailSheet /></>;
+  if (detail.type === 'email') return <>{desktop}<EmailSheet /></>;
+  if (detail.type === 'event') return <>{desktop}<EventSheet /></>;
+  if (detail.type === 'file') return <>{desktop}<FileSheet /></>;
+  if (detail.type === 'browser') return <>{desktop}<BrowserSheet /></>;
+  if (detail.type === 'delegate') return <>{desktop}<DelegateSheet /></>;
+  return desktop;
 }
 
-function DesktopSheet() {
+function DesktopSheet({ hidden = false }: { hidden?: boolean }) {
   const { close, desktopMinimized, setDesktopMinimized } = useStore();
-  return <Sheet title="Live desktop" onClose={close} wide floating minimized={desktopMinimized} onMinimizedChange={setDesktopMinimized}>
+  return <Sheet title="Live desktop" onClose={close} wide floating minimized={desktopMinimized} onMinimizedChange={setDesktopMinimized} hidden={hidden}>
     <DesktopConsole minimal />
   </Sheet>;
 }
