@@ -327,7 +327,7 @@ export default function AppShell() {
   const activeThreads = useMemo(() => threads.filter(t => !t.main && !t.archived), [threads]);
   const desktopConnected = workspace.browsers.some((b: any) => b.mode === 'desktop' && b.status !== 'closed' && b.status !== 'error');
   const browserConnected = workspace.browsers.some((b: any) => b.mode !== 'desktop' && b.status !== 'closed' && b.status !== 'error');
-  const modeReady = computeMode === 'desktop' ? desktopConnected : browserConnected;
+  const modeReady = computeMode === 'desktop' ? true : browserConnected;
   const modeLabel = computeMode === 'desktop' ? 'Computer ready' : 'Browser ready';
   const archived = useMemo(() => threads.filter(t => !t.main && t.archived), [threads]);
   const onesphereActive = onesphereSectionIds.has(section);
