@@ -43,6 +43,7 @@ const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[]
   { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
   { id: 're-documents', label: 'Documents', icon: FileStack },
   { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
+  { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
 const personalSectionIds = new Set<Section>(['ideas', 'goals', 'tasks', 'library', 'memory']);
