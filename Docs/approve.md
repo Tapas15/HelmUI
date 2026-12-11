@@ -461,7 +461,14 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W4-A02 | Router static+harness | PASS | 2026-12-11: `apps/api/src/lib/execution-router.ts`, `apps/api/src/routes/execution.ts`, mounted in `app.ts`. `tsc --noEmit` EXIT 0; `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step4/execution_router_harness.mjs` 6/6 PASS. |
 | W4-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit flow; evidence recorded (no separate live UI click in this session). |
 
-## Workflow Steps 5-7 — Gate prep only
+## Workflow Step 5 — Autonomous React Flow view (PASS, user-approved 2026-12-11)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| W5-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |
+| W5-A01 | Step 5 gate/alignment | PASS | 2026-12-11: user aligned "Workflow Step 5 and implement Step 5 only". |
+| W5-A02 | Read-only view + static checks | PASS | 2026-12-11: `apps/web/src/PlaybooksScreen.tsx` autonomous execution panel (persisted events/cycles, replay, redacted details; no UI execution). `apps/api/src/lib/agent-runtime.ts` redaction. `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| W5-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit flow; live browser visual sign-off not executed in this session. |
+
+## Workflow Steps 6-7 — Gate prep only
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| W6-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |

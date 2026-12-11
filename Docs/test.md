@@ -415,9 +415,13 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 |---|---|---|---|---|
 | W4-01 | Step 4 | Router selects explicit deterministic/autonomous/hybrid mode; persists transitions; no auth bypass | PASS | 2026-12-11: `apps/api/src/lib/execution-router.ts` + `/v1/execution/route` explicit mode selection. Harness `payload_api/workflow_step4/execution_router_harness.mjs` => 6/6 PASS (deterministic routes to workflow + mode persisted, autonomous routes to agent run, hybrid returns workflow+agent + mode persisted, deterministic requires playbookId). API tsc/build PASS. |
 
-### Workflow Steps 5-7 - Gate prep only (NOT STARTED)
+### Workflow Step 5 - Autonomous React Flow view (PASS, static; user-approved 2026-12-11)
 | ID | Step | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | NOT RUN | Blocked by gate/alignment. |
+| W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | PASS (static) | 2026-12-11: `apps/web/src/PlaybooksScreen.tsx` adds read-only autonomous execution panel (agent run list/detail, event-driven React Flow graph, replay slider, redacted cycle input/output, no execution actions from UI). `apps/api/src/lib/agent-runtime.ts` redacts sensitive fields in detail/list responses. `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. Live browser sign-off not run. |
+
+### Workflow Steps 6-7 - Gate prep only (NOT STARTED)
+| ID | Step | Expected | Status | Evidence |
+|---|---|---|---|---|
 | W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | NOT RUN | Blocked by gate/alignment. |
 | W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | NOT RUN | Blocked by gate/alignment. |

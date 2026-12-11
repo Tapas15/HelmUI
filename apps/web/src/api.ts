@@ -198,3 +198,8 @@ export type WorkflowRecordingDto = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type AgentRunDto = { id:string; userId?:string; threadId?:string|null; objective:string; status:string; mode?:string; source?:string; currentCycle:number; maxCycles:number; maxToolCalls:number; maxDurationMs:number; toolCalls:number; lastError?:string|null; result?:any; metadata?:Record<string,unknown>; startedAt?:string|null; finishedAt?:string|null; createdAt:string; updatedAt:string };
+export type AgentRunCycleDto = { id:string; runId:string; cycleNo:number; status:string; selectedTool?:string|null; toolInput?:any; toolRunId?:string|null; observation?:any; error?:string|null; idempotencyKey?:string|null; startedAt:string; finishedAt?:string|null; createdAt:string; updatedAt:string };
+export type AgentRunEventDto = { id:string; runId:string; seq:number; cycleNo?:number|null; event:string; data?:Record<string,unknown>; createdAt:string };
+

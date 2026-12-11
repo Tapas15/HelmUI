@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Circle, GitBranch, Maximize2, Minimize2, Play, Plus, RefreshCw, Save, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { addEdge, Background, Controls, MiniMap, ReactFlow, useEdgesState, useNodesState, MarkerType } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { api, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
+import { api, type AgentRunCycleDto, type AgentRunDto, type AgentRunEventDto, type BrowserSessionDto, type PlaybookDto, type PlaybookGraphDto, type PlaybookStepDto, type PlaybookVersionDto, type WorkflowRecordingDto, type WorkflowRunDto } from './api';
 import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
 import { useStore } from './store';
 
@@ -77,6 +77,13 @@ export default function PlaybooksScreen() {
   const [activeRun, setActiveRun] = useState<WorkflowRunDto|null>(null);
   const [runEvents, setRunEvents] = useState<any[]>([]);
   const esRef = useRef<EventSource|null>(null);
+  const [agentRuns, setAgentRuns] = useState<AgentRunDto[]>([]);
+  const [activeAgentRun, setActiveAgentRun] = useState<AgentRunDto|null>(null);
+  const [agentCycles, setAgentCycles] = useState<AgentRunCycleDto[]>([]);
+  const [agentEvents, setAgentEvents] = useState<AgentRunEventDto[]>([]);
+  const [agentObjective, setAgentObjective] = useState('List my tasks and summarize what needs attention');
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentReplaySeq, setAgentReplaySeq] = useState<number>(0);
   const [sessions, setSessions] = useState<BrowserSessionDto[]>([]);
   const [recordings, setRecordings] = useState<WorkflowRecordingDto[]>([]);
   const [recSessionId, setRecSessionId] = useState('');
@@ -163,7 +170,17 @@ export default function PlaybooksScreen() {
     } catch {}
   };
   const loadRecordings = async () => { try { const r = await api.get<{recordings:WorkflowRecordingDto[]}>('/v1/workflow-recordings'); setRecordings(r.recordings||[]); const active = (r.recordings||[]).find(x=>x.status==='recording'); if (active) setActiveRec(active); } catch {} };
-  useEffect(() => { void load(); void loadSessions(); void loadRecordings(); }, []);
+  const loadAgentRuns = async () => { try { const r = await api.get<{runs:AgentRunDto[]}>('/v1/agent/runs'); setAgentRuns(r.runs||[]); } catch {} };
+  const loadAgentRun = async (id:string) => { try { const r = await api.get<{run:AgentRunDto; cycles:AgentRunCycleDto[]; events:AgentRunEventDto[]}>(`/v1/agent/runs/${id}`); setActiveAgentRun(r.run); setAgentCycles(r.cycles||[]); setAgentEvents(r.events||[]); } catch(e:any){ setErr(e?.message||'Failed to load agent run'); } };
+  useEffect(() => { void load(); void loadSessions(); void loadRecordings(); void loadAgentRuns(); }, []);
+  useEffect(() => {
+    if (!activeAgentRun?.id) return;
+    if (['completed','failed','blocked','cancelled'].includes(activeAgentRun.status)) return;
+    const t = window.setInterval(() => { void loadAgentRun(activeAgentRun.id); void loadAgentRuns(); }, 2000);
+    return () => window.clearInterval(t);
+  }, [activeAgentRun?.id, activeAgentRun?.status]);
+
+  useEffect(() => { setAgentReplaySeq(0); }, [activeAgentRun?.id]);
   useEffect(() => {
     if (runSessionId) return;
     const needsDesktop = steps.some(s=>s.kind==='desktop');
@@ -322,6 +339,76 @@ export default function PlaybooksScreen() {
     try { const r = await api.post<{run:WorkflowRunDto}>(`/v1/workflow-runs/${activeRun.id}/cancel`, {}); setActiveRun(r.run); if (sel?.id) await loadRuns(sel.id); } catch(e:any){ setErr(e?.message||'Cancel failed'); } finally { setBusy(false); }
   };
 
+  const startAgentRun = async () => {
+    if (!agentObjective.trim()) return;
+    setAgentBusy(true); setErr('');
+    try {
+      const r = await api.post<{run:AgentRunDto}>('/v1/agent/runs', { objective: agentObjective.trim() });
+      setActiveAgentRun(r.run); setAgentCycles([]); setAgentEvents([]);
+      await loadAgentRuns(); await loadAgentRun(r.run.id);
+    } catch(e:any){ setErr(e?.message||'Failed to start agent run'); } finally { setAgentBusy(false); }
+  };
+  const cancelAgentRun = async () => {
+    if (!activeAgentRun?.id) return; setAgentBusy(true);
+    try { await api.post(`/v1/agent/runs/${activeAgentRun.id}/cancel`, {}); await loadAgentRun(activeAgentRun.id); await loadAgentRuns(); } catch(e:any){ setErr(e?.message||'Failed to cancel agent run'); } finally { setAgentBusy(false); }
+  };
+
+
+  const agentGraph = useMemo(() => {
+    const evs = [...agentEvents].sort((a:any,b:any)=>(a.seq||0)-(b.seq||0));
+    const replayLimit = evs.length ? Math.max(1, Math.min(agentReplaySeq || evs.length, evs.length)) : 0;
+    const shown = replayLimit ? evs.slice(0, replayLimit) : evs;
+    const nodes:any[] = [];
+    const edges:any[] = [];
+    const statusFor = (s:string) => statusColor(s==='completed'?'succeeded':s);
+    const baseY = 30;
+    const baseX = 40;
+    const addNode = (id:string, x:number, y:number, label:string, meta:string, st:string) => {
+      const color = statusFor(st);
+      nodes.push({ id, position:{x,y}, data:{label, meta, status:st}, draggable:false, selectable:false, style:{ border:`2px solid ${color}`, borderRadius:12, padding:10, minWidth:240, background:'var(--panel,#fff)', color:'var(--text,#111)' } });
+    };
+    addNode('start', baseX, baseY, 'Run started', activeAgentRun?.objective ? String(activeAgentRun.objective).slice(0, 80) : 'Objective', activeAgentRun ? (activeAgentRun.status==='queued'?'pending':'running') : 'pending');
+    let last = 'start';
+    let x = baseX;
+    let y = baseY + 130;
+    const byCycle = new Map<number, AgentRunCycleDto>();
+    for (const c of agentCycles) byCycle.set(c.cycleNo, c);
+    const cycleNos = Array.from(new Set(shown.map((e:any)=>e.cycleNo).filter((n:any)=>typeof n==='number'))).sort((a:any,b:any)=>a-b) as number[];
+    for (const cn of cycleNos) {
+      const c = byCycle.get(cn);
+      const cycleEvents = shown.filter((e:any)=>e.cycleNo===cn);
+      const failed = cycleEvents.some((e:any)=>String(e.event).includes('fail') || String(e.event).includes('error'));
+      const waiting = cycleEvents.some((e:any)=>String(e.event).includes('approval') || String(e.event).includes('waiting'));
+      const done = cycleEvents.some((e:any)=>String(e.event).includes('completed')) || c?.status==='completed';
+      const st = failed ? 'failed' : waiting ? 'waiting_approval' : done ? 'succeeded' : 'running';
+      const tool = c?.selectedTool || (cycleEvents.find((e:any)=>e?.data?.tool)?.data as any)?.tool || 'tool';
+      const id = `cycle_${cn}`;
+      addNode(id, x, y, `Cycle ${cn}: ${tool}`, `tool=${tool} Â· ${c?.status||st}`, st);
+      edges.push({ id:`${last}->${id}`, source:last, target:id, markerEnd:{type:MarkerType.ArrowClosed}, animated: st==='running' });
+      last = id;
+      // workflow invocation / approval markers as side nodes
+      const wf = cycleEvents.find((e:any)=>String(e.event).includes('workflow') || (e?.data as any)?.workflowRunId);
+      if (wf) {
+        const wid = `wf_${cn}`;
+        addNode(wid, x + 300, y, 'Workflow invocation', `workflowRunId=${String((wf.data as any)?.workflowRunId||'n/a')}`, String((wf.data as any)?.status||'running'));
+        edges.push({ id:`${id}->${wid}`, source:id, target:wid, markerEnd:{type:MarkerType.ArrowClosed}, label:'workflow' });
+      }
+      const ap = cycleEvents.find((e:any)=>String(e.event).includes('approval') || (e?.data as any)?.actionId);
+      if (ap) {
+        const aid = `ap_${cn}`;
+        addNode(aid, x - 300 < 40 ? x + 300 : x - 300, y, 'Approval', `actionId=${String((ap.data as any)?.actionId||'n/a')} Â· ${String(ap.event)}`, 'waiting_approval');
+        edges.push({ id:`${id}->${aid}`, source:id, target:aid, markerEnd:{type:MarkerType.ArrowClosed}, label:'approval' });
+      }
+      y += 140;
+      if (cn % 3 === 0) { x += 320; y = baseY + 130; }
+    }
+    const terminal = ['completed','failed','blocked','cancelled'].includes(String(activeAgentRun?.status||''));
+    const endId = 'end';
+    const endStatus = activeAgentRun?.status || 'pending';
+    addNode(endId, baseX, Math.max(y, baseY+130), `Run ${endStatus}`, terminal ? (String((activeAgentRun?.result as any)?.summary || activeAgentRun?.lastError || endStatus).slice(0,120)) : 'In progress / waiting for events', endStatus==='completed'?'succeeded':endStatus);
+    edges.push({ id:`${last}->${endId}`, source:last, target:endId, markerEnd:{type:MarkerType.ArrowClosed}, animated: !terminal && !!activeAgentRun });
+    return { nodes, edges, shownCount: shown.length, total: evs.length };
+  }, [agentEvents, agentCycles, activeAgentRun, agentReplaySeq]);
   const selectedSession = sessions.find(s => s.id === recSessionId) || null;
   const createSession = async (mode:'desktop'|'browser') => {
     setBusy(true); setRecMsg('');
@@ -541,9 +628,73 @@ export default function PlaybooksScreen() {
     </Card>}
 
 
+    <Card style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+      <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
+        <div style={{display:'flex',flexDirection:'column',gap:4,minWidth:280,flex:1}}>
+          <div style={{fontWeight:700,fontSize:16}}>Autonomous execution (read-only)</div>
+          <div className="muted small">Live view rendered from persisted backend agent-run events/cycles. No actions are executed from this graph.</div>
+        </div>
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+          <Btn small ghost icon={RefreshCw} disabled={agentBusy} onClick={()=>{ void loadAgentRuns(); if(activeAgentRun?.id) void loadAgentRun(activeAgentRun.id); }}>Refresh</Btn>
+          {activeAgentRun && !['completed','failed','blocked','cancelled'].includes(activeAgentRun.status) && <Btn small ghost icon={Square} disabled={agentBusy} onClick={()=>void cancelAgentRun()}>Cancel run</Btn>}
+          <Btn icon={Play} disabled={agentBusy || !agentObjective.trim()} onClick={()=>void startAgentRun()}>Start autonomous run</Btn>
+        </div>
+      </div>
+      <div className="row" style={{gap:10,flexWrap:'wrap',alignItems:'flex-end'}}>
+        <div style={{minWidth:280,flex:'1 1 420px'}}><Field label="Objective (explicit)" value={agentObjective} onChange={(e:any)=>setAgentObjective(e.target.value)} placeholder="e.g. List my tasks and summarize what needs attention" /></div>
+        <div className="small muted" style={{paddingBottom:8}}>Mode: autonomous (read-only safe tools). Uses existing agent runtime + approval policy; no React Flow execution.</div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'260px minmax(0,1fr) 360px',gap:12,alignItems:'stretch'}}>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight:420,overflow:'auto'}}>
+          <div className="label">Agent runs</div>
+          {agentRuns.length ? agentRuns.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeAgentRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>void loadAgentRun(r.id)} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); void loadAgentRun(r.id); } }}>
+            <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{r.id.slice(0,18)}</div>{pill(r.status==='completed'?'good':r.status==='failed'?'bad':(r.status==='blocked'||r.status==='waiting_approval'||r.status==='waiting_input')?'warn':r.status==='running'?'neutral':'neutral', r.status)}</div>
+            <div className="small muted" style={{marginTop:4}}>{String(r.objective||'').slice(0,70)}</div>
+            <div className="small muted">cycles {r.currentCycle}/{r.maxCycles} · tools {r.toolCalls}/{r.maxToolCalls}</div>
+          </div>) : <Empty icon={Play} title="No agent runs" detail="Start an autonomous run to see persisted execution." />}
+        </div>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,overflow:'hidden',minHeight:420,display:'flex',flexDirection:'column',background:'var(--bg,#fff)'}}>
+          <div className="between" style={{padding:'10px 12px',borderBottom:'1px solid var(--line)',gap:8,flexWrap:'wrap'}}>
+            <div>
+              <div style={{fontWeight:600}}>Execution graph (from events)</div>
+              <div className="small muted">{activeAgentRun ? `${activeAgentRun.id} · ${activeAgentRun.status}` : 'Select a run'} · showing {agentGraph.shownCount}/{agentGraph.total} events</div>
+            </div>
+            <div className="row" style={{gap:8,alignItems:'center',flexWrap:'wrap'}}>
+              <label className="small muted">Replay <input type="range" min={0} max={Math.max(agentEvents.length,0)} value={agentReplaySeq || agentEvents.length} onChange={e=>setAgentReplaySeq(Number(e.target.value)||0)} style={{width:140}} /></label>
+              <Btn small ghost onClick={()=>setAgentReplaySeq(agentEvents.length)}>Live</Btn>
+            </div>
+          </div>
+          <div style={{flex:1,minHeight:360}}>
+            <ReactFlow nodes={agentGraph.nodes as any} edges={agentGraph.edges as any} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnDoubleClick={false}>
+              <MiniMap />
+              <Controls />
+              <Background />
+            </ReactFlow>
+          </div>
+        </div>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:10,minHeight:420,overflow:'auto'}}>
+          <div style={{fontWeight:600}}>Run details</div>
+          {!activeAgentRun && <div className="small muted">Select an agent run to inspect cycles, tool inputs/outputs (redacted), approvals, and errors.</div>}
+          {activeAgentRun && <>
+            <div className="small muted">Status: <b>{activeAgentRun.status}</b> · cycle {activeAgentRun.currentCycle}/{activeAgentRun.maxCycles} · tool calls {activeAgentRun.toolCalls}/{activeAgentRun.maxToolCalls}</div>
+            {activeAgentRun.lastError && <div className="small" style={{color:'var(--danger)'}}>Error: {String(activeAgentRun.lastError)}</div>}
+            {activeAgentRun.result && <details open><summary className="small muted">Result</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(activeAgentRun.result,null,2).slice(0,3000)}</pre></details>}
+            <div className="label">Cycles / actions</div>
+            {agentCycles.length ? agentCycles.map(c => <div key={c.id} style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>
+              <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><span style={{fontWeight:600}}>Cycle {c.cycleNo}</span> <span className="small muted">({c.selectedTool || 'tool'})</span></div>{pill(c.status==='completed'?'good':c.status==='failed'?'bad':c.status==='waiting_approval'?'warn':'neutral', c.status)}</div>
+              {c.error && <div className="small" style={{color:'var(--danger)'}}>{String(c.error).slice(0,500)}</div>}
+              {c.toolInput !== undefined && <details><summary className="small muted">Input (redacted)</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(c.toolInput,null,2).slice(0,2000)}</pre></details>}
+              {c.observation !== undefined && <details><summary className="small muted">Output (redacted)</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(c.observation,null,2).slice(0,2000)}</pre></details>}
+            </div>) : <div className="small muted">No cycles yet.</div>}
+            {agentEvents.length > 0 && <details><summary className="small muted">Events ({agentEvents.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap',maxHeight:180,overflow:'auto'}}>{agentEvents.map((e:any)=>`${e.seq} ${e.event}${e.cycleNo?` [cycle ${e.cycleNo}]`:''}${(e.data as any)?.tool?` tool=${(e.data as any).tool}`:''}${(e.data as any)?.actionId?` action=${(e.data as any).actionId}`:''}`).join('\n')}</pre></details>}
+          </>}
+        </div>
+      </div>
+    </Card>
+
     <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
       <div className="between" style={{gap:12,flexWrap:'wrap'}}>
-        <div><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:16}}>Record demo → draft playbook</div><span className="small" style={{padding:'2px 8px',borderRadius:999,border:'1px solid rgba(245,158,11,.35)',background:'rgba(245,158,11,.12)',color:'#b45309',fontWeight:700}}>Work in progress</span></div><div className="muted">Auto record is off. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div><label className="row" style={{gap:10,alignItems:'center',width:'fit-content',opacity:.7}}><input type="checkbox" checked={false} disabled readOnly /><span style={{fontWeight:600}}>Auto record workflows</span><span className="small muted">(Off)</span></label></div>
+        <div><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:16}}>Record demo -&gt; draft playbook</div><span className="small" style={{padding:'2px 8px',borderRadius:999,border:'1px solid rgba(245,158,11,.35)',background:'rgba(245,158,11,.12)',color:'#b45309',fontWeight:700}}>Work in progress</span></div><div className="muted">Auto record is off. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div><label className="row" style={{gap:10,alignItems:'center',width:'fit-content',opacity:.7}}><input type="checkbox" checked={false} disabled readOnly /><span style={{fontWeight:600}}>Auto record workflows</span><span className="small muted">(Off)</span></label></div>
         <Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn>
       </div>
       <div className="two-col" style={{alignItems:'start'}}>

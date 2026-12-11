@@ -30,7 +30,36 @@ export async function getOwnedAgentRun(userId: string, runId: string) {
 }
 
 export async function listOwnedAgentRuns(userId: string, limit = 50) {
-  return await getDb().select().from(agentRuns).where(eq(agentRuns.userId, userId)).orderBy(desc(agentRuns.createdAt)).limit(limit);
+  const rows = await getDb().select().from(agentRuns).where(eq(agentRuns.userId, userId)).orderBy(desc(agentRuns.createdAt)).limit(limit);
+  return rows.map(redactRunRow);
+}
+
+const SENSITIVE_KEYS = /(^|_)(password|token|secret|api[-_]?key|authorization|cookie|session|credential|private[-_]?key)$/i;
+function redactSensitive(value: unknown, depth = 0): unknown {
+  if (depth > 6) return "[truncated]";
+  if (Array.isArray(value)) return value.slice(0, 50).map((v) => redactSensitive(v, depth + 1));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+      if (SENSITIVE_KEYS.test(k)) out[k] = "[redacted]";
+      else if (typeof v === "string" && v.length > 2000) out[k] = v.slice(0, 2000) + `…[truncated ${v.length}]`;
+      else out[k] = redactSensitive(v, depth + 1);
+    }
+    return out;
+  }
+  if (typeof value === "string" && value.length > 4000) return value.slice(0, 4000) + `…[truncated ${value.length}]`;
+  return value;
+}
+
+function redactRunRow(run: any) {
+  if (!run) return run;
+  return { ...run, result: redactSensitive(run.result), metadata: redactSensitive(run.metadata ?? {}), lastError: typeof run.lastError === 'string' && run.lastError.length > 2000 ? run.lastError.slice(0,2000)+'…' : run.lastError };
+}
+function redactCycleRow(c: any) {
+  return { ...c, toolInput: redactSensitive(c.toolInput), observation: redactSensitive(c.observation), error: typeof c.error === 'string' && c.error.length > 2000 ? c.error.slice(0,2000)+'…' : c.error };
+}
+function redactEventRow(e: any) {
+  return { ...e, data: redactSensitive(e.data ?? {}) };
 }
 
 export async function getOwnedAgentRunDetail(userId: string, runId: string) {
@@ -38,7 +67,7 @@ export async function getOwnedAgentRunDetail(userId: string, runId: string) {
   if (!run) return null;
   const cycles = await getDb().select().from(agentRunCycles).where(and(eq(agentRunCycles.runId, runId), eq(agentRunCycles.userId, userId))).orderBy(asc(agentRunCycles.cycleNo));
   const events = await getDb().select().from(agentRunEvents).where(and(eq(agentRunEvents.runId, runId), eq(agentRunEvents.userId, userId))).orderBy(asc(agentRunEvents.seq)).limit(500);
-  return { run, cycles, events };
+  return { run: redactRunRow(run), cycles: cycles.map(redactCycleRow), events: events.map(redactEventRow) };
 }
 
 export async function startAgentRun(args: { userId: string; objective: string; threadId?: string | null; maxCycles?: number; maxToolCalls?: number }) {
