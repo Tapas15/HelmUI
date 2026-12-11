@@ -188,10 +188,10 @@
 - [x] Audit (no code changes): chat-to-tool path, tool registry/dispatch, DB+worker, workflow run/step execution, approvals pause/resume, React Flow designer+execution visualization, browser/desktop execution, recording->playbook, memory/conversation persistence. (2026-12-11)
 - [x] Deliver: architecture diagram, component inventory, missing capability inventory, dependency map, recommended order. Evidence: `Docs/workflow_step0_baseline_audit.md`. Completion: actual code path understood (code-traced).
 
-### Workflow Step 1 — Make the existing execution engine reliable
-- [ ] Worker heartbeat/job lease, stale-running-job detection/recovery, duplicate-job prevention, concurrent execution protection.
-- [ ] Per-action idempotency for browser/desktop side effects where supported; safe retry/reconciliation; uncertain-outcome state (never assume external action failed because result not persisted).
-- [ ] Tests: crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts, concurrent workers. No Temporal/LangGraph. Completion: recovery tests pass including uncertain external outcomes.
+### Workflow Step 1 — Make the existing execution engine reliable (PARTIAL, 2026-12-11)
+- [x] Worker heartbeat/job lease, stale-running-job detection/recovery, duplicate-job prevention, concurrent execution protection (code + DB simulation). Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`, `apps/api/src/lib/workflow-runs.ts`, `Docs/workflow_step1_reliability_report.md`.
+- [~] Per-action idempotency for browser/desktop side effects where supported; safe retry/reconciliation; uncertain-outcome state (never assume external action failed because result not persisted). Partial: stable workflow step idempotency keys + browser-worker in-memory input dedupe + approval `executing`/`outcome_unknown` guard. Missing: durable cross-restart side-effect receipts/reconciliation.
+- [~] Tests: DB simulation 5/5 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail). Still missing: real crash before/after action-before-persist, restart during workflow, duplicate delivery process chaos, approve while worker restarts. No Temporal/LangGraph. Completion: NOT complete.
 
 ### Workflow Step 2 — Build the autonomous agent runtime
 - [ ] Agent runtime loop + task state persistence: objective -> load context/permissions -> LLM selects next action -> validate -> dispatch via existing tools/worker -> observe result -> repeat until completed/failed/blocked/cancelled.

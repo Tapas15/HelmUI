@@ -379,15 +379,15 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 
 > Gate: Workflow Step 0 baseline audit completed (Docs/workflow_step0_baseline_audit.md). Step 1 implementation requires this test plan before code verification.
 
-### Workflow Step 1 - Execution reliability (NOT VERIFIED)
+### Workflow Step 1 - Execution reliability (PARTIAL)
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W1-01 | Static checks | API typecheck/build pass after worker/job changes | PENDING | |
-| W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PENDING | |
-| W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PENDING | |
-| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PENDING | |
-| W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PENDING | |
-| W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PENDING | |
-| W1-07 | Uncertain outcome | External side effect with unknown persisted outcome recorded/reconciled (not blindly replayed as fresh action) | PENDING | |
-| W1-08 | Smoke script | python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787 passes | PENDING | |
+| W1-01 | Static checks | API typecheck/build pass after worker/job changes | PASS | 2026-12-11: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/api build` PASS. |
+| W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PASS (DB simulation) | 2026-12-11: DB simulation (local Postgres, SQL-equivalent to lease rules) => stale running job reclaimed to queued PASS; stale running job at max attempts failed PASS (`Docs/workflow_step1_reliability_report.md`). |
+| W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PASS (DB simulation/code) | 2026-12-11: `heartbeatJob()` updates running leased job (DB simulation PASS); worker heartbeats every 15s during handler (`apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`). |
+| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PASS (atomic-claim simulation/partial) | 2026-12-11: DB simulation => only one concurrent claimer wins (`c1=1 c2=0`) PASS. Workflow run also uses atomic queued/stale-running claim guard. Full process chaos not run. |
+| W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PARTIAL | 2026-12-11: code paths present (`step.resumed_after_restart`, stable `wfr:<runId>:<stepId>` key, stale-running run claim). No real process-kill mid-side-effect integration test executed. |
+| W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PARTIAL | 2026-12-11: approval workflow reconciliation/resume path exists; side-effect approval marks `executing` atomically. No worker-restart-during-approval chaos test executed. |
+| W1-07 | Uncertain outcome | External side effect with unknown persisted outcome recorded/reconciled (not blindly replayed as fresh action) | PARTIAL | 2026-12-11: retryable/uncertain approval executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration not executed. |
+| W1-08 | Smoke script | `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` passes | PASS (limited) | 2026-12-11: `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` => 2/2 PASS (health + jobs auth guard). Regressions: step12 12/12, step14 32/32, step11 12/12, step15 17/17, step16 14/14 PASS. |

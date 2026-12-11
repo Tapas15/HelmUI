@@ -831,12 +831,11 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Traced chat->tool/worker/workflow/approval/browser/desktop/recording/memory paths.
 - [x] Delivered Docs/workflow_step0_baseline_audit.md (architecture, inventory, gaps, dependency map, order).
 
-### Workflow Step 1 — Execution reliability (GATE PREPARED, implementation in progress)
-- [ ] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs.
-- [ ] Stale-running-job detection/recovery: reclaim expired running jobs safely (retry/fail by attempts).
-- [ ] Duplicate-job prevention/concurrency protection: atomic claim + idempotent workflow/action handling.
-- [ ] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls.
-- [ ] Uncertain-outcome reconciliation: never assume external action failed because result not persisted; record outcome_unknown/reconcile path.
-- [ ] Tests: crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts, concurrent workers.
-- [ ] Verification: 
-px --no-install tsc -p apps/api/tsconfig.json --noEmit; pnpm --filter @helm/api build; targeted workflow/job smokes.
+### Workflow Step 1 — Execution reliability (PARTIAL, 2026-12-11)
+- [x] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs (15s) and reclaims stale leases before claim. Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`.
+- [x] Stale-running-job detection/recovery: expired running jobs reclaimed (requeue if attempts remain, else fail) via DB-verified simulation. Evidence: `Docs/workflow_step1_reliability_report.md`.
+- [~] Duplicate-job prevention/concurrency protection: atomic queued->running claim + workflow-run queued/stale-running claim guard + DB simulation (one claimer wins). Full duplicate-delivery/process chaos pending.
+- [~] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls. Existing stable workflow step key + browser-worker in-memory dedupe remain; durable cross-restart side-effect receipt/reconciliation pending.
+- [x] Uncertain-outcome reconciliation (partial): side-effect approval marks `executing` atomically; retryable/uncertain executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration pending.
+- [~] Tests: DB simulation covers stale reclaim/heartbeat/concurrent claim/max-attempt fail (5/5 PASS). Crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts still pending.
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS; `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` 2/2 PASS; regressions step11/12/13/14/15/16 PASS (2026-12-11).

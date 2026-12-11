@@ -435,6 +435,6 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | W0-A01 | Workflow Step 0 baseline audit (no code changes) | PASS | 2026-12-11: Docs/workflow_step0_baseline_audit.md created; actual code paths traced (chat/tool/worker/workflow/approvals/browser/desktop/recording/memory). |
-| W1-A01 | Workflow Step 1 reliability static checks | PENDING | |
-| W1-A02 | Workflow Step 1 reliability smoke/tests | PENDING | |
+| W1-A01 | Workflow Step 1 reliability static checks | PASS | 2026-12-11: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS. |
+| W1-A02 | Workflow Step 1 reliability smoke/tests | PARTIAL | 2026-12-11: `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` => 2/2 PASS. DB lease/claim simulation (local Postgres, SQL-equivalent) => 5/5 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail). Regressions step11/12/13/14/15/16 PASS. Missing: real process-kill/duplicate-delivery/approve-while-worker-restarts/uncertain-provider integration chaos tests. Report: `Docs/workflow_step1_reliability_report.md`. |
 | W1-P01 | Physical sign-off (workflow reliability/recovery) | PENDING | Requires user verification of restart/approval recovery behavior as applicable. |
