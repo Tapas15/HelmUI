@@ -190,35 +190,39 @@
 
 ### Workflow Step 1 — Make the existing execution engine reliable (PARTIAL, 2026-12-11)
 - [x] Worker heartbeat/job lease, stale-running-job detection/recovery, duplicate-job prevention, concurrent execution protection (code + DB simulation). Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`, `apps/api/src/lib/workflow-runs.ts`, `Docs/workflow_step1_reliability_report.md`.
-- [~] Per-action idempotency for browser/desktop side effects where supported; safe retry/reconciliation; uncertain-outcome state (never assume external action failed because result not persisted). Partial: stable workflow step idempotency keys + browser-worker in-memory input dedupe + approval `executing`/`outcome_unknown` guard. Missing: durable cross-restart side-effect receipts/reconciliation.
-- [~] Tests: DB simulation 5/5 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail). Still missing: real crash before/after action-before-persist, restart during workflow, duplicate delivery process chaos, approve while worker restarts. No Temporal/LangGraph. Completion: NOT complete.
+- [~] Per-action idempotency for browser/desktop side effects where supported; safe retry/reconciliation; uncertain-outcome state (never assume external action failed because result not persisted). Partial: stable workflow step idempotency keys + approval `executing`/`outcome_unknown` guard. 2026-12-11: browser-worker `/input` and KDE mutating POSTs persist idempotency receipts to disk (`apps/browser-worker/src/index.ts`, `kde-computer/debian/control-api.py`); both containers rebuilt/restarted and health/code-presence verified, but no restart-duplicate side-effect integration proof; durable reconciliation still incomplete.
+- [~] Tests: DB simulation 5/5 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail). 2026-12-11: added durable browser-worker/KDE idempotency receipt code + local persistence self-check PASS; static/build checks PASS. Still missing: real crash before/after action-before-persist, restart during workflow, duplicate delivery process chaos, approve while worker restarts, deployed restart proof. No Temporal/LangGraph. Completion: NOT complete.
 
-### Workflow Step 2 — Build the autonomous agent runtime
-- [ ] Agent runtime loop + task state persistence: objective -> load context/permissions -> LLM selects next action -> validate -> dispatch via existing tools/worker -> observe result -> repeat until completed/failed/blocked/cancelled.
-- [ ] Persist reasoning-cycle actionable state/selected tool/inputs/result/status; restart recovery; pause/resume/cancel; iteration/time/token budgets; prevent uncontrolled loops; verify completion; approvals/security mandatory; credentials outside model context.
-- [ ] No LangGraph/Temporal/second agent framework/duplicate tool registry/worker. Completion: multi-step objective completes without user specifying every step.
+### Workflow Step 2 — Build the autonomous agent runtime (NOT STARTED; gate prep only)
+- [x] Gate-prep docs created (no code/schema/routes/migrations): Docs/workflow_step2_runtime_design.md, Docs/steps.md (Workflow Step 2), Docs/test.md (W2-01..W2-06), Docs/approve.md (W2-A01/W2-P01). (2026-12-11)
+- [ ] Implementation blocked by gate: explicit user alignment required before Step 2 code/schema/routes/tests. No LangGraph/Temporal/second agent framework/duplicate tool registry/worker.
 
-### Workflow Step 3 — Build unified approval and security
+### Workflow Step 3 — Build unified approval and security (NOT STARTED; gate prep only)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
 - [ ] One approval policy service shared by deterministic workflows and autonomous tasks (reuse/extend existing approval tables/APIs).
 - [ ] Central permission policy, tool/action risk classification, exact action+parameter binding, expiry/invalidation, approve/reject/pause/resume/cancel, immutable audit, re-approval on param change, deny-by-default.
 - [ ] Integration tests for deterministic and autonomous execution. Completion: identical security policies enforced.
 
-### Workflow Step 4 — Build the execution router
+### Workflow Step 4 — Build the execution router (NOT STARTED; gate prep only)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
 - [ ] Router modes: deterministic/autonomous/hybrid; explicit user override; policy-based restrictions; persist selected mode/transitions.
 - [ ] Autonomous can invoke existing deterministic playbooks; hybrid can return to agent after workflow completes/fails; no auth bypass; fallback only when policy allows.
 - [ ] Start with explicit mode selection; automatic selection only after tests. Completion: one task invokes correct model and transitions safely.
 
-### Workflow Step 5 — Extend React Flow for autonomous execution
+### Workflow Step 5 — Extend React Flow for autonomous execution (NOT STARTED; gate prep only)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
 - [ ] Keep existing deterministic workflow designer; add separate autonomous execution view rendered from persisted backend events (source of truth).
 - [ ] Show actual agent-chosen actions, status, tool names, redacted inputs/outputs, approvals, errors/retries, workflow invocations, final status; history/replay; refresh recovery.
 - [ ] React Flow must not execute actions. Completion: users can observe what autonomous agent actually did.
 
-### Workflow Step 6 — Build the reusable skills system
+### Workflow Step 6 — Build the reusable skills system (NOT STARTED; gate prep only)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
 - [ ] Extend existing playbooks/recording (not from scratch): detect reusable successful procedures -> draft skill (description/inputs/prereqs/tool requirements) -> validate -> controlled test -> human approval before publish -> version/rollback/deactivate -> provenance + success/failure tracking.
 - [ ] Skill = reusable instructions/knowledge/procedure; workflow = executable structured sequence. No auto-publish unverified procedures.
 - [ ] Completion: validated procedure reused safely instead of full re-reasoning.
 
-### Workflow Step 7 — Integrate hybrid execution
+### Workflow Step 7 — Integrate hybrid execution (NOT STARTED; gate prep only)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
 - [ ] End-to-end hybrid: autonomous research -> deterministic workflow -> autonomous drafting -> approval -> deterministic send/record -> autonomous summary/exception handling.
 - [ ] Structured workflow results to agent; policy-limited failure handling; approval pauses/resumes correct context; cancellation propagates safely; transitions persisted/auditable; restart restores full task state; no duplicate side effects during transitions.
 - [ ] No new orchestration engine unless existing architecture demonstrably cannot meet requirements. Completion: one task safely moves between autonomous and deterministic execution.
@@ -286,3 +290,6 @@
 - [x] Static checks PASS (2026-12-10): `tsc -p apps/api/tsconfig.json --noEmit` (exit 0), `tsc -p apps/browser-worker/tsconfig.json --noEmit` (exit 0), `pnpm --filter @helm/web typecheck` PASS.
 - [x] Smoke PASS (2026-12-10, isolated temp stack): `python payload_api/step20/test_step20.py --base-url http://localhost:18797` => `ok:true`, `live.ready:true`, `live.frame:true`, `input:ok`, `unauth:401` (temp API :18797 + temp browser-worker :18796, strong WORKER_TOKEN). 
 - [ ] PENDING: manual UI evidence on restarted normal stack + physical sign-off P20-01. Main `:8787` API process was old code during smoke (returned 404 for `/live`) and was not restarted by agent.
+
+
+

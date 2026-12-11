@@ -386,8 +386,30 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | W1-01 | Static checks | API typecheck/build pass after worker/job changes | PASS | 2026-12-11: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/api build` PASS. |
 | W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PASS (DB simulation) | 2026-12-11: DB simulation (local Postgres, SQL-equivalent to lease rules) => stale running job reclaimed to queued PASS; stale running job at max attempts failed PASS (`Docs/workflow_step1_reliability_report.md`). |
 | W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PASS (DB simulation/code) | 2026-12-11: `heartbeatJob()` updates running leased job (DB simulation PASS); worker heartbeats every 15s during handler (`apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`). |
-| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PASS (atomic-claim simulation/partial) | 2026-12-11: DB simulation => only one concurrent claimer wins (`c1=1 c2=0`) PASS. Workflow run also uses atomic queued/stale-running claim guard. Full process chaos not run. |
+| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PASS (atomic-claim simulation/partial) | 2026-12-11: rolled-back DB simulation => only one concurrent claimer wins (`c1=1 c2=0`) PASS. Workflow run also uses atomic queued/stale-running claim guard. Browser-worker + desktop idempotency receipt persistence deployed in rebuilt containers (`helmui-browser-worker-1`, `helmui-desktop-1`, health/code-presence verified), but no restart-duplicate side-effect integration proof. Full process chaos not run. |
 | W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PARTIAL | 2026-12-11: code paths present (`step.resumed_after_restart`, stable `wfr:<runId>:<stepId>` key, stale-running run claim). No real process-kill mid-side-effect integration test executed. |
 | W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PARTIAL | 2026-12-11: approval workflow reconciliation/resume path exists; side-effect approval marks `executing` atomically. No worker-restart-during-approval chaos test executed. |
 | W1-07 | Uncertain outcome | External side effect with unknown persisted outcome recorded/reconciled (not blindly replayed as fresh action) | PARTIAL | 2026-12-11: retryable/uncertain approval executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration not executed. |
 | W1-08 | Smoke script | `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` passes | PASS (limited) | 2026-12-11: `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` => 2/2 PASS (health + jobs auth guard). Regressions: step12 12/12, step14 32/32, step11 12/12, step15 17/17, step16 14/14 PASS. |
+
+
+
+### Workflow Step 2 - Autonomous agent runtime (GATE PREP ONLY, NOT STARTED)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| W2-01 | Static checks | API/web typecheck/build pass after Step 2 slice | NOT RUN | Gate prep only. |
+| W2-02 | Multi-step objective | Runtime completes a safe read-only multi-step objective without per-step user instruction | NOT RUN |  |
+| W2-03 | Persisted cycles/restart | Reasoning cycles/tool calls/results persisted; restart resumes safely | NOT RUN |  |
+| W2-04 | Approval pause/resume | Side-effect/approval-required action pauses and resumes same run after decision | NOT RUN |  |
+| W2-05 | Budgets/cancel | Max-iteration/time/token budget stops loop; cancel stops further actions | NOT RUN |  |
+| W2-06 | Smoke script | python payload_api/workflow_step2/test_workflow_step2.py --base-url http://localhost:8787 passes | NOT RUN | Script not created before gate/alignment. |
+
+### Workflow Steps 3-7 - Gate prep only (NOT STARTED)
+| ID | Step | Expected | Status | Evidence |
+|---|---|---|---|---|
+| W3-01 | Step 3 | Unified policy service enforces same approval/security rules for deterministic+autonomous; param-change invalidates approval | NOT RUN | Blocked by gate/alignment. |
+| W4-01 | Step 4 | Router selects explicit deterministic/autonomous/hybrid mode; persists transitions; no auth bypass | NOT RUN | Blocked by gate/alignment. |
+| W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | NOT RUN | Blocked by gate/alignment. |
+| W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | NOT RUN | Blocked by gate/alignment. |
+| W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | NOT RUN | Blocked by gate/alignment. |
