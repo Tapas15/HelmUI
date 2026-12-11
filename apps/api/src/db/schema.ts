@@ -677,6 +677,36 @@ export const workflowRunEvents = pgTable("workflow_run_events", {
   runSeqIdx: index("workflow_run_events_run_seq_idx").on(table.runId, table.seq),
 }));
 
+export const workflowStepRuns = pgTable("workflow_step_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  stepId: varchar("step_id", { length: 64 }).notNull(),
+  stepIndex: integer("step_index").notNull().default(0),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  title: text("title").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("pending"),
+  attempt: integer("attempt").notNull().default(0),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  tool: varchar("tool", { length: 120 }),
+  action: varchar("action", { length: 120 }),
+  output: jsonb("output").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  actionId: varchar("action_id", { length: 64 }),
+  evidence: jsonb("evidence").$type<Record<string, unknown>[]>().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runStepIdx: uniqueIndex("workflow_step_runs_run_step_idx").on(table.runId, table.stepId),
+  runIdx: index("workflow_step_runs_run_idx").on(table.runId, table.stepIndex),
+  userRunIdx: index("workflow_step_runs_user_run_idx").on(table.userId, table.runId),
+  statusIdx: index("workflow_step_runs_status_idx").on(table.status, table.updatedAt),
+}));
+
 export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
   task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
   user: one(users, { fields: [taskEvents.userId], references: [users.id] }),

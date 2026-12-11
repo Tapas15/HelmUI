@@ -71,7 +71,7 @@ export default function PlaybooksScreen() {
   const onConnect = useCallback((params:any) => setRfEdges((eds) => addEdge({ ...params, markerEnd:{type:MarkerType.ArrowClosed}, label:'dep' }, eds)), [setRfEdges]);
 
   const selectedNode = useMemo(() => rfNodes.find((n:any)=>n.id===selectedNodeId) || null, [rfNodes, selectedNodeId]);
-  const selectedStepState = useMemo(() => (activeRun?.stepStates||[]).find((s:any)=>s.id===selectedNodeId) || null, [activeRun, selectedNodeId]);
+  const selectedStepState = useMemo(() => ((activeRun?.stepRuns||activeRun?.stepStates||[]) as any[]).find((s:any)=>(s.stepId||s.id)===selectedNodeId) || null, [activeRun, selectedNodeId]);
   const selectedStep = useMemo(() => steps.find((s:any)=>s.id===selectedNodeId) || null, [steps, selectedNodeId]);
   const sourceRecording = useMemo(() => {
     const byDraft = recordings.find(r => r.draftPlaybookId && sel?.id && r.draftPlaybookId === sel.id);

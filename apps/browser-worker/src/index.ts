@@ -14,6 +14,28 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const sessions = new Map<string, Session>();
 const running = new Map<string, Running>();
 const queues = new Map<string, Promise<unknown>>();
+const idem = new Map<string, { at: number; status: number; body: unknown }>();
+const IDEM_TTL_MS = 10 * 60 * 1000;
+function idemKey(req: IncomingMessage, sessionId: string, action: string) {
+  const k = String(req.headers["idempotency-key"] || "").trim();
+  if (!k) return "";
+  return `${sessionId}:${action}:${k.slice(0, 200)}`;
+}
+function idemGet(key: string) {
+  if (!key) return null;
+  const v = idem.get(key);
+  if (!v) return null;
+  if (Date.now() - v.at > IDEM_TTL_MS) { idem.delete(key); return null; }
+  return v;
+}
+function idemSet(key: string, status: number, body: unknown) {
+  if (!key) return;
+  idem.set(key, { at: Date.now(), status, body });
+  if (idem.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of idem) if (now - v.at > IDEM_TTL_MS) idem.delete(k);
+  }
+}
 
 function json(res: ServerResponse, status: number, body: unknown) {
   const data = JSON.stringify(body);
@@ -167,6 +189,9 @@ const server = createServer(async (req, res) => {
     }
     if (action === "input" && req.method === "POST") {
       const body = await readJson(req) as any;
+      const key = idemKey(req, id, "input");
+      const hit = idemGet(key);
+      if (hit) return json(res, hit.status, hit.body);
       const s = await serial(id, async () => {
         const r = await ensureContext(id);
         if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
@@ -181,7 +206,9 @@ const server = createServer(async (req, res) => {
         else throw Object.assign(new Error("Unsupported input"), { status: 400 });
         return snapshot(id);
       });
-      return json(res, 200, { session: s });
+      const out = { session: s, idempotent: false };
+      idemSet(key, 200, out);
+      return json(res, 200, out);
     }
     if (action === "close" && req.method === "POST") {
       const s = await serial(id, async () => {
