@@ -822,3 +822,21 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [~] Static checks: web typecheck PASS (2026-12-09). API typecheck pending confirmation.
 - [ ] Smoke `payload_api/step20/test_step20.py` (live ready/frame + input + unauth) pending runtime evidence.
 - [ ] Physical sign-off P20 pending.
+
+## Workflow Execution Engine Extension (post-Step-16, 2026-12-11) — NOT STARTED (gate required)
+
+> Source: Docs/workflow_correctoin.md (appended plan) + Docs/implement.md “Workflow next steps”. Preserve existing DB+worker, React Flow, tool registry, approvals, playbooks. No LangGraph/Temporal/new orchestration engine unless justified per locked rules. These are workflow-engine extension steps (not Plan_Backend.md Steps 0-12).
+
+### Workflow Step 0 — Baseline audit (DONE, no code changes)
+- [x] Traced chat->tool/worker/workflow/approval/browser/desktop/recording/memory paths.
+- [x] Delivered Docs/workflow_step0_baseline_audit.md (architecture, inventory, gaps, dependency map, order).
+
+### Workflow Step 1 — Execution reliability (GATE PREPARED, implementation in progress)
+- [ ] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs.
+- [ ] Stale-running-job detection/recovery: reclaim expired running jobs safely (retry/fail by attempts).
+- [ ] Duplicate-job prevention/concurrency protection: atomic claim + idempotent workflow/action handling.
+- [ ] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls.
+- [ ] Uncertain-outcome reconciliation: never assume external action failed because result not persisted; record outcome_unknown/reconcile path.
+- [ ] Tests: crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts, concurrent workers.
+- [ ] Verification: 
+px --no-install tsc -p apps/api/tsconfig.json --noEmit; pnpm --filter @helm/api build; targeted workflow/job smokes.

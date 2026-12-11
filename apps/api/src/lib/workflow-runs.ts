@@ -1,4 +1,4 @@
-﻿import { and, asc, desc, eq, sql } from "drizzle-orm";
+﻿import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, playbookVersions, playbooks, workflowRunEvents, workflowRuns, workflowStepRuns } from "../db/schema.js";
 import { newId } from "./ids.js";
@@ -412,6 +412,24 @@ export async function processWorkflowRun(runId: string, workerId: string) {
   let [runRow] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
   if (!runRow) return { ok: false, error: "run_not_found" };
   if (["succeeded","failed","cancelled"].includes(runRow.status)) return { ok: true, skipped: true, status: runRow.status };
+  const activeLeaseCutoff = new Date(Date.now() - 60_000);
+  const prevStatus = runRow.status;
+  const [claimedRun] = await db.update(workflowRuns)
+    .set({ status: "running", updatedAt: new Date(), error: null } as any)
+    .where(and(
+      eq(workflowRuns.id, runId),
+      or(
+        eq(workflowRuns.status, "queued"),
+        and(eq(workflowRuns.status, "running"), lt(workflowRuns.updatedAt, activeLeaseCutoff))!,
+      )!,
+    ))
+    .returning();
+  if (!claimedRun) {
+    const [fresh] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
+    if (!fresh) return { ok: false, error: "run_not_found" };
+    return { ok: true, skipped: true, status: fresh.status, reason: "active_or_unclaimable" };
+  }
+  runRow = { ...claimedRun, status: prevStatus } as any;
   let states = asArr(runRow.stepStates) as StepState[];
   if (runRow.status === "waiting_approval") {
     const waiting = states.find(s => s.status === "waiting_approval" && s.actionId);

@@ -429,3 +429,12 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | A20-02 | Static checks | PASS | 2026-12-10: API/worker/web typecheck PASS (`tsc -p apps/api/tsconfig.json --noEmit`, `tsc -p apps/browser-worker/tsconfig.json --noEmit`, `pnpm --filter @helm/web typecheck`). |
 | A20-03 | Smoke/manual evidence | PASS (smoke, temp stack) | 2026-12-10: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` PASS (`ok:true`, live ready+frame, scroll+text input ok, unauth 401). Verified on isolated temp API+worker with current code (Playwright+CDP SSE). Main `:8787` API was old code during check (returned 404 for `/live`) and was not restarted by agent. Manual UI/live-control evidence still needed. |
 | P20-01 | Physical sign-off | PENDING | Requires user sign-off after restart of normal stack. |
+
+## Workflow Execution Engine Extension (2026-12-11)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| W0-A01 | Workflow Step 0 baseline audit (no code changes) | PASS | 2026-12-11: Docs/workflow_step0_baseline_audit.md created; actual code paths traced (chat/tool/worker/workflow/approvals/browser/desktop/recording/memory). |
+| W1-A01 | Workflow Step 1 reliability static checks | PENDING | |
+| W1-A02 | Workflow Step 1 reliability smoke/tests | PENDING | |
+| W1-P01 | Physical sign-off (workflow reliability/recovery) | PENDING | Requires user verification of restart/approval recovery behavior as applicable. |

@@ -374,3 +374,20 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | S20-04 | Interactive input | click/text/scroll/key reaches Playwright session | PASS (API smoke, partial) | 2026-12-10: smoke PASS posted `scroll` and `text` to `/v1/browser/sessions/:id/input` with `actor:'human'` (200). Web UI also wired for click/scroll/text/Enter/Backspace/Tab/Esc (code path); manual browser control evidence pending. |
 | S20-05 | Smoke script | `payload_api/step20/test_step20.py` passes (where feasible) | PASS | 2026-12-10: PASS on temp isolated stack (`http://localhost:18797` API, `http://localhost:18796` worker). Command: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` |
 | S20-06 | Physical sign-off | user sees live browser and can control it | PENDING | Requires user physical UI sign-off on restarted normal stack (`:8787`). |
+
+## Workflow Execution Engine Extension (2026-12-11)
+
+> Gate: Workflow Step 0 baseline audit completed (Docs/workflow_step0_baseline_audit.md). Step 1 implementation requires this test plan before code verification.
+
+### Workflow Step 1 - Execution reliability (NOT VERIFIED)
+
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| W1-01 | Static checks | API typecheck/build pass after worker/job changes | PENDING | |
+| W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PENDING | |
+| W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PENDING | |
+| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PENDING | |
+| W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PENDING | |
+| W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PENDING | |
+| W1-07 | Uncertain outcome | External side effect with unknown persisted outcome recorded/reconciled (not blindly replayed as fresh action) | PENDING | |
+| W1-08 | Smoke script | python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787 passes | PENDING | |
