@@ -468,7 +468,14 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W5-A02 | Read-only view + static checks | PASS | 2026-12-11: `apps/web/src/PlaybooksScreen.tsx` autonomous execution panel (persisted events/cycles, replay, redacted details; no UI execution). `apps/api/src/lib/agent-runtime.ts` redaction. `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
 | W5-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit flow; live browser visual sign-off not executed in this session. |
 
-## Workflow Steps 6-7 — Gate prep only
+## Workflow Step 6 — Reusable skills/procedures (PASS, user-approved 2026-12-11)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| W6-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |
+| W6-A01 | Step 6 gate/alignment | PASS | 2026-12-11: user aligned "Workflow Step 6 and implement Step 6 only". |
+| W6-A02 | Step 6 code+harness | PASS | 2026-12-11: additive procedure-skills schema/migration 0021 applied, service/routes/tools, draft-from-run provenance, validate/test/approve/publish/version/rollback/stats. `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS. |
+| W6-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit/push flow; no separate live UI click in this session. |
+
+## Workflow Step 7 — Gate prep only
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| W7-P01 | Physical sign-off | PENDING | Blocked by gate/alignment; no implementation started. |

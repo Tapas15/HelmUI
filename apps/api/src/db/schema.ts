@@ -867,3 +867,65 @@ export const agentRunEvents = pgTable("agent_run_events", {
   runIdx: index("agent_run_events_run_idx").on(table.runId, table.createdAt),
 }));
 
+export const procedureSkills = pgTable("procedure_skills", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 240 }).notNull(),
+  description: text("description").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  activeVersion: integer("active_version"),
+  latestVersion: integer("latest_version").notNull().default(0),
+  sourceType: varchar("source_type", { length: 32 }).notNull().default("manual"),
+  sourceId: varchar("source_id", { length: 64 }),
+  provenance: jsonb("provenance").$type<Record<string, unknown>>().notNull().default({}),
+  successCount: integer("success_count").notNull().default(0),
+  failureCount: integer("failure_count").notNull().default(0),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("procedure_skills_user_updated_idx").on(table.userId, table.updatedAt),
+  userStatusIdx: index("procedure_skills_user_status_idx").on(table.userId, table.status),
+}));
+
+export const procedureSkillVersions = pgTable("procedure_skill_versions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  skillId: varchar("skill_id", { length: 64 }).notNull().references(() => procedureSkills.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  description: text("description").notNull().default(""),
+  instructions: text("instructions").notNull().default(""),
+  inputs: jsonb("inputs").$type<Record<string, unknown>[]>().notNull().default([]),
+  prerequisites: jsonb("prerequisites").$type<string[]>().notNull().default([]),
+  toolRequirements: jsonb("tool_requirements").$type<string[]>().notNull().default([]),
+  steps: jsonb("steps").$type<Record<string, unknown>[]>().notNull().default([]),
+  validationReport: jsonb("validation_report").$type<Record<string, unknown> | null>(),
+  testReport: jsonb("test_report").$type<Record<string, unknown> | null>(),
+  provenance: jsonb("provenance").$type<Record<string, unknown>>().notNull().default({}),
+  approvedByUserId: varchar("approved_by_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  skillVersionIdx: uniqueIndex("procedure_skill_versions_skill_version_idx").on(table.skillId, table.version),
+  userSkillIdx: index("procedure_skill_versions_user_skill_idx").on(table.userId, table.skillId),
+}));
+
+export const procedureSkillRuns = pgTable("procedure_skill_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  skillId: varchar("skill_id", { length: 64 }).notNull().references(() => procedureSkills.id, { onDelete: "cascade" }),
+  skillVersion: integer("skill_version"),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sourceRunId: varchar("source_run_id", { length: 64 }),
+  status: varchar("status", { length: 32 }).notNull(),
+  note: text("note"),
+  error: text("error"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  skillCreatedIdx: index("procedure_skill_runs_skill_created_idx").on(table.skillId, table.createdAt),
+  userCreatedIdx: index("procedure_skill_runs_user_created_idx").on(table.userId, table.createdAt),
+}));
+

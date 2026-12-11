@@ -420,8 +420,12 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 |---|---|---|---|---|
 | W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | PASS (static) | 2026-12-11: `apps/web/src/PlaybooksScreen.tsx` adds read-only autonomous execution panel (agent run list/detail, event-driven React Flow graph, replay slider, redacted cycle input/output, no execution actions from UI). `apps/api/src/lib/agent-runtime.ts` redacts sensitive fields in detail/list responses. `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. Live browser sign-off not run. |
 
-### Workflow Steps 6-7 - Gate prep only (NOT STARTED)
+### Workflow Step 6 - Reusable skills/procedures (PASS, code+harness; user-approved 2026-12-11)
 | ID | Step | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | NOT RUN | Blocked by gate/alignment. |
+| W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | PASS | 2026-12-11: additive `procedure_skills` model + migration 0021 applied. `procedure-skills` service/routes create draft from successful agent run (provenance), validate, controlled dry-run test, approve, publish, version, rollback, success/failure tracking. Harness `payload_api/workflow_step6/procedure_skills_harness.mjs` => 12/12 PASS. API build PASS. |
+
+### Workflow Step 7 - Gate prep only (NOT STARTED)
+| ID | Step | Expected | Status | Evidence |
+|---|---|---|---|---|
 | W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | NOT RUN | Blocked by gate/alignment. |

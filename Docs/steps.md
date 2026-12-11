@@ -871,8 +871,16 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Backend source of truth: `apps/api/src/routes/agent.ts` detail endpoint + `apps/api/src/lib/agent-runtime.ts` redacts sensitive fields in run/cycle/event detail responses.
 - [x] Evidence: API build PASS; web typecheck PASS.
 
-### Workflow Steps 6-7 — Gate prep only (NOT STARTED)
+### Workflow Step 6 — Reusable skills/procedures (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 6 and implement Step 6 only"). Extends existing playbook/recording/skills system (no parallel engine).
+
+- [x] Additive schema/migration: `procedure_skills`, `procedure_skill_versions`, `procedure_skill_runs` (`0021_step6_procedure_skills.sql` applied).
+- [x] Service: `apps/api/src/lib/procedure-skills.ts` — draft from successful agent/workflow run (provenance), validate, controlled dry-run test (no side effects), human approve, publish/version, rollback, disable/deprecate, success/failure tracking.
+- [x] API: `apps/api/src/routes/procedure-skills.ts` mounted at `/v1/procedure-skills` (list/create/from-run/detail/version/validate/test/approve/publish/rollback/status/run).
+- [x] Agent tool discovery (read-only): `procedure_skills_list`, `procedure_skill_view` in `apps/api/src/routes/agent-tools.ts`.
+- [x] Evidence: API build PASS; migration applied; harness `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS.
+
+### Workflow Step 7 — Gate prep only (NOT STARTED)
 > Blocked by explicit user alignment. No code/schema/routes/migrations/tests/scripts before alignment.
 
-- **Step 6 (Reusable skills/procedures):** extend playbooks/recording; draft->validate->controlled test->human approve->version/provenance/success tracking; no auto-publish.
 - **Step 7 (Hybrid integration):** agent<->workflow transitions with structured results, approval pause/resume, safe cancel propagation, restart restore, no duplicate side effects.

@@ -215,11 +215,11 @@
 - [x] Shows agent-chosen cycle/tool actions, status, tool names, redacted inputs/outputs, errors, result, event replay slider; graph rendered from persisted events (no UI action execution).
 - [x] Backend redaction added in `apps/api/src/lib/agent-runtime.ts` for sensitive run/cycle/event fields. Evidence: API build PASS; web typecheck PASS.
 
-### Workflow Step 6 — Build the reusable skills system (NOT STARTED; gate prep only)
-- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
-- [ ] Extend existing playbooks/recording (not from scratch): detect reusable successful procedures -> draft skill (description/inputs/prereqs/tool requirements) -> validate -> controlled test -> human approval before publish -> version/rollback/deactivate -> provenance + success/failure tracking.
-- [ ] Skill = reusable instructions/knowledge/procedure; workflow = executable structured sequence. No auto-publish unverified procedures.
-- [ ] Completion: validated procedure reused safely instead of full re-reasoning.
+### Workflow Step 6 — Build the reusable skills system (COMPLETE, user-approved 2026-12-11)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11).
+- [x] Extended existing playbooks/recording/skills model (additive): draft procedure skill from successful agent/workflow run with provenance (`draftProcedureSkillFromRun`), validate, controlled dry-run test (no side effects), explicit human approve, publish/version, rollback, disable/deprecate, success/failure tracking.
+- [x] Schema/migration: `procedure_skills`, `procedure_skill_versions`, `procedure_skill_runs` (`apps/api/src/db/migrations/0021_step6_procedure_skills.sql` applied). Routes: `/v1/procedure-skills/*`. Agent read-only discovery: `procedure_skills_list` / `procedure_skill_view`.
+- [x] No auto-publish/unverified execution. Evidence: API build PASS; `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS.
 
 ### Workflow Step 7 — Integrate hybrid execution (NOT STARTED; gate prep only)
 - [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
