@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, GraduationCap, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Search, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -33,21 +33,20 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 ];
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
-  { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
-  { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
+  { id: 'ed-overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'ed-study', label: 'Study Planning', icon: CalendarCheck2 },
+  { id: 'ed-assignments', label: 'Assignments & Projects', icon: ClipboardList },
+  { id: 'ed-research', label: 'Learning & Research', icon: Search },
+  { id: 'ed-exams', label: 'Examination Prep', icon: Book },
+  { id: 'ed-documents', label: 'Academic Documents', icon: FileStack },
+  { id: 'ed-scholarships', label: 'Scholarships & Admissions', icon: GraduationCap },
+  { id: 'ed-communication', label: 'Communication & Meetings', icon: MessagesSquare },
+  { id: 'ed-progress', label: 'Progress Tracking', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
 const personalSectionIds = new Set<Section>(['ideas', 'goals', 'tasks', 'library', 'memory']);
-const professionalSectionIds = new Set<Section>(['re-overview', 're-leads', 're-properties', 're-deals', 're-marketing', 're-workflows', 're-calendar', 're-team', 're-documents', 're-reports']);
+const professionalSectionIds = new Set<Section>(['ed-overview', 'ed-study', 'ed-assignments', 'ed-research', 'ed-exams', 'ed-documents', 'ed-scholarships', 'ed-communication', 'ed-progress']);
 const onesphereSectionIds = new Set<Section>(['onesphere', ...personalSectionIds, ...professionalSectionIds]);
 
 function SectionPanel({ title, body, items }: { title: string; body: string; items: string[] }) {
@@ -65,125 +64,76 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
   </Card>;
 }
 
-function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+function EdOverviewScreen() {
+  return <SectionPanel title="Overview" body="Study priorities, deadlines, and what needs attention across your learning." items={[
+    'Upcoming classes, exams, and assignment deadlines',
+    'Today\'s study plan and sessions to complete',
+    'Pending applications and scholarship deadlines',
+    'Unread academic messages requiring action',
+    'Progress against course and learning goals',
+    'Documents or materials needing organisation',
   ]} />;
 }
-function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+function EdStudyScreen() {
+  return <SectionPanel title="Study Planning" body="Build and track a realistic study schedule around your goals and deadlines." items={[
+    'Personal Study Planner — collect subjects/courses/goals, retrieve exam/assignment dates, record available study hours, create weekly schedule, allocate by priority, add to calendar, send reminders, track completed/missed sessions',
   ]} />;
 }
-function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+function EdAssignmentsScreen() {
+  return <SectionPanel title="Assignments & Projects" body="Capture, plan, and complete assignments, internships, and projects on time." items={[
+    'Assignment Management — capture from document/email/voice, extract subject/instructions/deadline, break into tasks, create schedule, retrieve materials, track progress, remind deadlines, organise final submission',
+    'Assignment Research & Draft Organisation — identify format/requirements, collect sources, build outline, organise evidence, prepare draft for review, check citations/formatting, save student-approved version',
+    'Internship & Project Management — capture requirements, record milestones/deadlines, break into tasks, organise documents/research, track meetings/supervisor feedback, prepare progress updates, organise final deliverables',
   ]} />;
 }
-function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+function EdResearchScreen() {
+  return <SectionPanel title="Learning & Research" body="Collect sources, organise notes, and keep study material searchable." items={[
+    'Research & Source Collection — identify research questions, search academic/official sources, collect titles/authors/dates/links, extract evidence, organise by topic, preserve citations/references, generate research outline',
+    'Notes & Study Material Organisation — receive PDFs/docs/images/lecture notes, extract text/page refs, classify by subject/topic, store searchable summaries/metadata, create topic-wise notes, preserve originals, retrieve sections on request',
   ]} />;
 }
-function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
+function EdExamsScreen() {
+  return <SectionPanel title="Examination Preparation" body="Plan revision, practice, and focus on weak areas before exams." items={[
+    'Examination Preparation — retrieve syllabus/exam date, break into topics, identify uncovered topics, create revision schedule, prepare practice questions from permitted material, track answers/weak areas, schedule extra revision, generate final revision summary',
   ]} />;
 }
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+function EdDocumentsScreen() {
+  return <SectionPanel title="Academic Documents" body="Keep certificates, transcripts, and academic files organised and ready." items={[
+    'Education Document Management — collect certificates/transcripts/academic documents, extract institution/qualification/date, categorise, identify missing/expired docs, store in selected folder, retrieve on request, prepare application-specific document package',
   ]} />;
 }
-function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+function EdScholarshipsScreen() {
+  return <SectionPanel title="Scholarships & Admissions" body="Find opportunities, track deadlines, and prepare applications with review before submission." items={[
+    'Scholarship Discovery & Tracking — collect education profile/preferences, search official portals/verified institutions, extract eligibility/deadlines, compare with profile, identify eligible scholarships, present official links/evidence, track applications/deadlines, remind about missing requirements',
+    'University & Admission Application — collect target course/university, retrieve official requirements, create checklist, collect academic/identity docs, identify missing/expired docs, prepare application info, request student review, submit only after explicit approval where integration permits, track status/deadlines',
   ]} />;
 }
-function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+function EdCommunicationScreen() {
+  return <SectionPanel title="Communication & Meetings" body="Stay on top of academic messages and follow-ups." items={[
+    'Academic Email Management — monitor connected academic email, identify messages from teachers/universities/institutions, extract instructions/dates, classify urgency, prepare replies where needed, request approval before sending, create follow-up tasks',
   ]} />;
 }
-function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+function EdProgressScreen() {
+  return <SectionPanel title="Progress Tracking" body="Track course progress and adjust plans based on results." items={[
+    'Course & Learning Progress Tracking — retrieve course/learning goals, record completed modules, track assignments/assessment results, compare progress with target schedule, identify topics needing attention, update study plan, generate progress report',
   ]} />;
 }
-function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
-  ]} />;
-}
-
 function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => void }) {
   const mode: 'personal' | 'professional' = professionalSectionIds.has(tab) ? 'professional' : 'personal';
   const active = (onesphereSectionIds.has(tab) && tab !== 'onesphere') ? tab : 'ideas';
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Education & Students' }] as const).map(m => {
         const selected = mode === m.id;
-        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
+        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 'ed-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
         </button>;
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Education & Students Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage study, assignments, exams, applications, and academic admin. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -199,16 +149,15 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
     {active === 'tasks' && <TasksScreen />}
     {active === 'library' && <FilesScreen />}
     {active === 'memory' && <MemoryScreen />}
-    {active === 're-overview' && <ReOverviewScreen />}
-    {active === 're-leads' && <ReLeadsScreen />}
-    {active === 're-properties' && <RePropertiesScreen />}
-    {active === 're-deals' && <ReDealsScreen />}
-    {active === 're-marketing' && <ReMarketingScreen />}
-    {active === 're-workflows' && <ReWorkflowsScreen />}
-    {active === 're-calendar' && <ReCalendarScreen />}
-    {active === 're-team' && <ReTeamScreen />}
-    {active === 're-documents' && <ReDocumentsScreen />}
-    {active === 're-reports' && <ReReportsScreen />}
+    {active === 'ed-overview' && <EdOverviewScreen />}
+    {active === 'ed-study' && <EdStudyScreen />}
+    {active === 'ed-assignments' && <EdAssignmentsScreen />}
+    {active === 'ed-research' && <EdResearchScreen />}
+    {active === 'ed-exams' && <EdExamsScreen />}
+    {active === 'ed-documents' && <EdDocumentsScreen />}
+    {active === 'ed-scholarships' && <EdScholarshipsScreen />}
+    {active === 'ed-communication' && <EdCommunicationScreen />}
+    {active === 'ed-progress' && <EdProgressScreen />}
   </div>;
 }
 
@@ -216,22 +165,21 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and education work in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  'ed-overview': { title: 'Overview', subtitle: 'Study priorities and deadlines.', Screen: EdOverviewScreen },
+  'ed-study': { title: 'Study Planning', subtitle: 'Schedules, sessions, and reminders.', Screen: EdStudyScreen },
+  'ed-assignments': { title: 'Assignments & Projects', subtitle: 'Assignments, drafts, and deliverables.', Screen: EdAssignmentsScreen },
+  'ed-research': { title: 'Learning & Research', subtitle: 'Sources, notes, and study material.', Screen: EdResearchScreen },
+  'ed-exams': { title: 'Examination Prep', subtitle: 'Revision, practice, and weak areas.', Screen: EdExamsScreen },
+  'ed-documents': { title: 'Academic Documents', subtitle: 'Certificates, transcripts, and files.', Screen: EdDocumentsScreen },
+  'ed-scholarships': { title: 'Scholarships & Admissions', subtitle: 'Opportunities and applications.', Screen: EdScholarshipsScreen },
+  'ed-communication': { title: 'Communication & Meetings', subtitle: 'Academic email and follow-ups.', Screen: EdCommunicationScreen },
+  'ed-progress': { title: 'Progress Tracking', subtitle: 'Course progress and reports.', Screen: EdProgressScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
