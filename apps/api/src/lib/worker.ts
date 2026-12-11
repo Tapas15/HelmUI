@@ -17,7 +17,7 @@ async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
   const [action] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
   if (!action) throw new Error("action not found for job");
   if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
-  if (action.status === "outcome_unknown") return { skipped: true, status: action.status, reason: "outcome_unknown_requires_reconciliation" };
+  if (action.status === "outcome_unknown" || action.status === "executing") return { skipped: true, status: action.status, reason: "outcome_unknown_or_inflight_requires_reconciliation" };
   const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
   const now = new Date();
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));

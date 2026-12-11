@@ -232,17 +232,29 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     } else if (isSideEffect) {
       const job = await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any).id || null;
-      try {
-        const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
-        status = out.status;
-        result = out.result;
-        execMeta = { ...(out.metadata || {}), jobId };
-        if (jobId) await completeJob(jobId, { status, result, ...execMeta });
-      } catch (e: any) {
-        status = "failed";
-        result = e?.message || "Approved but execution failed.";
-        execMeta = { code: e?.code, retryable: e?.retryable, jobId };
-        if (jobId) await failJob(jobId, String(result), { retry: !!e?.retryable, attempts: 1, maxAttempts: 5 });
+      const claimed = await getDb().update(actions)
+        .set({ status: "executing", updatedAt: now, error: null } as any)
+        .where(and(eq(actions.id, action.id), eq(actions.userId, userId), eq(actions.status, "awaiting_review")))
+        .returning();
+      if (!claimed.length) {
+        const [fresh] = await getDb().select().from(actions).where(and(eq(actions.id, action.id), eq(actions.userId, userId))).limit(1);
+        if (fresh) return res.json({ action: actionDto(fresh), idempotent: true });
+      } else {
+        await recordAudit({ actionId: id, userId, event: "executing", idempotencyKey, requestHash: action.hash, detail: { jobId } });
+        try {
+          const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+          status = out.status;
+          result = out.result;
+          execMeta = { ...(out.metadata || {}), jobId };
+          if (jobId) await completeJob(jobId, { status, result, ...execMeta });
+        } catch (e: any) {
+          // Never assume external side effect failed because result persistence/transport was uncertain.
+          status = e?.retryable ? "outcome_unknown" : "failed";
+          result = e?.message || (status === "outcome_unknown" ? "Approved but outcome is unknown; reconciliation required." : "Approved but execution failed.");
+          execMeta = { code: e?.code, retryable: e?.retryable, jobId, uncertain: status === "outcome_unknown" };
+          if (jobId && status === "failed") await failJob(jobId, String(result), { retry: !!e?.retryable, attempts: 1, maxAttempts: 5 });
+          if (jobId && status === "outcome_unknown") await failJob(jobId, String(result), { retry: false, attempts: 1, maxAttempts: 1 });
+        }
       }
     }
     await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: status === "failed" ? result : null }).where(eq(actions.id, id));
