@@ -180,6 +180,63 @@
 - [x] OPEN (2026-12-08): React Flow (@xyflow/react) n8n-style graph added (visual desktop/browser + non-visual api/script/file/condition/approval nodes), ordered edges, drag nodes, connect dependency edges, add/remove node, node detail panel, live run-status overlay colors, "Save graph as new draft" (POST /v1/playbooks/:id/versions, draft only; no auto-publish). Web typecheck PASS (2026-12-08).
 - [x] OPEN (2026-12-08): Node details now embed step evidence media/links (recording video/screenshot when present) and show action/input + execution output/error + approval/action IDs + timestamps for run inspection. Web typecheck PASS.
 
+## Workflow next steps (execution engine extension) — PLANNED / NOT STARTED (gate required)
+
+> Source: user-provided plan appended to `Docs/workflow_correctoin.md` (2026-12-11). Do not implement before Step 0 audit/doc gates; preserve existing DB+worker, React Flow, tool registry, approvals, playbook system. No LangGraph/Temporal/new orchestration engine unless justified per locked rules. “Step 0-7” here are workflow-engine extension steps (not Plan_Backend.md Steps 0-12).
+
+### Workflow Step 0 — Establish the current baseline
+- [ ] Audit (no code changes): chat-to-tool path, tool registry/dispatch, DB+worker, workflow run/step execution, approvals pause/resume, React Flow designer+execution visualization, browser/desktop execution, recording->playbook, memory/conversation persistence.
+- [ ] Deliver: architecture diagram, component inventory, missing capability inventory, dependency map, recommended order. Completion: actual code path understood.
+
+### Workflow Step 1 — Make the existing execution engine reliable
+- [ ] Worker heartbeat/job lease, stale-running-job detection/recovery, duplicate-job prevention, concurrent execution protection.
+- [ ] Per-action idempotency for browser/desktop side effects where supported; safe retry/reconciliation; uncertain-outcome state (never assume external action failed because result not persisted).
+- [ ] Tests: crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts, concurrent workers. No Temporal/LangGraph. Completion: recovery tests pass including uncertain external outcomes.
+
+### Workflow Step 2 — Build the autonomous agent runtime
+- [ ] Agent runtime loop + task state persistence: objective -> load context/permissions -> LLM selects next action -> validate -> dispatch via existing tools/worker -> observe result -> repeat until completed/failed/blocked/cancelled.
+- [ ] Persist reasoning-cycle actionable state/selected tool/inputs/result/status; restart recovery; pause/resume/cancel; iteration/time/token budgets; prevent uncontrolled loops; verify completion; approvals/security mandatory; credentials outside model context.
+- [ ] No LangGraph/Temporal/second agent framework/duplicate tool registry/worker. Completion: multi-step objective completes without user specifying every step.
+
+### Workflow Step 3 — Build unified approval and security
+- [ ] One approval policy service shared by deterministic workflows and autonomous tasks (reuse/extend existing approval tables/APIs).
+- [ ] Central permission policy, tool/action risk classification, exact action+parameter binding, expiry/invalidation, approve/reject/pause/resume/cancel, immutable audit, re-approval on param change, deny-by-default.
+- [ ] Integration tests for deterministic and autonomous execution. Completion: identical security policies enforced.
+
+### Workflow Step 4 — Build the execution router
+- [ ] Router modes: deterministic/autonomous/hybrid; explicit user override; policy-based restrictions; persist selected mode/transitions.
+- [ ] Autonomous can invoke existing deterministic playbooks; hybrid can return to agent after workflow completes/fails; no auth bypass; fallback only when policy allows.
+- [ ] Start with explicit mode selection; automatic selection only after tests. Completion: one task invokes correct model and transitions safely.
+
+### Workflow Step 5 — Extend React Flow for autonomous execution
+- [ ] Keep existing deterministic workflow designer; add separate autonomous execution view rendered from persisted backend events (source of truth).
+- [ ] Show actual agent-chosen actions, status, tool names, redacted inputs/outputs, approvals, errors/retries, workflow invocations, final status; history/replay; refresh recovery.
+- [ ] React Flow must not execute actions. Completion: users can observe what autonomous agent actually did.
+
+### Workflow Step 6 — Build the reusable skills system
+- [ ] Extend existing playbooks/recording (not from scratch): detect reusable successful procedures -> draft skill (description/inputs/prereqs/tool requirements) -> validate -> controlled test -> human approval before publish -> version/rollback/deactivate -> provenance + success/failure tracking.
+- [ ] Skill = reusable instructions/knowledge/procedure; workflow = executable structured sequence. No auto-publish unverified procedures.
+- [ ] Completion: validated procedure reused safely instead of full re-reasoning.
+
+### Workflow Step 7 — Integrate hybrid execution
+- [ ] End-to-end hybrid: autonomous research -> deterministic workflow -> autonomous drafting -> approval -> deterministic send/record -> autonomous summary/exception handling.
+- [ ] Structured workflow results to agent; policy-limited failure handling; approval pauses/resumes correct context; cancellation propagates safely; transitions persisted/auditable; restart restores full task state; no duplicate side effects during transitions.
+- [ ] No new orchestration engine unless existing architecture demonstrably cannot meet requirements. Completion: one task safely moves between autonomous and deterministic execution.
+
+### Workflow release gate (all required before complete)
+- [ ] Deterministic workflow survives worker restart.
+- [ ] Autonomous task completes a multi-step objective.
+- [ ] Agent inspects tool results and chooses next action.
+- [ ] Unauthorized actions blocked.
+- [ ] Approval pauses/resumes correctly.
+- [ ] Changed action parameters invalidate previous approval.
+- [ ] Hybrid task invokes deterministic workflow.
+- [ ] Workflow failures return to autonomous agent safely.
+- [ ] Previously approved skills can be reused.
+- [ ] Execution history survives refresh/restart.
+- [ ] Duplicate external side effects prevented/reconciled.
+- [ ] Task cancellation stops further actions.
+
 ## Planned (post-Step-16 extension) - Skills + Helm Safety Sentinel (NOT STARTED, do not implement before step docs/gates)
 
 > Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.
