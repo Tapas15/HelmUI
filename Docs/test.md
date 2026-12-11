@@ -410,10 +410,14 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 |---|---|---|---|---|
 | W3-01 | Step 3 | Unified policy service enforces same approval/security rules for deterministic+autonomous; param-change invalidates approval | PASS | 2026-12-11: `apps/api/src/lib/approval-policy.ts` centralizes kind allowlist/risk/side-effect classification, canonical hash (`compute/verify/assertActionHashMatch`), expiry (`assertActionNotExpired`), decision evaluation (`evaluateActionDecision`), deny-by-default kind check. Wired into `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts`. Real-DB harness `payload_api/workflow_step3/approval_policy_harness.mjs` => 8/8 PASS (stable hash, param change invalidates hash, mismatch detected, side-effect/policy classification, expired blocked, workflow approval resume with policy-consistent action). API tsc/build PASS. |
 
-### Workflow Steps 4-7 - Gate prep only (NOT STARTED)
+### Workflow Step 4 - Execution router (PASS, code+harness; user-approved 2026-12-11)
 | ID | Step | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W4-01 | Step 4 | Router selects explicit deterministic/autonomous/hybrid mode; persists transitions; no auth bypass | NOT RUN | Blocked by gate/alignment. |
+| W4-01 | Step 4 | Router selects explicit deterministic/autonomous/hybrid mode; persists transitions; no auth bypass | PASS | 2026-12-11: `apps/api/src/lib/execution-router.ts` + `/v1/execution/route` explicit mode selection. Harness `payload_api/workflow_step4/execution_router_harness.mjs` => 6/6 PASS (deterministic routes to workflow + mode persisted, autonomous routes to agent run, hybrid returns workflow+agent + mode persisted, deterministic requires playbookId). API tsc/build PASS. |
+
+### Workflow Steps 5-7 - Gate prep only (NOT STARTED)
+| ID | Step | Expected | Status | Evidence |
+|---|---|---|---|---|
 | W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | NOT RUN | Blocked by gate/alignment. |
 | W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | NOT RUN | Blocked by gate/alignment. |
 | W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | NOT RUN | Blocked by gate/alignment. |

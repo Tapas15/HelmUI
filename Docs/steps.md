@@ -857,10 +857,16 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Wired deterministic + agent tool/action paths: `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts` (workflow approval action creation/expiry reconciliation uses same hash/policy).
 - [x] Tests/evidence: `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS; API typecheck/build PASS.
 
-### Workflow Steps 4-7 — Gate prep only (NOT STARTED)
+### Workflow Step 4 — Execution router (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 4 and implement Step 4 only"). Reused existing deterministic workflow engine + autonomous runtime; no duplicate engine.
+
+- [x] Router service: `apps/api/src/lib/execution-router.ts` (explicit modes deterministic|autonomous|hybrid, validation/policy-safe checks, deterministic->workflow run, autonomous->agent run, hybrid->workflow run + autonomous follow-up run; mode persisted in workflow input).
+- [x] API: `apps/api/src/routes/execution.ts` mounted at `/v1/execution` (`POST /route`, `GET /runs`).
+- [x] Evidence: real-DB harness `payload_api/workflow_step4/execution_router_harness.mjs` 6/6 PASS; API tsc/build PASS.
+
+### Workflow Steps 5-7 — Gate prep only (NOT STARTED)
 > Blocked by explicit user alignment. No code/schema/routes/migrations/tests/scripts before alignment.
 
-- **Step 4 (Execution router):** explicit mode (deterministic|autonomous|hybrid) first; persist mode/transitions; policy-limited fallback; no auth bypass.
 - **Step 5 (Autonomous React Flow view):** read-only event-rendered execution view; backend source of truth; no action execution in React Flow.
 - **Step 6 (Reusable skills/procedures):** extend playbooks/recording; draft->validate->controlled test->human approve->version/provenance/success tracking; no auto-publish.
 - **Step 7 (Hybrid integration):** agent<->workflow transitions with structured results, approval pause/resume, safe cancel propagation, restart restore, no duplicate side effects.

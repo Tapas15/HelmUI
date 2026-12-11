@@ -21,6 +21,7 @@ import { searchRouter } from "./routes/search.js";
 import { playbooksRouter } from "./routes/playbooks.js";
 import { playbookRunsRouter, workflowRunsRouter } from "./routes/workflow-runs.js";
 import { workflowRecordingsRouter } from "./routes/workflow-recordings.js";
+import { executionRouter } from "./routes/execution.js";
 import { skillsRouter } from "./routes/skills.js";
 import { activityRouter } from "./routes/activity.js";
 import { agentRouter } from "./routes/agent.js";
@@ -80,6 +81,7 @@ export function createApp() {
   app.use("/v1/search", searchRouter);
   app.use("/v1/skills", skillsRouter);
   app.use("/v1/agent", agentRouter);
+  app.use("/v1/execution", executionRouter);
   app.use("/v1/activity", activityRouter);
   app.use("/v1/actions", actionsRouter);
   app.use("/v1/tasks", tasksRouter);

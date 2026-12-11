@@ -204,11 +204,10 @@
 - [x] Central permission policy enforced for covered action kinds: exact action+parameter binding/hash, expiry invalidation, approve/reject audit, re-approval on param change (hash mismatch), deny-by-default for unknown kind.
 - [x] Integration/evidence: real-DB harness `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS (hash stability/change/mismatch, expired blocked, side-effect classification, workflow approval resume). API tsc/build PASS.
 
-### Workflow Step 4 — Build the execution router (NOT STARTED; gate prep only)
-- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
-- [ ] Router modes: deterministic/autonomous/hybrid; explicit user override; policy-based restrictions; persist selected mode/transitions.
-- [ ] Autonomous can invoke existing deterministic playbooks; hybrid can return to agent after workflow completes/fails; no auth bypass; fallback only when policy allows.
-- [ ] Start with explicit mode selection; automatic selection only after tests. Completion: one task invokes correct model and transitions safely.
+### Workflow Step 4 — Build the execution router (COMPLETE, user-approved 2026-12-11)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11).
+- [x] Explicit mode router implemented (no duplicate deterministic engine): `apps/api/src/lib/execution-router.ts` + `apps/api/src/routes/execution.ts` (`POST /v1/execution/route`, `GET /v1/execution/runs`). Modes: deterministic->existing workflow run, autonomous->existing agent runtime, hybrid->workflow run + autonomous follow-up run. Mode persisted on workflow run input (`executionMode`).
+- [x] Evidence: `payload_api/workflow_step4/execution_router_harness.mjs` 6/6 PASS; API tsc/build PASS. Automatic mode selection not added (explicit mode first).
 
 ### Workflow Step 5 — Extend React Flow for autonomous execution (NOT STARTED; gate prep only)
 - [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.

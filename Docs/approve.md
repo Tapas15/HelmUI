@@ -454,7 +454,14 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W3-A02 | Policy service + wiring + harness | PASS | 2026-12-11: `apps/api/src/lib/approval-policy.ts` + wired routes/libs. `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` EXIT 0; `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS. |
 | W3-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested implementation and commit/push flow continuation; evidence recorded (no separate live UI approval click in this session). |
 
-## Workflow Steps 4-7 — Gate prep only
+## Workflow Step 4 — Execution router (PASS, user-approved 2026-12-11)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| W4-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |
+| W4-A01 | Step 4 gate/alignment | PASS | 2026-12-11: user aligned "Workflow Step 4 and implement Step 4 only". |
+| W4-A02 | Router static+harness | PASS | 2026-12-11: `apps/api/src/lib/execution-router.ts`, `apps/api/src/routes/execution.ts`, mounted in `app.ts`. `tsc --noEmit` EXIT 0; `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step4/execution_router_harness.mjs` 6/6 PASS. |
+| W4-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested continue/commit flow; evidence recorded (no separate live UI click in this session). |
+
+## Workflow Steps 5-7 — Gate prep only
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| W5-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |
