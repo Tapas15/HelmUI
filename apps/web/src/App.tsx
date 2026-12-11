@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Briefcase, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, GraduationCap, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Search, Send, Trophy, Users, UserRoundSearch, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -33,21 +33,20 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 ];
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
-  { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
-  { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
+  { id: 'jc-overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'jc-discovery', label: 'Job Discovery', icon: Search },
+  { id: 'jc-applications', label: 'Applications', icon: Send },
+  { id: 'jc-resume', label: 'Resume & Portfolio', icon: FileStack },
+  { id: 'jc-interviews', label: 'Interviews', icon: CalendarCheck2 },
+  { id: 'jc-networking', label: 'Networking', icon: UserRoundSearch },
+  { id: 'jc-growth', label: 'Skills & Growth', icon: GraduationCap },
+  { id: 'jc-offers', label: 'Offers & Decisions', icon: Handshake },
+  { id: 'jc-documents', label: 'Career Documents', icon: Briefcase },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
 const personalSectionIds = new Set<Section>(['ideas', 'goals', 'tasks', 'library', 'memory']);
-const professionalSectionIds = new Set<Section>(['re-overview', 're-leads', 're-properties', 're-deals', 're-marketing', 're-workflows', 're-calendar', 're-team', 're-documents', 're-reports']);
+const professionalSectionIds = new Set<Section>(['jc-overview', 'jc-discovery', 'jc-applications', 'jc-resume', 'jc-interviews', 'jc-networking', 'jc-growth', 'jc-offers', 'jc-documents']);
 const onesphereSectionIds = new Set<Section>(['onesphere', ...personalSectionIds, ...professionalSectionIds]);
 
 function SectionPanel({ title, body, items }: { title: string; body: string; items: string[] }) {
@@ -65,109 +64,63 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
   </Card>;
 }
 
-function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+function JcOverviewScreen() {
+  return <SectionPanel title="Overview" body="Your job search and career priorities, actions, and upcoming deadlines." items={[
+    'New matching job opportunities',
+    'Applications needing follow-up or action',
+    'Upcoming interviews and preparation tasks',
+    'Recruiter responses and pending replies',
+    'Skill gaps and learning progress',
+    'Daily job search action list',
   ]} />;
 }
-function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+function JcDiscoveryScreen() {
+  return <SectionPanel title="Job Discovery" body="Find relevant opportunities and track daily job-search activity." items={[
+    'Job Opportunity Discovery — collect preferences/skills/experience, identify locations/salary/job types, search career pages and supported platforms, retrieve descriptions/links, extract required skills, compare with profile, categorise by relevance, present matches with original source links',
+    'Daily Job Search Summary — new matching opportunities, application status changes, upcoming interviews, follow-ups/deadlines, recruiter responses, daily action list via voice or chat',
   ]} />;
 }
-function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+function JcApplicationsScreen() {
+  return <SectionPanel title="Job Applications" body="Track applications, submit with approval, and follow up with recruiters." items={[
+    'Job Application Tracking — create record, status, store description/link, follow-up dates, monitor updates where supported, notify pending actions',
+    'Application Submission — collect required details, retrieve approved CV/cover letter, check fields/attachments, fill supported form, show completed info, explicit approval before submission, submit via supported integration, save confirmation/reference',
+    'Recruiter Follow-up — identify due follow-ups, retrieve previous communication, prepare contextual message, request approval, send via connected channel, record response, schedule next action',
   ]} />;
 }
-function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+function JcResumeScreen() {
+  return <SectionPanel title="Resume & Portfolio" body="Prepare tailored, verified application materials." items={[
+    'Resume & CV Preparation — retrieve existing CV, collect target job description, identify relevant skills/experience, compare against requirements, flag missing/unclear info, prepare tailored draft using verified user info, check formatting/consistency, request approval before saving/sending',
+    'Cover Letter Generation — retrieve job description and career profile, identify relevant experience, prepare role-specific letter, verify claims supported by actual experience, request review, save approved version',
   ]} />;
 }
-function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
+function JcInterviewsScreen() {
+  return <SectionPanel title="Interview Preparation & Scheduling" body="Prepare confidently and keep interviews organised." items={[
+    'Interview Preparation — retrieve job/company info, identify required skills, prepare questions, practice based on experience, voice-based mock interview, record answers if authorised, analyse structure/relevance, provide improvement suggestions, save notes',
+    'Interview Scheduling — extract invite details, check calendar, identify conflicts, confirm proposed time, add to calendar, save meeting details, send reminders',
+    'Company & Recruiter Research — search official sources/profiles, retrieve company/role/team info, collect source links, prepare briefing, identify questions to ask',
   ]} />;
 }
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+function JcNetworkingScreen() {
+  return <SectionPanel title="Networking" body="Build relevant professional connections with approved outreach." items={[
+    'Professional Networking — identify objective, search relevant contacts, retrieve public profile info, prepare personalised message, request approval, send via supported platform if available, track status, prepare follow-up communication',
   ]} />;
 }
-function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+function JcGrowthScreen() {
+  return <SectionPanel title="Skills & Career Growth" body="Close skill gaps and track career development." items={[
+    'Skill Gap & Career Development — retrieve skills/goals, identify target-role requirements, compare gaps, find learning resources, create learning roadmap, track completed courses/projects, update career profile with user-confirmed achievements',
+    'Career Progress Tracking — milestones, learning progress, and next development actions',
   ]} />;
 }
-function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+function JcOffersScreen() {
+  return <SectionPanel title="Job Offers & Decisions" body="Review offers clearly; acceptance or rejection stays with you." items={[
+    'Job Offer & Decision Management — extract salary/role/location/benefits/conditions, organise documents, compare with stated priorities, highlight missing info/clauses needing clarification, prepare questions for employer, present decision summary, leave acceptance/rejection to user',
   ]} />;
 }
-function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+function JcDocumentsScreen() {
+  return <SectionPanel title="Career Documents" body="Keep CVs, certificates, and application packages organised." items={[
+    'Career Document Management — collect CVs/certificates/experience letters/portfolios, extract metadata, categorise by qualification/employment, identify missing documents, store in selected folders, retrieve for applications, generate application-specific document package',
   ]} />;
 }
-function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
-  ]} />;
-}
-
 function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => void }) {
   const mode: 'personal' | 'professional' = professionalSectionIds.has(tab) ? 'professional' : 'personal';
   const active = (onesphereSectionIds.has(tab) && tab !== 'onesphere') ? tab : 'ideas';
@@ -176,14 +129,14 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
         const selected = mode === m.id;
-        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
+        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 'jc-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
         </button>;
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Job Seekers & Career Management Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Find opportunities, manage applications, prepare for interviews, and organise your career development. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -199,16 +152,15 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
     {active === 'tasks' && <TasksScreen />}
     {active === 'library' && <FilesScreen />}
     {active === 'memory' && <MemoryScreen />}
-    {active === 're-overview' && <ReOverviewScreen />}
-    {active === 're-leads' && <ReLeadsScreen />}
-    {active === 're-properties' && <RePropertiesScreen />}
-    {active === 're-deals' && <ReDealsScreen />}
-    {active === 're-marketing' && <ReMarketingScreen />}
-    {active === 're-workflows' && <ReWorkflowsScreen />}
-    {active === 're-calendar' && <ReCalendarScreen />}
-    {active === 're-team' && <ReTeamScreen />}
-    {active === 're-documents' && <ReDocumentsScreen />}
-    {active === 're-reports' && <ReReportsScreen />}
+    {active === 'jc-overview' && <JcOverviewScreen />}
+    {active === 'jc-discovery' && <JcDiscoveryScreen />}
+    {active === 'jc-applications' && <JcApplicationsScreen />}
+    {active === 'jc-resume' && <JcResumeScreen />}
+    {active === 'jc-interviews' && <JcInterviewsScreen />}
+    {active === 'jc-networking' && <JcNetworkingScreen />}
+    {active === 'jc-growth' && <JcGrowthScreen />}
+    {active === 'jc-offers' && <JcOffersScreen />}
+    {active === 'jc-documents' && <JcDocumentsScreen />}
   </div>;
 }
 
@@ -216,22 +168,21 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and career work in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  'jc-overview': { title: 'Overview', subtitle: 'Job search priorities and actions.', Screen: JcOverviewScreen },
+  'jc-discovery': { title: 'Job Discovery', subtitle: 'Matching opportunities and daily summary.', Screen: JcDiscoveryScreen },
+  'jc-applications': { title: 'Applications', subtitle: 'Tracking, submission, and follow-ups.', Screen: JcApplicationsScreen },
+  'jc-resume': { title: 'Resume & Portfolio', subtitle: 'Tailored CVs and cover letters.', Screen: JcResumeScreen },
+  'jc-interviews': { title: 'Interviews', subtitle: 'Preparation, scheduling, and research.', Screen: JcInterviewsScreen },
+  'jc-networking': { title: 'Networking', subtitle: 'Professional outreach and connections.', Screen: JcNetworkingScreen },
+  'jc-growth': { title: 'Skills & Growth', subtitle: 'Skill gaps and career development.', Screen: JcGrowthScreen },
+  'jc-offers': { title: 'Offers & Decisions', subtitle: 'Review offers and decide.', Screen: JcOffersScreen },
+  'jc-documents': { title: 'Career Documents', subtitle: 'CVs, certificates, and packages.', Screen: JcDocumentsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
