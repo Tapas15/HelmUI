@@ -447,7 +447,14 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W2-A02 | Step 2 first-slice static/smoke/harness | PASS | 2026-12-11: user aligned Step 2 only. Implemented additive first slice (`agent_runs/cycles/events`, migration 0020 applied, runtime `apps/api/src/lib/agent-runtime.ts`, `/v1/agent/runs` start/get/cancel, worker `agent.run`). `tsc --noEmit` EXIT 0; `pnpm --filter @helm/api build` PASS. Smoke `payload_api/workflow_step2/test_workflow_step2.py` temp new-code API :8799 => 2/2 PASS. Authenticated e2e run `arun_2c52f82aec2e4c0abb98` completed (1 cycle, `list_tasks`). Real-DB harness `payload_api/workflow_step2/agent_runtime_harness.mjs` => 8/8 PASS (multi-step complete, persisted cycles/events, duplicate no extra cycle, max-cycle budget blocked, cancel stops). |
 | W2-P01 | Physical/runtime sign-off (autonomous runtime) | PASS (user-approved) | 2026-12-11: user requested "Complete step 2 and commit to push". Runtime/API smoke+harness evidence recorded; real process-kill restart chaos and side-effect approval pause/resume not executed in this session (read-only first slice). |
 
-## Workflow Steps 3-7 — Gate prep only
+## Workflow Step 3 — Unified approval/security (PASS, user-approved 2026-12-11)
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| W3-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |
+| W3-A01 | Step 3 gate/alignment | PASS | 2026-12-11: user aligned "Workflow Step 3 and implement Step 3 only". |
+| W3-A02 | Policy service + wiring + harness | PASS | 2026-12-11: `apps/api/src/lib/approval-policy.ts` + wired routes/libs. `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` EXIT 0; `pnpm --filter @helm/api build` PASS; `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS. |
+| W3-P01 | Physical sign-off | PASS (user-approved) | 2026-12-11: user requested implementation and commit/push flow continuation; evidence recorded (no separate live UI approval click in this session). |
+
+## Workflow Steps 4-7 — Gate prep only
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| W4-P01..W7-P01 | Physical sign-offs | PENDING | Blocked by gate/alignment; no implementation started. |

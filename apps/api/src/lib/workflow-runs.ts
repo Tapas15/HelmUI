@@ -9,6 +9,7 @@ import { cacheDel, playbookCacheKey } from "./playbook-cache.js";
 import { workerFetch } from "./browser-worker.js";
 import { kdeControl } from "./kde-control.js";
 import { createHash } from "node:crypto";
+import { computeActionHash, isActionExpired } from "./approval-policy.js";
 
 export type WorkflowRunStatus = "queued"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled";
 type StepState = { id:string; kind:string; title:string; status:"pending"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled"|"skipped"; attempt:number; input?:any; tool?:string|null; action?:string|null; idempotencyKey?:string|null; startedAt?:string; finishedAt?:string; output?:any; error?:string; actionId?:string; evidence?:any[] };
@@ -27,10 +28,7 @@ function normalize(value: unknown): unknown {
   }
   return value;
 }
-function computeActionHash(userId: string, kind: string, data: Record<string, unknown>) {
-  const payload = JSON.stringify({ userId, kind, data: normalize(data) });
-  return createHash("sha256").update(payload).digest("hex");
-}
+/* action hash delegated to approval-policy */
 
 type StepRunRow = typeof workflowStepRuns.$inferSelect;
 
@@ -227,7 +225,12 @@ async function createWorkflowApprovalAction(userId: string, run: RunRow, step: a
   const existingActionId = String(asObj(asArr(run.stepStates).find((s:any)=>s?.id===step.id)?.output).approvalActionId || "");
   if (existingActionId) {
     const [existing] = await getDb().select().from(actions).where(and(eq(actions.id, existingActionId), eq(actions.userId, userId))).limit(1);
-    if (existing) return existing;
+    if (existing && existing.status === 'awaiting_review' && isActionExpired(existing.expiresAt as any)) {
+      await getDb().update(actions).set({ status: 'expired', updatedAt: new Date() } as any).where(and(eq(actions.id, existing.id), eq(actions.status, 'awaiting_review')));
+      // fall through to create a fresh approval action
+    } else if (existing) {
+      return existing;
+    }
   }
   const now = new Date();
   const expiresAt = new Date(Date.now() + 24*60*60*1000);

@@ -850,10 +850,16 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] First implementation slice: additive schema+migration (`agent_runs/agent_run_cycles/agent_run_events`, `0020_step2_agent_runs.sql` applied); runtime service (`apps/api/src/lib/agent-runtime.ts`, budgets/idempotency key `ar:<runId>:<cycle>:1`, safe read-only tool allowlist, LLM pick + safe fallback, duplicate/completed-cycle protection); owner-scoped API (`POST/GET/GET:id/POST:id/cancel /v1/agent/runs`); worker `agent.run` handler. Static/build PASS; temp-API smoke 2/2 PASS; authenticated e2e run completed (1 cycle, `list_tasks`); real-DB harness 8/8 PASS.
 - [x] Completion evidence (accepted): multi-step objective completed (harness, 2 cycles) without per-step user instructions; cycles/tool calls/results persisted; duplicate processing no extra cycle; max-cycle budget blocked; cancel stops run. Real process-kill restart chaos / side-effect approval pause-resume not executed (read-only first slice; user-approved sign-off).
 
-### Workflow Step 3-7 — Gate prep only (NOT STARTED)
-> Blocked by explicit user alignment. No code/schema/routes/migrations/tests/scripts before alignment. Reuse existing Step 3 approvals, DB+worker, tool registry, workflow runs, React Flow.
+### Workflow Step 3 — Unified approval/security (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 3 and implement Step 3 only"). Reused existing Step 3 approvals/actions tables/APIs, DB+worker, tool registry, workflow runs.
 
-- **Step 3 (Unified approval/security):** extract one policy service used by deterministic workflow + future autonomous runtime; exact param binding/expiry/re-approval/audit/deny-by-default; integration tests both paths.
+- [x] Central policy service: `apps/api/src/lib/approval-policy.ts` (kind allowlist, risk/side-effect classification, canonical hash binding, expiry, approve/deny evaluation, deny-by-default).
+- [x] Wired deterministic + agent tool/action paths: `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts` (workflow approval action creation/expiry reconciliation uses same hash/policy).
+- [x] Tests/evidence: `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS; API typecheck/build PASS.
+
+### Workflow Steps 4-7 — Gate prep only (NOT STARTED)
+> Blocked by explicit user alignment. No code/schema/routes/migrations/tests/scripts before alignment.
+
 - **Step 4 (Execution router):** explicit mode (deterministic|autonomous|hybrid) first; persist mode/transitions; policy-limited fallback; no auth bypass.
 - **Step 5 (Autonomous React Flow view):** read-only event-rendered execution view; backend source of truth; no action execution in React Flow.
 - **Step 6 (Reusable skills/procedures):** extend playbooks/recording; draft->validate->controlled test->human approve->version/provenance/success tracking; no auto-publish.

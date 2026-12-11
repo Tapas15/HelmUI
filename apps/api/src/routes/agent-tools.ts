@@ -7,8 +7,8 @@ import { actions, activityEntries, agentToolRuns, calendarEventsCache, goalMiles
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
-import { computeActionHash } from "./actions.js";
 import { getApprovedSkill, listApprovedSkills } from "../lib/skills.js";
+import { assertActionKindAllowed, computeActionHash } from "../lib/approval-policy.js";
 
 export const agentToolsRouter = Router();
 
@@ -62,6 +62,7 @@ async function getIdempotent(userId: string, toolName: string, key: string | nul
 }
 
 async function createReviewAction(userId: string, args: { title: string; kind: "email.send"|"calendar.create"|"calendar.update"|"calendar.delete"; data: Record<string, unknown> }) {
+  assertActionKindAllowed(args.kind);
   const now = new Date();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const hash = computeActionHash(userId, args.kind, args.data);

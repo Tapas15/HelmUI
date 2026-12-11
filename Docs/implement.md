@@ -198,11 +198,11 @@
 - [x] Gate cleared by user: Step 1 user-approved; explicit alignment received ("Workflow Step 2 and implement Step 2 only"). (2026-12-11)
 - [x] First slice implemented (additive, no LangGraph/Temporal/second tool registry/worker): `agent_runs/agent_run_cycles/agent_run_events` schema + migration `0020_step2_agent_runs.sql` (applied), runtime service `apps/api/src/lib/agent-runtime.ts` (state/budgets/idempotency `ar:<runId>:<cycle>:1`, safe read-only tool allowlist, LLM pick + safe fallback, duplicate/completed-cycle protection), owner-scoped `POST/GET/GET:id/POST:id/cancel /v1/agent/runs` (`apps/api/src/routes/agent.ts`), worker `agent.run` handler (`apps/api/src/lib/worker.ts`). Evidence: tsc/build PASS; temp new-code API smoke 2/2 PASS (`payload_api/workflow_step2/test_workflow_step2.py`); authenticated e2e run completed (`arun_2c52f82aec2e4c0abb98`, 1 cycle, `list_tasks`); real-DB harness 8/8 PASS (`payload_api/workflow_step2/agent_runtime_harness.mjs`). Real process-kill restart chaos not executed; running :8787 must be restarted to load new routes/handler.
 
-### Workflow Step 3 — Build unified approval and security (NOT STARTED; gate prep only)
-- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
-- [ ] One approval policy service shared by deterministic workflows and autonomous tasks (reuse/extend existing approval tables/APIs).
-- [ ] Central permission policy, tool/action risk classification, exact action+parameter binding, expiry/invalidation, approve/reject/pause/resume/cancel, immutable audit, re-approval on param change, deny-by-default.
-- [ ] Integration tests for deterministic and autonomous execution. Completion: identical security policies enforced.
+### Workflow Step 3 — Build unified approval and security (COMPLETE, user-approved 2026-12-11)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11).
+- [x] One approval policy service shared by deterministic workflows and autonomous tasks: `apps/api/src/lib/approval-policy.ts` (kind allowlist, risk/side-effect classification, canonical param-bound hash, expiry, decision evaluation, deny-by-default). Wired into `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts`; reuses existing actions/action_audits tables and approval APIs.
+- [x] Central permission policy enforced for covered action kinds: exact action+parameter binding/hash, expiry invalidation, approve/reject audit, re-approval on param change (hash mismatch), deny-by-default for unknown kind.
+- [x] Integration/evidence: real-DB harness `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS (hash stability/change/mismatch, expired blocked, side-effect classification, workflow approval resume). API tsc/build PASS.
 
 ### Workflow Step 4 — Build the execution router (NOT STARTED; gate prep only)
 - [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.

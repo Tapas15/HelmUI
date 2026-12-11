@@ -405,10 +405,14 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | W2-05 | Budgets/cancel | Max-iteration/time/token budget stops loop; cancel stops further actions | PASS | 2026-12-11: harness => max-cycle budget stops run as `blocked` with `max_cycles_exceeded` (1 cycle); cancel stops run (`status=cancelled`) and further processing does not advance. |
 | W2-06 | Smoke script | python payload_api/workflow_step2/test_workflow_step2.py --base-url http://localhost:8787 passes | PASS (temp API) | 2026-12-11: script `payload_api/workflow_step2/test_workflow_step2.py` created. Old running :8787 => 404 (not restarted). Temp new-code API :8799 => 2/2 PASS (`health`, `agent_runs_requires_auth`). Harness => 8/8 PASS. |
 
-### Workflow Steps 3-7 - Gate prep only (NOT STARTED)
+### Workflow Step 3 - Unified approval/security (PASS, code+harness; user-approved 2026-12-11)
 | ID | Step | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W3-01 | Step 3 | Unified policy service enforces same approval/security rules for deterministic+autonomous; param-change invalidates approval | NOT RUN | Blocked by gate/alignment. |
+| W3-01 | Step 3 | Unified policy service enforces same approval/security rules for deterministic+autonomous; param-change invalidates approval | PASS | 2026-12-11: `apps/api/src/lib/approval-policy.ts` centralizes kind allowlist/risk/side-effect classification, canonical hash (`compute/verify/assertActionHashMatch`), expiry (`assertActionNotExpired`), decision evaluation (`evaluateActionDecision`), deny-by-default kind check. Wired into `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts`. Real-DB harness `payload_api/workflow_step3/approval_policy_harness.mjs` => 8/8 PASS (stable hash, param change invalidates hash, mismatch detected, side-effect/policy classification, expired blocked, workflow approval resume with policy-consistent action). API tsc/build PASS. |
+
+### Workflow Steps 4-7 - Gate prep only (NOT STARTED)
+| ID | Step | Expected | Status | Evidence |
+|---|---|---|---|---|
 | W4-01 | Step 4 | Router selects explicit deterministic/autonomous/hybrid mode; persists transitions; no auth bypass | NOT RUN | Blocked by gate/alignment. |
 | W5-01 | Step 5 | Read-only autonomous execution view renders persisted events; refresh/restart restores view | NOT RUN | Blocked by gate/alignment. |
 | W6-01 | Step 6 | Reusable procedure draft requires validation+human approval before publish; version/provenance tracked | NOT RUN | Blocked by gate/alignment. |
