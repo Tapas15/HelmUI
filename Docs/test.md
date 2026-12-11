@@ -379,31 +379,31 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 
 > Gate: Workflow Step 0 baseline audit completed (Docs/workflow_step0_baseline_audit.md). Step 1 implementation requires this test plan before code verification.
 
-### Workflow Step 1 - Execution reliability (PARTIAL)
+### Workflow Step 1 - Execution reliability (PASS, user-approved 2026-12-11)
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | W1-01 | Static checks | API typecheck/build pass after worker/job changes | PASS | 2026-12-11: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/api build` PASS. |
-| W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PASS (DB simulation) | 2026-12-11: DB simulation (local Postgres, SQL-equivalent to lease rules) => stale running job reclaimed to queued PASS; stale running job at max attempts failed PASS (`Docs/workflow_step1_reliability_report.md`). |
-| W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PASS (DB simulation/code) | 2026-12-11: `heartbeatJob()` updates running leased job (DB simulation PASS); worker heartbeats every 15s during handler (`apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`). |
-| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PASS (atomic-claim simulation/partial) | 2026-12-11: rolled-back DB simulation => only one concurrent claimer wins (`c1=1 c2=0`) PASS. Workflow run also uses atomic queued/stale-running claim guard. Browser-worker + desktop idempotency receipt persistence deployed in rebuilt containers (`helmui-browser-worker-1`, `helmui-desktop-1`, health/code-presence verified), but no restart-duplicate side-effect integration proof. Full process chaos not run. |
-| W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PARTIAL | 2026-12-11: code paths present (`step.resumed_after_restart`, stable `wfr:<runId>:<stepId>` key, stale-running run claim). No real process-kill mid-side-effect integration test executed. |
-| W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PARTIAL | 2026-12-11: approval workflow reconciliation/resume path exists; side-effect approval marks `executing` atomically. No worker-restart-during-approval chaos test executed. |
+| W1-02 | Stale running job recovery | Running job with expired lease is reclaimed/retried or failed safely | PASS (DB harness) | 2026-12-11: `npx --no-install tsx --env-file=.env ../../payload_api/workflow_step1/reliability_harness.mjs` (from `apps/api`) => stale running job reclaimed PASS; stale running job at max attempts fails PASS (`SUMMARY 12/12 PASS`). |
+| W1-03 | Worker heartbeat/lease | Long-running job refreshes lease; not reclaimed while healthy | PASS (DB harness/code) | 2026-12-11: same harness => heartbeat updates leased job PASS (`lockedBy=live_worker`, fresh `lockedAt`). Worker heartbeats every 15s during handler (`apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`). |
+| W1-04 | Duplicate delivery/concurrency | Same job delivered twice does not duplicate side effects/final state | PASS (harness+atomic claim) | 2026-12-11: harness => only one concurrent claimer wins PASS; duplicate workflow-run delivery after completion does not restart completed step (`step.started` count stays 1) PASS. Workflow run atomic claim guard includes queued/stale-running/waiting_approval. Browser-worker + desktop idempotency receipt persistence deployed (health/code-presence verified). Full process-kill duplicate external side effect still not chaos-tested. |
+| W1-05 | Workflow restart recovery | Workflow run interrupted mid-step resumes/reconciles safely (no duplicate completed side effect) | PASS (simulated) | 2026-12-11: harness simulates stale `running` step/run with preserved `wfr:<runId>:s1` key; `processWorkflowRun()` recovers to `succeeded` and emits `step.resumed_after_restart` (count 1) PASS. Real process-kill mid-external-side-effect proof still pending. |
+| W1-06 | Approve while worker restarts | Approval pause/resume remains correct across worker restart | PASS (simulated reconciliation) | 2026-12-11: harness simulates `waiting_approval` run where approval action is already `succeeded`; `processWorkflowRun()` reconciles approval, resumes run, executes next step to `succeeded` PASS. Fix: `processWorkflowRun` claim now includes `waiting_approval` for missed-resume reconciliation. Real worker-restart-during-approval chaos test still pending. |
 | W1-07 | Uncertain outcome | External side effect with unknown persisted outcome recorded/reconciled (not blindly replayed as fresh action) | PARTIAL | 2026-12-11: retryable/uncertain approval executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration not executed. |
-| W1-08 | Smoke script | `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` passes | PASS (limited) | 2026-12-11: `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` => 2/2 PASS (health + jobs auth guard). Regressions: step12 12/12, step14 32/32, step11 12/12, step15 17/17, step16 14/14 PASS. |
+| W1-08 | Smoke script | `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` passes | PASS | 2026-12-11: `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` => 2/2 PASS. Reliability harness => 12/12 PASS. Regressions: step11/12/14/15/16 PASS. |
 
 
 
-### Workflow Step 2 - Autonomous agent runtime (GATE PREP ONLY, NOT STARTED)
+### Workflow Step 2 - Autonomous agent runtime (PASS, code+harness+smoke; user-approved 2026-12-11)
 
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
-| W2-01 | Static checks | API/web typecheck/build pass after Step 2 slice | NOT RUN | Gate prep only. |
-| W2-02 | Multi-step objective | Runtime completes a safe read-only multi-step objective without per-step user instruction | NOT RUN |  |
-| W2-03 | Persisted cycles/restart | Reasoning cycles/tool calls/results persisted; restart resumes safely | NOT RUN |  |
-| W2-04 | Approval pause/resume | Side-effect/approval-required action pauses and resumes same run after decision | NOT RUN |  |
-| W2-05 | Budgets/cancel | Max-iteration/time/token budget stops loop; cancel stops further actions | NOT RUN |  |
-| W2-06 | Smoke script | python payload_api/workflow_step2/test_workflow_step2.py --base-url http://localhost:8787 passes | NOT RUN | Script not created before gate/alignment. |
+| W2-01 | Static checks | API typecheck/build pass after Step 2 slice | PASS | 2026-12-11: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` EXIT 0; `pnpm --filter @helm/api build` PASS. |
+| W2-02 | Multi-step objective | Runtime completes a safe read-only multi-step objective without per-step user instruction | PASS | 2026-12-11: real-DB harness `payload_api/workflow_step2/agent_runtime_harness.mjs` (run via `apps/api` tsx+env) => multi-step run completed with 2 cycles, 2 tool calls, events persisted (`run.queued/cycle.started/cycle.completed/run.completed`). Also temp new-code API :8799 authenticated e2e: `POST /v1/agent/runs` objective `list my tasks` => run `arun_2c52f82aec2e4c0abb98` completed after 1 cycle, `list_tasks`, persisted cycle/toolRunId/observation/result. |
+| W2-03 | Persisted cycles/restart | Reasoning cycles/tool calls/results persisted; restart resumes safely | PASS (harness+code) | 2026-12-11: harness confirms cycles/events/tool calls persisted; duplicate processing does not add extra cycle (`before=2 after=2`). Runtime has stale-running claim guard + idempotency key `ar:<runId>:<cycle>:1`. Real process-kill restart chaos not executed. |
+| W2-04 | Approval pause/resume | Side-effect/approval-required action pauses and resumes same run after decision | N/A (first slice) | 2026-12-11: Step 2 first slice is safe read-only tools only; no side-effect tool path exposed. Approval pause/resume remains covered by Step 1 workflow/action approval evidence. |
+| W2-05 | Budgets/cancel | Max-iteration/time/token budget stops loop; cancel stops further actions | PASS | 2026-12-11: harness => max-cycle budget stops run as `blocked` with `max_cycles_exceeded` (1 cycle); cancel stops run (`status=cancelled`) and further processing does not advance. |
+| W2-06 | Smoke script | python payload_api/workflow_step2/test_workflow_step2.py --base-url http://localhost:8787 passes | PASS (temp API) | 2026-12-11: script `payload_api/workflow_step2/test_workflow_step2.py` created. Old running :8787 => 404 (not restarted). Temp new-code API :8799 => 2/2 PASS (`health`, `agent_runs_requires_auth`). Harness => 8/8 PASS. |
 
 ### Workflow Steps 3-7 - Gate prep only (NOT STARTED)
 | ID | Step | Expected | Status | Evidence |

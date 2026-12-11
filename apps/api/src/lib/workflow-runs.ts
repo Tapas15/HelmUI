@@ -420,6 +420,7 @@ export async function processWorkflowRun(runId: string, workerId: string) {
       eq(workflowRuns.id, runId),
       or(
         eq(workflowRuns.status, "queued"),
+        eq(workflowRuns.status, "waiting_approval"),
         and(eq(workflowRuns.status, "running"), lt(workflowRuns.updatedAt, activeLeaseCutoff))!,
       )!,
     ))

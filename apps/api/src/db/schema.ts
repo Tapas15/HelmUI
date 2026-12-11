@@ -805,3 +805,65 @@ export const skillInstallations = pgTable("skill_installations", {
   statusIdx: index("skill_installations_status_idx").on(table.status, table.updatedAt),
 }));
 
+export const agentRuns = pgTable("agent_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  threadId: varchar("thread_id", { length: 64 }).references(() => threads.id, { onDelete: "set null" }),
+  objective: text("objective").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  mode: varchar("mode", { length: 32 }).notNull().default("autonomous"),
+  source: varchar("source", { length: 32 }).notNull().default("manual"),
+  currentCycle: integer("current_cycle").notNull().default(0),
+  maxCycles: integer("max_cycles").notNull().default(8),
+  maxToolCalls: integer("max_tool_calls").notNull().default(16),
+  maxDurationMs: integer("max_duration_ms").notNull().default(120000),
+  toolCalls: integer("tool_calls").notNull().default(0),
+  lastError: text("last_error"),
+  result: jsonb("result").$type<Record<string, unknown> | null>(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("agent_runs_user_created_idx").on(table.userId, table.createdAt),
+  statusIdx: index("agent_runs_status_idx").on(table.status, table.updatedAt),
+  userStatusIdx: index("agent_runs_user_status_idx").on(table.userId, table.status),
+}));
+
+export const agentRunCycles = pgTable("agent_run_cycles", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  cycleNo: integer("cycle_no").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("running"),
+  selectedTool: varchar("selected_tool", { length: 120 }),
+  toolInput: jsonb("tool_input").$type<Record<string, unknown> | null>(),
+  toolRunId: varchar("tool_run_id", { length: 64 }),
+  observation: jsonb("observation").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runCycleIdx: uniqueIndex("agent_run_cycles_run_cycle_idx").on(table.runId, table.cycleNo),
+  runIdx: index("agent_run_cycles_run_idx").on(table.runId, table.createdAt),
+  userIdx: index("agent_run_cycles_user_idx").on(table.userId, table.createdAt),
+}));
+
+export const agentRunEvents = pgTable("agent_run_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  cycleNo: integer("cycle_no"),
+  event: varchar("event", { length: 64 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runSeqIdx: uniqueIndex("agent_run_events_run_seq_idx").on(table.runId, table.seq),
+  runIdx: index("agent_run_events_run_idx").on(table.runId, table.createdAt),
+}));
+

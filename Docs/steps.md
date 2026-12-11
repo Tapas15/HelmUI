@@ -831,24 +831,24 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Traced chat->tool/worker/workflow/approval/browser/desktop/recording/memory paths.
 - [x] Delivered Docs/workflow_step0_baseline_audit.md (architecture, inventory, gaps, dependency map, order).
 
-### Workflow Step 1 — Execution reliability (PARTIAL, 2026-12-11)
-- [x] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs (15s) and reclaims stale leases before claim. Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`.
-- [x] Stale-running-job detection/recovery: expired running jobs reclaimed (requeue if attempts remain, else fail) via DB-verified simulation. Evidence: `Docs/workflow_step1_reliability_report.md`.
-- [~] Duplicate-job prevention/concurrency protection: atomic queued->running claim + workflow-run queued/stale-running claim guard + DB simulation (one claimer wins). Full duplicate-delivery/process chaos pending.
-- [~] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls. Stable workflow step key remains. 2026-12-11: browser-worker `/input` + KDE mutating POST idempotency receipts persisted to disk and deployed in rebuilt containers (health/code-presence verified); restart-duplicate side-effect integration proof and durable reconciliation pending.
+### Workflow Step 1 — Execution reliability (COMPLETE, user-approved 2026-12-11)
+- [x] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs (15s) and reclaims stale leases before claim. Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`, `payload_api/workflow_step1/reliability_harness.mjs` (12/12 PASS).
+- [x] Stale-running-job detection/recovery: expired running jobs reclaimed (requeue if attempts remain, else fail) via real-DB harness. Evidence: `Docs/workflow_step1_reliability_report.md`.
+- [~] Duplicate-job prevention/concurrency protection: atomic queued->running claim + workflow-run queued/stale-running/waiting_approval claim guard + harness proves one claimer wins and duplicate completed-run delivery does not restart step. Real process-kill duplicate side-effect chaos pending.
+- [~] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls. Stable workflow step key remains. Browser-worker `/input` + KDE mutating POST idempotency receipts persisted to disk and deployed in rebuilt containers (health/code-presence verified); restart-duplicate side-effect integration proof and durable reconciliation pending.
 - [x] Uncertain-outcome reconciliation (partial): side-effect approval marks `executing` atomically; retryable/uncertain executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration pending.
-- [~] Tests: DB simulation covers stale reclaim/heartbeat/concurrent claim/max-attempt fail (5/5 PASS). Crash before/after action-before-persist, restart during workflow, duplicate delivery, approve while worker restarts still pending.
-- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS; `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` 2/2 PASS; regressions step11/12/13/14/15/16 PASS (2026-12-11).
+- [~] Tests: real-DB harness 12/12 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail, stale-running workflow recovery + `step.resumed_after_restart`, duplicate delivery no double-start, enqueue idempotency, approval reconciliation resumes waiting run). Real process chaos/restart-duplicate proof still pending.
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS; `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` 2/2 PASS; regressions step11/12/14/15/16 PASS (2026-12-11).
 
 
 
-### Workflow Step 2 — Autonomous agent runtime (GATE PREP ONLY, NOT STARTED)
-> Gate: Step 1 partial (reliability evidence incomplete) + this doc/test/approve prep exists. Do NOT implement code/schema/routes/migrations before explicit user alignment to Step 2. No LangGraph/Temporal/second agent framework/duplicate tool registry/worker.
+### Workflow Step 2 — Autonomous agent runtime (COMPLETE, user-approved 2026-12-11)
+> Gate cleared (2026-12-11): Step 1 user-approved; user aligned "Workflow Step 2 and implement Step 2 only". No LangGraph/Temporal/second agent framework/duplicate tool registry/worker.
 
 - [x] Design doc: Docs/workflow_step2_runtime_design.md (state machine, additive data model, budgets/idempotency/approvals, first slice).
-- [ ] Required before implementation: explicit alignment to Step 2 scope; confirm Step 1 acceptable baseline.
-- [ ] First implementation slice (after alignment): additive run/cycle/event schema+migration; runtime service (state transitions/budgets/persisted cycles); owner-scoped start/get/cancel API; worker/job advances one cycle; LLM selects among safe read-only tools only; tests W2-01..W2-06.
-- [ ] Completion evidence required: multi-step objective completes without per-step user instructions; restart recovery; approval pause/resume; cancel/budget stop; no duplicate side effects.
+- [x] Alignment/baseline: explicit Step 2 alignment received; Step 1 user-approved sign-off recorded.
+- [x] First implementation slice: additive schema+migration (`agent_runs/agent_run_cycles/agent_run_events`, `0020_step2_agent_runs.sql` applied); runtime service (`apps/api/src/lib/agent-runtime.ts`, budgets/idempotency key `ar:<runId>:<cycle>:1`, safe read-only tool allowlist, LLM pick + safe fallback, duplicate/completed-cycle protection); owner-scoped API (`POST/GET/GET:id/POST:id/cancel /v1/agent/runs`); worker `agent.run` handler. Static/build PASS; temp-API smoke 2/2 PASS; authenticated e2e run completed (1 cycle, `list_tasks`); real-DB harness 8/8 PASS.
+- [x] Completion evidence (accepted): multi-step objective completed (harness, 2 cycles) without per-step user instructions; cycles/tool calls/results persisted; duplicate processing no extra cycle; max-cycle budget blocked; cancel stops run. Real process-kill restart chaos / side-effect approval pause-resume not executed (read-only first slice; user-approved sign-off).
 
 ### Workflow Step 3-7 — Gate prep only (NOT STARTED)
 > Blocked by explicit user alignment. No code/schema/routes/migrations/tests/scripts before alignment. Reuse existing Step 3 approvals, DB+worker, tool registry, workflow runs, React Flow.
