@@ -127,7 +127,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Job Seekers & Career Management' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 'jc-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
