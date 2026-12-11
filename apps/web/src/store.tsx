@@ -209,11 +209,13 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Step 12: show sign-in screen. Dev-session fallback only when explicitly available.
+        // Dev convenience: auto-create a local dev session when available (no Google login prompt).
         const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
         if (dev && dev.ok) {
-          me = await api.get<MePayload>('/v1/me');
-        } else {
+          me = await api.get<MePayload>('/v1/me').catch(() => null);
+        }
+        if (!me) {
+          // Production/disabled-dev-session fallback: show sign-in screen.
           setAuthRequired(true);
           setShellError(undefined);
           setShellReady(true);
