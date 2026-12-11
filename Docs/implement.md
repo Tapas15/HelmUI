@@ -185,8 +185,8 @@
 > Source: user-provided plan appended to `Docs/workflow_correctoin.md` (2026-12-11). Do not implement before Step 0 audit/doc gates; preserve existing DB+worker, React Flow, tool registry, approvals, playbook system. No LangGraph/Temporal/new orchestration engine unless justified per locked rules. “Step 0-7” here are workflow-engine extension steps (not Plan_Backend.md Steps 0-12).
 
 ### Workflow Step 0 — Establish the current baseline
-- [ ] Audit (no code changes): chat-to-tool path, tool registry/dispatch, DB+worker, workflow run/step execution, approvals pause/resume, React Flow designer+execution visualization, browser/desktop execution, recording->playbook, memory/conversation persistence.
-- [ ] Deliver: architecture diagram, component inventory, missing capability inventory, dependency map, recommended order. Completion: actual code path understood.
+- [x] Audit (no code changes): chat-to-tool path, tool registry/dispatch, DB+worker, workflow run/step execution, approvals pause/resume, React Flow designer+execution visualization, browser/desktop execution, recording->playbook, memory/conversation persistence. (2026-12-11)
+- [x] Deliver: architecture diagram, component inventory, missing capability inventory, dependency map, recommended order. Evidence: `Docs/workflow_step0_baseline_audit.md`. Completion: actual code path understood (code-traced).
 
 ### Workflow Step 1 — Make the existing execution engine reliable
 - [ ] Worker heartbeat/job lease, stale-running-job detection/recovery, duplicate-job prevention, concurrent execution protection.
