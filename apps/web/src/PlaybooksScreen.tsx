@@ -8,6 +8,57 @@ import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
 import { useStore } from './store';
 
 const kinds: PlaybookStepDto['kind'][] = ['desktop','browser','api','script','file','condition','approval'];
+const KIND_INFO: Record<string, {label:string; does:string; needs:string; actions:{value:string; label:string; hint:string}[]}> = {
+  browser: { label:'Browser', does:'Runs a real browser step (open page, click, type, screenshot).', needs:'Needs a browser session (Run session) + action + inputs.', actions:[
+    {value:'navigate',label:'navigate',hint:'Open URL (url)'},
+    {value:'open_url',label:'open_url',hint:'Open URL (url)'},
+    {value:'click',label:'click',hint:'Click (x,y or selector)'},
+    {value:'type',label:'type',hint:'Type text (text, optional selector)'},
+    {value:'key',label:'key',hint:'Press key (key)'},
+    {value:'scroll',label:'scroll',hint:'Scroll (deltaY)'},
+    {value:'wait',label:'wait',hint:'Wait (ms)'},
+    {value:'select',label:'select',hint:'Select option (selector,value)'},
+    {value:'screenshot',label:'screenshot',hint:'Capture screenshot'},
+    {value:'navigate_back',label:'navigate_back',hint:'Go back'},
+    {value:'navigate_forward',label:'navigate_forward',hint:'Go forward'},
+  ]},
+  desktop: { label:'Desktop', does:'Runs a desktop action on the selected desktop session.', needs:'Needs a desktop session (Run session) + action + inputs.', actions:[
+    {value:'open_url',label:'open_url',hint:'Open URL/app target (url)'},
+    {value:'click',label:'click',hint:'Click (x,y)'},
+    {value:'type',label:'type',hint:'Type text (text)'},
+    {value:'key',label:'key',hint:'Press key (key)'},
+    {value:'scroll',label:'scroll',hint:'Scroll (deltaY/x/y)'},
+    {value:'wait',label:'wait',hint:'Wait (seconds/ms)'},
+    {value:'wait_for',label:'wait_for',hint:'Wait for window/process'},
+    {value:'launch',label:'launch',hint:'Launch command (command)'},
+    {value:'bash',label:'bash',hint:'Run shell command (command)'},
+    {value:'window_focus',label:'window_focus',hint:'Focus window (name/id)'},
+    {value:'clipboard_set',label:'clipboard_set',hint:'Set clipboard (text)'},
+    {value:'screenshot',label:'screenshot',hint:'Take screenshot'},
+  ]},
+  api: { label:'API / Tool', does:'Runs a deterministic backend tool (no LLM).', needs:'Needs tool name + input JSON. Runs in backend worker.', actions:[
+    {value:'list_goals',label:'list_goals',hint:'List goals (input {})'},
+    {value:'create_goal',label:'create_goal',hint:'Create goal (title, description?)'},
+    {value:'list_tasks',label:'list_tasks',hint:'List tasks (status?/limit?)'},
+    {value:'read_email',label:'read_email',hint:'Read email by id'},
+    {value:'search_email',label:'search_email',hint:'Search email (q, limit?)'},
+    {value:'draft_email',label:'draft_email',hint:'Create draft (to,subject,body)'},
+    {value:'remember',label:'remember',hint:'Save memory (key,value)'},
+    {value:'open_screen',label:'open_screen',hint:'UI navigation instruction (screen)'},
+    {value:'skills_list',label:'skills_list',hint:'List approved skills'},
+    {value:'skill_view',label:'skill_view',hint:'Load skill instructions (name)'},
+    {value:'track_website',label:'track_website',hint:'Track website (url,instruction?)'},
+    {value:'propose_event',label:'propose_event',hint:'Approval-gated calendar proposal'},
+  ]},
+  condition: { label:'Condition', does:'Checks a rule and stops run if false.', needs:'Needs expression. No external tool/session.', actions:[
+    {value:'true',label:'true',hint:'Always pass (demo/test)'},
+  ]},
+  approval: { label:'Approval', does:'Pauses run and waits for human Approve/Deny.', needs:'Needs reason. Resume happens after approval.', actions:[
+    {value:'manual_approval',label:'manual_approval',hint:'Ask human to approve before continuing'},
+  ]},
+  script: { label:'Script (not runnable yet)', does:'Planned script step.', needs:'Not executable yet (runner rejects no-fake-replay). Use API/Desktop for now.', actions:[] },
+  file: { label:'File (not runnable yet)', does:'Planned file step.', needs:'Not executable yet (runner rejects no-fake-replay). Use API for now.', actions:[] },
+};
 const emptyStep = (n:number): PlaybookStepDto => ({ id: `step_${n}`, kind: 'desktop', title: '', inputs:{}, dependsOn:[], successCriteria:'', errorPolicy:'fail', requiresApproval:false, evidence:[] });
 const pill = (tone: string, text: string) => {
   const color = tone === 'good' ? '#16a34a' : tone === 'bad' ? '#dc2626' : tone === 'warn' ? '#ca8a04' : '#6b7280';
@@ -378,16 +429,28 @@ export default function PlaybooksScreen() {
             <div className="small muted">Step node: <b>{String(selectedNodeId)}</b></div>
             <div className="small muted">Status: {(selectedStepState as any)?.status || (selectedNode as any)?.data?.status || 'pending'}{selectedStepState?.attempt ? ` · attempt ${selectedStepState.attempt}` : ''}</div>
             {(selectedStepState?.startedAt || selectedStepState?.finishedAt || selectedStepState?.actionId) && <div className="small muted">{selectedStepState?.startedAt ? `Started: ${new Date(selectedStepState.startedAt).toLocaleTimeString()}` : ''}{selectedStepState?.finishedAt ? ` · Finished: ${new Date(selectedStepState.finishedAt).toLocaleTimeString()}` : ''}{selectedStepState?.actionId ? ` · action ${selectedStepState.actionId}` : ''}</div>}
-            {selectedStep ? <>
-              <label className="small muted">Kind<select className="input" aria-label="Selected step kind" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+            {selectedStep ? (() => { const kindInfo = KIND_INFO[selectedStep.kind] || {label:selectedStep.kind, does:'', needs:'', actions:[] as any[]}; const selectedActionValue = String((selectedStep.inputs as any)?.action || (selectedStep.inputs as any)?.tool || ''); const actionMeta = kindInfo.actions.find((a:any)=>a.value===selectedActionValue); return <>
+              <label className="small muted">Kind<select className="input" aria-label="Selected step kind" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }}>{kinds.map(k=><option key={k} value={k}>{(KIND_INFO[k]?.label)||k}</option>)}</select></label>
+              <div className="small" style={{padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg-2)',lineHeight:1.6}}>
+                <div><b>What it does:</b> {kindInfo.does}</div>
+                <div style={{marginTop:4}}><b>Needs:</b> {kindInfo.needs}</div>
+              </div>
               <label className="small muted">Title<input className="input" aria-label="Selected step title" value={selectedStep.title} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{title:e.target.value}); }} placeholder="Step title" /></label>
-              <label className="small muted">Action / tool<input className="input" value={String((selectedStep.inputs as any)?.action || (selectedStep.inputs as any)?.tool || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { const v=e.target.value; const key = selectedStep.kind==='api' ? 'tool' : 'action'; setStep(idx,{inputs:{...(selectedStep.inputs||{}), [key]: v}} as any); } }} placeholder={selectedStep.kind==='api' ? 'list_goals / tool name' : 'navigate/click/type/open_url...'} /></label>
+              {(kindInfo.actions.length > 0) && <label className="small muted">{selectedStep.kind==='api' ? 'Tool (pick one)' : 'Action (pick one)'}<select className="input" value={selectedActionValue} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx<0) return; const v=e.target.value; if (selectedStep.kind==='api') { const meta = kindInfo.actions.find((a:any)=>a.value===v); const defInput:any = v==='list_goals'||v==='skills_list'||v==='open_screen' ? {} : v==='create_goal' ? {title:''} : v==='list_tasks' ? {} : v==='read_email' ? {id:''} : v==='search_email' ? {q:''} : v==='draft_email' ? {to:[],subject:'',body:''} : v==='remember' ? {key:'',value:''} : v==='skill_view' ? {name:''} : v==='track_website' ? {url:''} : v==='propose_event' ? {title:'',start:'',end:''} : {}; setStep(idx,{inputs:{...(selectedStep.inputs||{}), tool:v, input:(selectedStep.inputs as any)?.input ?? defInput}} as any); } else if (selectedStep.kind==='condition') { setStep(idx,{inputs:{...(selectedStep.inputs||{}), expression:v}} as any); } else { setStep(idx,{inputs:{...(selectedStep.inputs||{}), action:v}} as any); } }}>
+                <option value="">Select {selectedStep.kind==='api' ? 'tool' : 'action'}...</option>
+                {kindInfo.actions.map((a:any)=><option key={a.value} value={a.value}>{a.label} — {a.hint}</option>)}
+              </select></label>}
+              {actionMeta && <div className="small muted" style={{marginTop:-4}}>Selected: <b>{actionMeta.label}</b> — {actionMeta.hint}</div>}
               {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && <label className="small muted">URL / target<input className="input" value={String((selectedStep.inputs as any)?.url || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), url:e.target.value}} as any); }} placeholder="https://..." /></label>}
-              {selectedStep.kind==='api' && <label className="small muted">Input JSON<textarea className="input" rows={4} value={JSON.stringify((selectedStep.inputs as any)?.input ?? {}, null, 2)} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { try { const val=JSON.parse(e.target.value||'{}'); setStep(idx,{inputs:{...(selectedStep.inputs||{}), input:val}} as any); setErr(''); } catch { /* keep typing */ } } }} /></label>}
-              {selectedStep.kind==='condition' && <label className="small muted">Expression<input className="input" value={String((selectedStep.inputs as any)?.expression || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), expression:e.target.value}} as any); }} placeholder="true / previous.status == 'ok'" /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='click') && <div className="row" style={{gap:8}}><label className="small muted" style={{flex:1}}>X<input className="input" value={String((selectedStep.inputs as any)?.x ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), x: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="x" /></label><label className="small muted" style={{flex:1}}>Y<input className="input" value={String((selectedStep.inputs as any)?.y ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), y: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="y" /></label></div>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='type') && <label className="small muted">Text to type<input className="input" value={String((selectedStep.inputs as any)?.text || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), text:e.target.value}} as any); }} placeholder="text" /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='key') && <label className="small muted">Key<input className="input" value={String((selectedStep.inputs as any)?.key || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), key:e.target.value}} as any); }} placeholder="Enter / Tab / Control+A" /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='wait') && <label className="small muted">Wait ms<input className="input" value={String((selectedStep.inputs as any)?.ms ?? (selectedStep.inputs as any)?.seconds ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), ms: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="1000" /></label>}
+              {selectedStep.kind==='api' && <label className="small muted">Tool input JSON<textarea className="input" rows={4} value={JSON.stringify((selectedStep.inputs as any)?.input ?? {}, null, 2)} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { try { const val=JSON.parse(e.target.value||'{}'); setStep(idx,{inputs:{...(selectedStep.inputs||{}), input:val}} as any); setErr(''); } catch { /* keep typing */ } } }} /></label>}
+              {selectedStep.kind==='condition' && <label className="small muted">Expression<input className="input" value={String((selectedStep.inputs as any)?.expression || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), expression:e.target.value}} as any); }} placeholder="true" /></label>}
               {selectedStep.kind==='approval' && <label className="small muted">Approval reason<input className="input" value={String((selectedStep.inputs as any)?.reason || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), reason:e.target.value}, requiresApproval:true} as any); }} placeholder="Why approval is needed" /></label>}
               <details><summary className="small muted">Advanced JSON (inputs)</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStep.inputs || {}, null, 2)}</pre></details>
-            </> : <div className="small muted">This node has no step config yet. Add node again.</div>}
+            </> })() : <div className="small muted">This node has no step config yet. Add node again.</div>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
             {selectedStepState?.output && <details open><summary className="small muted">Last run output</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output, null, 2).slice(0,2000)}</pre></details>}
             <div style={{border:'1px solid var(--line)',borderRadius:10,padding:10,display:'flex',flexDirection:'column',gap:8}}>
@@ -428,16 +491,22 @@ export default function PlaybooksScreen() {
           {selectedNodeId && <>
             <div className="small muted">Node: <b>{String(selectedNodeId)}</b></div>
             <div className="small muted">Status: {(selectedStepState as any)?.status || (selectedNode as any)?.data?.status || 'pending'}{selectedStepState?.attempt ? ` · attempt ${selectedStepState.attempt}` : ''}</div>
-            {selectedStep ? <>
-              <label className="small muted">Kind<select className="input" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+            {selectedStep ? (() => { const kindInfo = KIND_INFO[selectedStep.kind] || {label:selectedStep.kind, does:'', needs:'', actions:[] as any[]}; const selectedActionValue = String((selectedStep.inputs as any)?.action || (selectedStep.inputs as any)?.tool || ''); const actionMeta = kindInfo.actions.find((a:any)=>a.value===selectedActionValue); return <>
+              <label className="small muted">Kind<select className="input" value={selectedStep.kind} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{kind:e.target.value as any}); }}>{kinds.map(k=><option key={k} value={k}>{(KIND_INFO[k]?.label)||k}</option>)}</select></label>
+              <div className="small" style={{padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg-2)',lineHeight:1.6}}><div><b>What it does:</b> {kindInfo.does}</div><div style={{marginTop:4}}><b>Needs:</b> {kindInfo.needs}</div></div>
               <label className="small muted">Title<input className="input" value={selectedStep.title} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{title:e.target.value}); }} placeholder="Step title" /></label>
-              <label className="small muted">Action / tool<input className="input" value={String((selectedStep.inputs as any)?.action || (selectedStep.inputs as any)?.tool || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { const v=e.target.value; const key = selectedStep.kind==='api' ? 'tool' : 'action'; setStep(idx,{inputs:{...(selectedStep.inputs||{}), [key]: v}} as any); } }} placeholder={selectedStep.kind==='api' ? 'list_goals / tool name' : 'navigate/click/type/open_url...'} /></label>
+              {(kindInfo.actions.length > 0) && <label className="small muted">{selectedStep.kind==='api' ? 'Tool (pick one)' : 'Action (pick one)'}<select className="input" value={selectedActionValue} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx<0) return; const v=e.target.value; if (selectedStep.kind==='api') { const defInput:any = v==='list_goals'||v==='skills_list'||v==='open_screen' ? {} : v==='create_goal' ? {title:''} : v==='list_tasks' ? {} : v==='read_email' ? {id:''} : v==='search_email' ? {q:''} : v==='draft_email' ? {to:[],subject:'',body:''} : v==='remember' ? {key:'',value:''} : v==='skill_view' ? {name:''} : v==='track_website' ? {url:''} : v==='propose_event' ? {title:'',start:'',end:''} : {}; setStep(idx,{inputs:{...(selectedStep.inputs||{}), tool:v, input:(selectedStep.inputs as any)?.input ?? defInput}} as any); } else if (selectedStep.kind==='condition') { setStep(idx,{inputs:{...(selectedStep.inputs||{}), expression:v}} as any); } else { setStep(idx,{inputs:{...(selectedStep.inputs||{}), action:v}} as any); } }}><option value="">Select...</option>{kindInfo.actions.map((a:any)=><option key={a.value} value={a.value}>{a.label} — {a.hint}</option>)}</select></label>}
+              {actionMeta && <div className="small muted" style={{marginTop:-4}}>Selected: <b>{actionMeta.label}</b> — {actionMeta.hint}</div>}
               {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && <label className="small muted">URL / target<input className="input" value={String((selectedStep.inputs as any)?.url || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), url:e.target.value}} as any); }} placeholder="https://..." /></label>}
-              {selectedStep.kind==='api' && <label className="small muted">Input JSON<textarea className="input" rows={4} value={JSON.stringify((selectedStep.inputs as any)?.input ?? {}, null, 2)} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { try { const val=JSON.parse(e.target.value||'{}'); setStep(idx,{inputs:{...(selectedStep.inputs||{}), input:val}} as any); setErr(''); } catch {} } }} /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='click') && <div className="row" style={{gap:8}}><label className="small muted" style={{flex:1}}>X<input className="input" value={String((selectedStep.inputs as any)?.x ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), x: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="x" /></label><label className="small muted" style={{flex:1}}>Y<input className="input" value={String((selectedStep.inputs as any)?.y ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), y: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="y" /></label></div>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='type') && <label className="small muted">Text to type<input className="input" value={String((selectedStep.inputs as any)?.text || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), text:e.target.value}} as any); }} placeholder="text" /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='key') && <label className="small muted">Key<input className="input" value={String((selectedStep.inputs as any)?.key || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), key:e.target.value}} as any); }} placeholder="Enter / Tab / Control+A" /></label>}
+              {(selectedStep.kind==='browser' || selectedStep.kind==='desktop') && (selectedActionValue==='wait') && <label className="small muted">Wait ms<input className="input" value={String((selectedStep.inputs as any)?.ms ?? (selectedStep.inputs as any)?.seconds ?? '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), ms: e.target.value===''?undefined:Number(e.target.value)}} as any); }} placeholder="1000" /></label>}
+              {selectedStep.kind==='api' && <label className="small muted">Tool input JSON<textarea className="input" rows={4} value={JSON.stringify((selectedStep.inputs as any)?.input ?? {}, null, 2)} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) { try { const val=JSON.parse(e.target.value||'{}'); setStep(idx,{inputs:{...(selectedStep.inputs||{}), input:val}} as any); setErr(''); } catch {} } }} /></label>}
               {selectedStep.kind==='condition' && <label className="small muted">Expression<input className="input" value={String((selectedStep.inputs as any)?.expression || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), expression:e.target.value}} as any); }} placeholder="true" /></label>}
               {selectedStep.kind==='approval' && <label className="small muted">Approval reason<input className="input" value={String((selectedStep.inputs as any)?.reason || '')} onChange={e=>{ const idx=steps.findIndex(x=>x.id===selectedNodeId); if(idx>=0) setStep(idx,{inputs:{...(selectedStep.inputs||{}), reason:e.target.value}, requiresApproval:true} as any); }} placeholder="Why approval is needed" /></label>}
               <details><summary className="small muted">Advanced JSON (inputs)</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStep.inputs || {}, null, 2)}</pre></details>
-            </> : <div className="small muted">No step config found for this node.</div>}
+            </> })() : <div className="small muted">No step config found for this node.</div>}
             {selectedStepState?.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(selectedStepState.error)}</div>}
             {selectedStepState?.output && <details open><summary className="small muted">Last run output</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(selectedStepState.output, null, 2).slice(0,2000)}</pre></details>}
           </>}
