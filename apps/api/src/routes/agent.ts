@@ -80,12 +80,14 @@ const startAgentRunSchema = z.object({
   threadId: z.string().trim().min(1).optional(),
   maxCycles: z.number().int().min(1).max(20).optional(),
   maxToolCalls: z.number().int().min(1).max(50).optional(),
+  mode: z.enum(["autonomous","hybrid"]).optional(),
+  source: z.string().trim().min(1).max(32).optional(),
 }).strict();
 
 agentRouter.post("/runs", requireAuth, validateBody(startAgentRunSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof startAgentRunSchema>;
-    const run = await startAgentRun({ userId: req.user!.id, objective: body.objective, threadId: body.threadId ?? null, maxCycles: body.maxCycles, maxToolCalls: body.maxToolCalls });
+    const run = await startAgentRun({ userId: req.user!.id, objective: body.objective, threadId: body.threadId ?? null, maxCycles: body.maxCycles, maxToolCalls: body.maxToolCalls, mode: body.mode, source: body.source });
     res.status(201).json({ run });
   } catch (err) { next(err); }
 });

@@ -89,6 +89,13 @@ workflowRunsRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
     if (["succeeded","failed","cancelled"].includes(run.status)) return res.json({ run: runDto(run), idempotent: true });
     await getDb().update(workflowRuns).set({ status: "cancelled", error: "Cancelled by user", finishedAt: new Date(), updatedAt: new Date() }).where(eq(workflowRuns.id, run.id));
     await appendRunEvent(run.id, userId, "run.cancelled", { by: "user" });
+    try {
+      const parentAgentRunId = String((((run as any).input || {}) as any).parentAgentRunId || "");
+      if (parentAgentRunId) {
+        const { resumeAgentRunAfterWorkflow } = await import("../lib/agent-runtime.js");
+        await resumeAgentRunAfterWorkflow({ userId, agentRunId: parentAgentRunId, workflowRunId: run.id });
+      }
+    } catch {}
     const updated = await getOwnedRun(userId, run.id);
     const stepRuns = await listStepRuns(updated.id, userId);
     res.json({ run: runDto(updated, stepRuns) });

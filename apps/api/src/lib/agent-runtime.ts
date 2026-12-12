@@ -1,17 +1,20 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { agentRunCycles, agentRunEvents, agentRuns } from "../db/schema.js";
+import { agentRunCycles, agentRunEvents, agentRuns, workflowRuns } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { executeAgentTool, listAgentToolManifests } from "../routes/agent-tools.js";
 import { aiConfig } from "../config/env.js";
+import { startWorkflowRun } from "./workflow-runs.js";
 
-type RunStatus = "queued"|"planning"|"running"|"waiting_approval"|"waiting_input"|"blocked"|"retrying"|"completed"|"failed"|"cancelled";
+type RunStatus = "queued"|"planning"|"running"|"waiting_approval"|"waiting_input"|"waiting_workflow"|"blocked"|"retrying"|"completed"|"failed"|"cancelled";
 
 const SAFE_TOOLS = new Set(["list_tasks","list_goals","search_email","read_email","open_screen","remember","skills_list","skill_view"]);
+const HYBRID_TOOLS = new Set(["invoke_playbook","get_workflow_run"]);
 
 function now() { return new Date(); }
 function terminal(status: string) { return ["completed","failed","cancelled","blocked"].includes(status); }
+function asObj(v: unknown): Record<string, unknown> { return (v && typeof v === "object" && !Array.isArray(v)) ? v as Record<string, unknown> : {}; }
 
 async function nextSeq(runId: string) {
   const [row] = await getDb().select({ max: sql<number>`coalesce(max(${agentRunEvents.seq}), 0)` }).from(agentRunEvents).where(eq(agentRunEvents.runId, runId));
@@ -70,34 +73,55 @@ export async function getOwnedAgentRunDetail(userId: string, runId: string) {
   return { run: redactRunRow(run), cycles: cycles.map(redactCycleRow), events: events.map(redactEventRow) };
 }
 
-export async function startAgentRun(args: { userId: string; objective: string; threadId?: string | null; maxCycles?: number; maxToolCalls?: number }) {
+export async function startAgentRun(args: { userId: string; objective: string; threadId?: string | null; maxCycles?: number; maxToolCalls?: number; mode?: "autonomous"|"hybrid"; source?: string; metadata?: Record<string, unknown> }) {
   const id = newId("arun");
   const createdAt = now();
   const row = {
     id, userId: args.userId, threadId: args.threadId ?? null, objective: args.objective.trim(), status: "queued" as RunStatus,
-    mode: "autonomous", source: "manual", currentCycle: 0,
+    mode: args.mode === "hybrid" ? "hybrid" : "autonomous", source: String(args.source || "manual").slice(0,32), currentCycle: 0,
     maxCycles: Math.max(1, Math.min(20, args.maxCycles ?? 8)),
     maxToolCalls: Math.max(1, Math.min(50, args.maxToolCalls ?? 16)),
-    maxDurationMs: 120000, toolCalls: 0, lastError: null, result: null, metadata: {}, startedAt: null, finishedAt: null, createdAt, updatedAt: createdAt,
+    maxDurationMs: 120000, toolCalls: 0, lastError: null, result: null, metadata: args.metadata ?? {}, startedAt: null, finishedAt: null, createdAt, updatedAt: createdAt,
   };
   await getDb().insert(agentRuns).values(row as any);
-  await addAgentRunEvent(id, args.userId, "run.queued", { objective: row.objective, maxCycles: row.maxCycles, maxToolCalls: row.maxToolCalls }, 0);
+  await addAgentRunEvent(id, args.userId, "run.queued", { objective: row.objective, maxCycles: row.maxCycles, maxToolCalls: row.maxToolCalls, mode: row.mode }, 0);
   await enqueueJob({ userId: args.userId, kind: "agent.run", payload: { runId: id }, idempotencyKey: `agent_run:${id}:start`, maxAttempts: 3 });
   return row;
 }
 
 export async function cancelAgentRun(userId: string, runId: string) {
+  const existing = await getOwnedAgentRun(userId, runId);
   const [row] = await getDb().update(agentRuns)
     .set({ status: "cancelled", finishedAt: now(), updatedAt: now(), lastError: "cancelled_by_user" } as any)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.userId, userId), sql`${agentRuns.status} not in ('completed','failed','cancelled')`))
     .returning();
-  if (row) await addAgentRunEvent(runId, userId, "run.cancelled", { by: "user" }, row.currentCycle);
+  if (row) {
+    await addAgentRunEvent(runId, userId, "run.cancelled", { by: "user" }, row.currentCycle);
+    const wfRunId = String((row.metadata as any)?.waitingWorkflowRunId || (existing?.metadata as any)?.waitingWorkflowRunId || "");
+    if (wfRunId) {
+      try {
+        const [wf] = await getDb().update(workflowRuns).set({ status: "cancelled", error: "Cancelled by parent agent run", finishedAt: now(), updatedAt: now() } as any)
+          .where(and(eq(workflowRuns.id, wfRunId), eq(workflowRuns.userId, userId), sql`${workflowRuns.status} not in ('succeeded','failed','cancelled')`)).returning();
+        if (wf) {
+          const { appendRunEvent } = await import("./workflow-runs.js");
+          await appendRunEvent(wfRunId, userId, "run.cancelled", { by: "agent_run_cancel", agentRunId: runId });
+          await addAgentRunEvent(runId, userId, "workflow.cancelled", { workflowRunId: wfRunId }, row.currentCycle);
+        }
+      } catch { /* best-effort child propagation */ }
+    }
+  }
   return row ?? await getOwnedAgentRun(userId, runId);
 }
 
-function pickSafeTool(objective: string) {
+function pickSafeTool(objective: string, mode: string, meta?: Record<string, unknown>) {
   const q = objective.toLowerCase();
-  const tools = listAgentToolManifests().filter((t) => SAFE_TOOLS.has(t.name));
+  const lastWf = String(meta?.lastWorkflowRunId || '');
+  const waitingWf = String(meta?.waitingWorkflowRunId || '');
+  if (mode === 'hybrid' && lastWf && !waitingWf) return { name: 'get_workflow_run', input: { workflowRunId: lastWf } };
+  if (mode === "hybrid" && /\b(playbook|workflow|deterministic|run playbook)\b/i.test(objective)) {
+    const m = objective.match(/\b(pb_[a-z0-9]+)\b/i);
+    if (m) return { name: "invoke_playbook", input: { playbookId: m[1] } };
+  }
   if (q.includes("goal")) return { name: "list_goals", input: {} };
   if (q.includes("task")) return { name: "list_tasks", input: {} };
   if (q.includes("skill")) return { name: "skills_list", input: {} };
@@ -105,9 +129,27 @@ function pickSafeTool(objective: string) {
   return { name: "list_tasks", input: { limit: 10 } };
 }
 
-async function llmPickTool(objective: string, cycle: number) {
-  const allowed = listAgentToolManifests().filter((t) => SAFE_TOOLS.has(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
-  if (!aiConfig.apiKey) return { ...pickSafeTool(objective), reason: "no_llm_fallback" };
+function allowedToolNamesForMode(mode: string) {
+  const allowed = new Set(SAFE_TOOLS);
+  if (mode === "hybrid") for (const t of HYBRID_TOOLS) allowed.add(t);
+  return allowed;
+}
+
+async function llmPickTool(objective: string, cycle: number, mode: string, meta?: Record<string, unknown>) {
+  const allowedNames = allowedToolNamesForMode(mode);
+  const allowed: Array<{name:string;description:string;inputSchema:any}> = listAgentToolManifests().filter((t) => allowedNames.has(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+  // Add hybrid-only virtual tools not in manifest list.
+  if (mode === "hybrid") {
+    if (!allowed.some(t=>t.name==="invoke_playbook")) allowed.push({ name:"invoke_playbook", description:"Invoke an existing deterministic playbook by playbookId (hybrid mode only). Returns workflow run state; agent resumes when run reaches terminal/waiting state.", inputSchema:{ type:"object", properties:{ playbookId:{type:"string"}, version:{type:"number"}, input:{type:"object"} }, required:["playbookId"] } } as any);
+    if (!allowed.some(t=>t.name==="get_workflow_run")) allowed.push({ name:"get_workflow_run", description:"Fetch workflow run status/result by workflowRunId (hybrid mode only).", inputSchema:{ type:"object", properties:{ workflowRunId:{type:"string"} }, required:["workflowRunId"] } } as any);
+  }
+  const lastWorkflowRunId = String(meta?.lastWorkflowRunId || '');
+  const lastWorkflowStatus = String(meta?.lastWorkflowStatus || '');
+  if (mode === 'hybrid' && lastWorkflowRunId && !meta?.waitingWorkflowRunId) {
+    // After workflow terminal state, fetch result once then complete.
+    if (cycle > 1 || lastWorkflowStatus) return { name: 'get_workflow_run', input: { workflowRunId: lastWorkflowRunId }, reason: 'workflow_followup' };
+  }
+  if (!aiConfig.apiKey) return { ...pickSafeTool(objective, mode, meta), reason: "no_llm_fallback" };
   try {
     const OpenAI = (await import("openai")).default;
     const client = new OpenAI({ apiKey: aiConfig.apiKey, ...(aiConfig.baseURL ? { baseURL: aiConfig.baseURL } : {}) });
@@ -115,8 +157,8 @@ async function llmPickTool(objective: string, cycle: number) {
       model: aiConfig.model,
       temperature: 0,
       messages: [
-        { role: "system", content: "Select the next safe read-only tool for an autonomous agent. Return strict JSON: {\"tool\":string,\"input\":object,\"done\":boolean,\"summary\":string}. Choose only from allowed tools. Prefer done=true when objective is satisfied by available info. Never choose side-effectful tools." },
-        { role: "user", content: JSON.stringify({ objective, cycle, allowed }) },
+        { role: "system", content: "Select the next safe tool for an autonomous agent. Return strict JSON: {\"tool\":string,\"input\":object,\"done\":boolean,\"summary\":string}. Choose only from allowed tools. In hybrid mode you may invoke an approved deterministic playbook via invoke_playbook. Never choose side-effectful tools outside policy. Prefer done=true when objective is satisfied." },
+        { role: "user", content: JSON.stringify({ objective, cycle, mode, allowed }) },
       ] as any,
       response_format: { type: "json_object" } as any,
     } as any);
@@ -124,11 +166,29 @@ async function llmPickTool(objective: string, cycle: number) {
     const parsed = JSON.parse(raw);
     const name = String(parsed.tool || "");
     if (parsed.done === true) return { done: true, summary: String(parsed.summary || "completed"), name: "", input: {} };
-    if (!SAFE_TOOLS.has(name)) return { ...pickSafeTool(objective), reason: "invalid_tool_fallback" };
+    if (!allowedNames.has(name)) return { ...pickSafeTool(objective, mode), reason: "invalid_tool_fallback" };
     return { name, input: (parsed.input && typeof parsed.input === "object") ? parsed.input : {}, reason: "llm" };
   } catch {
-    return { ...pickSafeTool(objective), reason: "llm_error_fallback" };
+    return { ...pickSafeTool(objective, mode, meta), reason: "llm_error_fallback" };
   }
+}
+
+export async function resumeAgentRunAfterWorkflow(args: { userId: string; agentRunId: string; workflowRunId: string }) {
+  const [run] = await getDb().select().from(agentRuns).where(and(eq(agentRuns.id, args.agentRunId), eq(agentRuns.userId, args.userId))).limit(1);
+  if (!run) return null;
+  if (terminal(run.status)) return run;
+  const meta = (run.metadata && typeof run.metadata === 'object') ? { ...(run.metadata as any) } : {};
+  if (String(meta.waitingWorkflowRunId || '') !== args.workflowRunId) return run;
+  const [wf] = await getDb().select().from(workflowRuns).where(and(eq(workflowRuns.id, args.workflowRunId), eq(workflowRuns.userId, args.userId))).limit(1);
+  if (!wf) return run;
+  const nextMeta = { ...meta, waitingWorkflowRunId: null, lastWorkflowRunId: wf.id, lastWorkflowStatus: wf.status, lastWorkflowResult: wf.result ?? null, lastWorkflowError: wf.error ?? null };
+  const [updated] = await getDb().update(agentRuns).set({ status: 'queued', updatedAt: now(), metadata: nextMeta as any, lastError: null } as any)
+    .where(and(eq(agentRuns.id, run.id), eq(agentRuns.userId, args.userId), eq(agentRuns.status, 'waiting_workflow'))).returning();
+  if (updated) {
+    await addAgentRunEvent(run.id, args.userId, 'run.resumed_from_workflow', { workflowRunId: wf.id, workflowStatus: wf.status, workflowError: wf.error ?? null }, run.currentCycle);
+    await enqueueJob({ userId: args.userId, kind: 'agent.run', payload: { runId: run.id }, idempotencyKey: `agent_run:${run.id}:resume:wf:${wf.id}:${wf.status}:${wf.updatedAt?.toISOString?.() || Date.now()}`, maxAttempts: 3 });
+  }
+  return updated || run;
 }
 
 export async function processAgentRun(runId: string, workerId: string) {
@@ -138,7 +198,7 @@ export async function processAgentRun(runId: string, workerId: string) {
     .set({ status: "running", startedAt: sql`coalesce(${agentRuns.startedAt}, now())`, updatedAt: now(), lastError: null } as any)
     .where(and(
       eq(agentRuns.id, runId),
-      sql`${agentRuns.status} not in ('completed','failed','cancelled','blocked','waiting_approval','waiting_input')`,
+      sql`${agentRuns.status} not in ('completed','failed','cancelled','blocked','waiting_approval','waiting_input','waiting_workflow')`,
       sql`(${agentRuns.status} in ('queued','planning','retrying') or (${agentRuns.status} = 'running' and ${agentRuns.updatedAt} < ${staleBefore}))`
     ))
     .returning();
@@ -146,6 +206,7 @@ export async function processAgentRun(runId: string, workerId: string) {
   const run = claimed;
   const [latest] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId)).limit(1);
   if (latest && terminal(latest.status)) return latest;
+  if (latest?.status === 'waiting_workflow') return latest;
   const cycleNo = (run.currentCycle ?? 0) + 1;
   if (cycleNo > (run.maxCycles ?? 8)) {
     await db.update(agentRuns).set({ status: "blocked", lastError: "max_cycles_exceeded", finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
@@ -166,14 +227,14 @@ export async function processAgentRun(runId: string, workerId: string) {
   }
 
   await addAgentRunEvent(runId, run.userId, "cycle.started", { cycleNo, workerId }, cycleNo);
-  const decision: any = await llmPickTool(run.objective, cycleNo);
+  const decision: any = await llmPickTool(run.objective, cycleNo, String(run.mode || 'autonomous'), asObj((run as any).metadata));
   if (decision.done) {
     await db.update(agentRuns).set({ status: "completed", currentCycle: cycleNo, result: { summary: decision.summary || "completed" }, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
     await addAgentRunEvent(runId, run.userId, "run.completed", { summary: decision.summary || "completed" }, cycleNo);
     return await getOwnedAgentRun(run.userId, runId);
   }
 
-  const tool = String(decision.name);
+  const tool: string = String(decision.name);
   const input = (decision.input && typeof decision.input === "object") ? decision.input : {};
   const idempotencyKey = `ar:${runId}:${cycleNo}:1`;
   const [cycle] = await db.insert(agentRunCycles).values({
@@ -190,14 +251,50 @@ export async function processAgentRun(runId: string, workerId: string) {
     // fall through to completion/next-step decision using persisted state
   } else {
     try {
-      const result = await executeAgentTool({ userId: run.userId, name: tool, input, idempotencyKey });
+      let result: any;
+      if (tool === 'invoke_playbook') {
+        if (String(run.mode) !== 'hybrid') throw new Error('invoke_playbook is only allowed for hybrid runs');
+        const playbookId = String((input as any).playbookId || '').trim();
+        if (!playbookId) throw new Error('invoke_playbook requires playbookId');
+        const out = await startWorkflowRun({ userId: run.userId, playbookId, version: typeof (input as any).version === 'number' ? (input as any).version : undefined, input: { ...(asObj((input as any).input)), executionMode: 'hybrid', parentAgentRunId: runId, objective: run.objective }, idempotencyKey: `agent_run:${runId}:wf:${playbookId}:${cycleNo}` });
+        result = { ok: true, tool, status: 'workflow_started', workflowRunId: out.run.id, workflowStatus: out.run.status, playbookId, version: out.run.playbookVersion, created: out.created, waiting: !['succeeded','failed','cancelled'].includes(String(out.run.status)) };
+      } else if (tool === 'get_workflow_run') {
+        const workflowRunId = String((input as any).workflowRunId || (run.metadata as any)?.lastWorkflowRunId || '').trim();
+        if (!workflowRunId) throw new Error('get_workflow_run requires workflowRunId');
+        const [wf] = await db.select().from(workflowRuns).where(and(eq(workflowRuns.id, workflowRunId), eq(workflowRuns.userId, run.userId))).limit(1);
+        if (!wf) throw new Error('workflow run not found');
+        result = { ok: true, tool, status: wf.status, workflowRunId: wf.id, workflowStatus: wf.status, playbookId: wf.playbookId, playbookVersion: wf.playbookVersion, result: wf.result ?? null, error: wf.error ?? null, currentStepId: wf.currentStepId ?? null };
+      } else {
+        result = await executeAgentTool({ userId: run.userId, name: tool, input, idempotencyKey });
+      }
       await db.update(agentRunCycles).set({ status: "completed", toolRunId: (result as any).runId || null, observation: result as any, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRunCycles.id, existingCycle.id));
-      await db.update(agentRuns).set({ currentCycle: cycleNo, toolCalls: (run.toolCalls ?? 0) + 1, updatedAt: now(), lastError: null } as any).where(eq(agentRuns.id, runId));
-      await addAgentRunEvent(runId, run.userId, "cycle.completed", { cycleNo, tool, runId: (result as any).runId || null, status: (result as any).status || "completed" }, cycleNo);
+      const metaPatch: any = { ...(run.metadata as any || {}) };
+      if ((result as any)?.workflowRunId) {
+        metaPatch.lastWorkflowRunId = (result as any).workflowRunId;
+        metaPatch.lastWorkflowStatus = (result as any).workflowStatus || (result as any).status || null;
+      }
+      if (tool === 'invoke_playbook' && (result as any)?.workflowRunId && (result as any)?.waiting) {
+        metaPatch.waitingWorkflowRunId = (result as any).workflowRunId;
+        await db.update(agentRuns).set({ currentCycle: cycleNo, toolCalls: (run.toolCalls ?? 0) + 1, updatedAt: now(), lastError: null, status: 'waiting_workflow', metadata: metaPatch } as any).where(eq(agentRuns.id, runId));
+        await addAgentRunEvent(runId, run.userId, "cycle.completed", { cycleNo, tool, workflowRunId: (result as any).workflowRunId, workflowStatus: (result as any).workflowStatus }, cycleNo);
+        await addAgentRunEvent(runId, run.userId, "run.waiting_workflow", { workflowRunId: (result as any).workflowRunId, workflowStatus: (result as any).workflowStatus }, cycleNo);
+        return await getOwnedAgentRun(run.userId, runId);
+      }
+      await db.update(agentRuns).set({ currentCycle: cycleNo, toolCalls: (run.toolCalls ?? 0) + 1, updatedAt: now(), lastError: null, metadata: metaPatch } as any).where(eq(agentRuns.id, runId));
+      await addAgentRunEvent(runId, run.userId, "cycle.completed", { cycleNo, tool, runId: (result as any).runId || null, status: (result as any).status || "completed", workflowRunId: (result as any).workflowRunId || null }, cycleNo);
       advancedThisCall = true;
     } catch (err: any) {
       const msg = err?.message || String(err);
       await db.update(agentRunCycles).set({ status: "failed", error: msg, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRunCycles.id, existingCycle.id));
+      const wfId = String((run.metadata as any)?.lastWorkflowRunId || (input as any)?.workflowRunId || '');
+      const toolName = String(tool);
+      const canRecover = String(run.mode) === 'hybrid' && (toolName === 'invoke_playbook' || toolName === 'get_workflow_run' || !!wfId);
+      if (canRecover) {
+        await db.update(agentRuns).set({ currentCycle: cycleNo, toolCalls: (run.toolCalls ?? 0) + 1, updatedAt: now(), lastError: msg, status: 'queued', metadata: { ...(run.metadata as any || {}), lastWorkflowError: msg } as any } as any).where(eq(agentRuns.id, runId));
+        await addAgentRunEvent(runId, run.userId, "workflow.failed_returned", { cycleNo, tool, error: msg, workflowRunId: wfId || null }, cycleNo);
+        await enqueueJob({ userId: run.userId, kind: "agent.run", payload: { runId }, idempotencyKey: `agent_run:${runId}:recover:${cycleNo}:${wfId||'none'}`, maxAttempts: 3 });
+        return await getOwnedAgentRun(run.userId, runId);
+      }
       await db.update(agentRuns).set({ status: "failed", currentCycle: cycleNo, lastError: msg, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
       await addAgentRunEvent(runId, run.userId, "run.failed", { cycleNo, tool, error: msg }, cycleNo);
       return await getOwnedAgentRun(run.userId, runId);
@@ -206,12 +303,13 @@ export async function processAgentRun(runId: string, workerId: string) {
 
   const [fresh] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId)).limit(1);
   if (!fresh) return null;
-  if (terminal(fresh.status)) return fresh;
-  // First slice: complete after first successful read-only cycle unless objective clearly asks for multiple steps.
-  const multi = /\b(and then|then|after that|multi|two|three|steps)\b/i.test(fresh.objective);
-  if (!multi || (fresh.currentCycle ?? 0) >= 2) {
-    await db.update(agentRuns).set({ status: "completed", result: { summary: `Completed after ${fresh.currentCycle} cycle(s)`, lastTool: tool }, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
-    await addAgentRunEvent(runId, fresh.userId, "run.completed", { summary: `Completed after ${fresh.currentCycle} cycle(s)`, lastTool: tool }, fresh.currentCycle);
+  if (terminal(fresh.status) || fresh.status === 'waiting_workflow') return fresh;
+  // First slice/hybrid: complete after first successful cycle unless objective clearly asks for multiple steps, or hybrid follow-up is pending.
+  const multi = /\b(and then|then|after that|multi|two|three|steps|summarize|summary|handle outcome)\b/i.test(fresh.objective);
+  const waitingWorkflowDone = !!(fresh.metadata as any)?.lastWorkflowRunId && !(fresh.metadata as any)?.waitingWorkflowRunId;
+  if ((!multi && !waitingWorkflowDone) || (fresh.currentCycle ?? 0) >= (fresh.maxCycles ?? 8)) {
+    await db.update(agentRuns).set({ status: "completed", result: { summary: `Completed after ${fresh.currentCycle} cycle(s)`, lastTool: tool, workflowRunId: (fresh.metadata as any)?.lastWorkflowRunId ?? null, workflowStatus: (fresh.metadata as any)?.lastWorkflowStatus ?? null }, finishedAt: now(), updatedAt: now() } as any).where(eq(agentRuns.id, runId));
+    await addAgentRunEvent(runId, fresh.userId, "run.completed", { summary: `Completed after ${fresh.currentCycle} cycle(s)`, lastTool: tool, workflowRunId: (fresh.metadata as any)?.lastWorkflowRunId ?? null }, fresh.currentCycle);
     return await getOwnedAgentRun(fresh.userId, runId);
   }
   if (!advancedThisCall && (fresh.currentCycle ?? 0) !== cycleNo) return fresh;

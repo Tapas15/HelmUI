@@ -293,3 +293,12 @@
 
 
 
+
+### Workflow Step 7 (2026-12-12)
+- [x] `align Workflow Step 7 and implement Step 7 only` gate cleared (2026-12-12).
+- [x] Agent runtime hybrid integration (`apps/api/src/lib/agent-runtime.ts`): `waiting_workflow` status, explicit hybrid allowlist (`invoke_playbook`, `get_workflow_run`), workflow start -> waiting, structured workflow result follow-up, resume via `resumeAgentRunAfterWorkflow()`, cancel propagation to linked workflow.
+- [x] Workflow integration (`apps/api/src/lib/workflow-runs.ts`, `apps/api/src/routes/workflow-runs.ts`): terminal workflow states resume parent agent run; cancel route resumes parent agent.
+- [x] Agent route accepts `mode/source` (`apps/api/src/routes/agent.ts`).
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS.
+- [x] User approved Step 7 closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
+

@@ -451,6 +451,13 @@ export async function processWorkflowRun(runId: string, workerId: string) {
         await persistRun(runRow.id, runRow.userId, nextStates, { status: "failed", error: `Approval ${act.status}`, finishedAt: new Date(), currentStepId: waiting.id });
         await appendRunEvent(runRow.id, runRow.userId, "step.denied", { actionId: act.id, reason: `Approval ${act.status}`, recovered: true }, waiting.id);
         await appendRunEvent(runRow.id, runRow.userId, "run.failed", { error: `Approval ${act.status}`, stepId: waiting.id, recovered: true });
+        try {
+          const parentAgentRunId = String((asObj((runRow as any).input) as any).parentAgentRunId || "");
+          if (parentAgentRunId) {
+            const { resumeAgentRunAfterWorkflow } = await import("./agent-runtime.js");
+            await resumeAgentRunAfterWorkflow({ userId: runRow.userId, agentRunId: parentAgentRunId, workflowRunId: runRow.id });
+          }
+        } catch {}
         return { ok: false, status: "failed", error: `Approval ${act.status}` };
       } else {
         return { ok: true, skipped: true, status: "waiting_approval" };
@@ -510,12 +517,26 @@ export async function processWorkflowRun(runId: string, workerId: string) {
       await persistRun(run.id, run.userId, states, { status: "failed", currentStepId: step.id, error: msg, finishedAt: new Date() });
       await appendRunEvent(run.id, run.userId, "step.failed", { error: msg, idempotencyKey: stepIdempotencyKey }, step.id);
       await appendRunEvent(run.id, run.userId, "run.failed", { error: msg, stepId: step.id });
+      try {
+        const parentAgentRunId = String((asObj((run as any).input) as any).parentAgentRunId || "");
+        if (parentAgentRunId) {
+          const { resumeAgentRunAfterWorkflow } = await import("./agent-runtime.js");
+          await resumeAgentRunAfterWorkflow({ userId: run.userId, agentRunId: parentAgentRunId, workflowRunId: run.id });
+        }
+      } catch {}
       return { ok: false, status: "failed", error: msg };
     }
   }
   await persistRun(run.id, run.userId, states, { status: "succeeded", currentStepId: null, result: { ok: true, completedSteps: states.filter(s=>s.status==="succeeded").length }, finishedAt: new Date(), error: null });
   await appendRunEvent(run.id, run.userId, "run.succeeded", { completedSteps: states.filter(s=>s.status==="succeeded").length });
   try { await maybeAutoSaveRunAsDraftPlaybook({ ...run, status: "succeeded", stepStates: states } as any); } catch {}
+  try {
+    const parentAgentRunId = String((asObj((run as any).input) as any).parentAgentRunId || "");
+    if (parentAgentRunId) {
+      const { resumeAgentRunAfterWorkflow } = await import("./agent-runtime.js");
+      await resumeAgentRunAfterWorkflow({ userId: run.userId, agentRunId: parentAgentRunId, workflowRunId: run.id });
+    }
+  } catch {}
   return { ok: true, status: "succeeded" };
 }
 
