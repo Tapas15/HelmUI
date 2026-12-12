@@ -77,6 +77,7 @@ steps = (b.get('run',{}).get('stepStates') or [])
 s1 = next((x for x in steps if x.get('id')=='s1'),{})
 s3 = next((x for x in steps if x.get('id')=='s3'),{})
 ok('step 1 succeeded', s1.get('status')=='succeeded', f'{s1.get("status")}')
+ok('step 1 contract fields', bool(s1.get('startedAt')) and bool(s1.get('finishedAt')) and s1.get('input')=={'tool':'list_goals','input':{}} and s1.get('tool')=='list_goals' and isinstance(s1.get('idempotencyKey'),str) and s1.get('idempotencyKey','').startswith('wfr:'), f"start={s1.get('startedAt')} end={s1.get('finishedAt')} tool={s1.get('tool')} idem={s1.get('idempotencyKey')}")
 ok('approval step waiting', s3.get('status')=='waiting_approval' and bool(s3.get('actionId')), f'status={s3.get("status")} action={s3.get("actionId")}')
 
 # SSE events replay (read partial stream then close)
