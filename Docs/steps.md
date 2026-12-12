@@ -880,7 +880,7 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Agent tool discovery (read-only): `procedure_skills_list`, `procedure_skill_view` in `apps/api/src/routes/agent-tools.ts`.
 - [x] Evidence: API build PASS; migration applied; harness `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS.
 
-### Workflow Step 7 â€” Hybrid integration (CODE COMPLETE, harness PASS; physical/user sign-off pending)
+### Workflow Step 7 — Hybrid integration (COMPLETE, user-approved 2026-12-12; accepted gaps)
 > Gate cleared by explicit alignment ("align Workflow Step 7 and implement Step 7 only"). Extends existing agent runtime + workflow runner (no parallel engine).
 
 - [x] Agent runtime: hybrid mode (invoke_playbook, get_workflow_run) with explicit allowlist; agent enters waiting_workflow on workflow start and persists workflow linkage in metadata.
@@ -890,4 +890,5 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Evidence: 
 px --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false PASS (exit 0). payload_api/workflow_step7/agent_workflow_harness.mjs 14/14 PASS (waiting_workflow, workflow completion, agent resume/complete, wait+resume events, step-run persistence, cancel propagation, duplicate workflow delivery safe).
 - [x] User approved closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
+
 

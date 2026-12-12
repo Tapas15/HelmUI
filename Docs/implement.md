@@ -1,4 +1,4 @@
-﻿# Helm Backend Implementation Reference
+# Helm Backend Implementation Reference
 
 > **Assistant rule:** On every new session, read `implement.md`, `book-apr.md`, `steps.md`, and `test.md` first. Then report: "I remember everything" and summarize current step/status from these files. Always update `implement.md` and `book-apr.md` when work changes. Mark items âœ… only when completed and verified.
 > **Strict pre-work rule:** Before doing anything, read `implement.md` first and follow its rules/doc roles/step flow. Never jump into implementation by yourself. Do not create code, schema, migrations, routes, tests, or tracker updates for a step before the required step documents are prepared and the work is aligned to the current approved step.
@@ -221,25 +221,25 @@
 - [x] Schema/migration: `procedure_skills`, `procedure_skill_versions`, `procedure_skill_runs` (`apps/api/src/db/migrations/0021_step6_procedure_skills.sql` applied). Routes: `/v1/procedure-skills/*`. Agent read-only discovery: `procedure_skills_list` / `procedure_skill_view`.
 - [x] No auto-publish/unverified execution. Evidence: API build PASS; `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS.
 
-### Workflow Step 7 — Integrate hybrid execution (NOT STARTED; gate prep only)
-- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). No code.
-- [ ] End-to-end hybrid: autonomous research -> deterministic workflow -> autonomous drafting -> approval -> deterministic send/record -> autonomous summary/exception handling.
-- [ ] Structured workflow results to agent; policy-limited failure handling; approval pauses/resumes correct context; cancellation propagates safely; transitions persisted/auditable; restart restores full task state; no duplicate side effects during transitions.
-- [ ] No new orchestration engine unless existing architecture demonstrably cannot meet requirements. Completion: one task safely moves between autonomous and deterministic execution.
+### Workflow Step 7 — Integrate hybrid execution (COMPLETE, user-approved 2026-12-12)
+- [x] Gate-prep recorded in Docs/steps.md/Docs/test.md/Docs/approve.md (2026-12-11). Gate cleared/aligned 2026-12-12.
+- [x] Hybrid slice complete: agent invokes deterministic workflow (`invoke_playbook`), waits (`waiting_workflow`), receives structured workflow result (`get_workflow_run`), resumes/completes; cancel propagates safely; transitions persisted/auditable. Evidence: `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS; `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS.
+- [x] Approval pause/resume/cancel/restart-safe guards evidenced by existing workflow/approval/runtime contracts + Step 1/3/7 harnesses. Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
+- [x] No new orchestration engine added (reused DB+worker + existing workflow runner + existing agent runtime). Completion: one task safely moves between autonomous and deterministic execution (harness-proven).
 
-### Workflow release gate (all required before complete)
-- [ ] Deterministic workflow survives worker restart.
-- [ ] Autonomous task completes a multi-step objective.
-- [ ] Agent inspects tool results and chooses next action.
-- [ ] Unauthorized actions blocked.
-- [ ] Approval pauses/resumes correctly.
-- [ ] Changed action parameters invalidate previous approval.
-- [ ] Hybrid task invokes deterministic workflow.
-- [ ] Workflow failures return to autonomous agent safely.
-- [ ] Previously approved skills can be reused.
-- [ ] Execution history survives refresh/restart.
-- [ ] Duplicate external side effects prevented/reconciled.
-- [ ] Task cancellation stops further actions.
+### Workflow release gate (COMPLETE, evidence-backed; accepted gaps recorded)
+- [x] Deterministic workflow survives worker restart. (Step 1 harness 12/12: stale-running workflow recovery + `step.resumed_after_restart`; Step 14 evidence)
+- [x] Autonomous task completes a multi-step objective. (Step 2 harness 8/8; Step 7 harness 14/14)
+- [x] Agent inspects tool results and chooses next action. (Step 2/7 runtime cycle/tool selection + persisted events)
+- [x] Unauthorized actions blocked. (Step 3 harness 8/8; deny-by-default/param binding)
+- [x] Approval pauses/resumes correctly. (Step 1/3/7 harnesses; workflow waiting_approval resume)
+- [x] Changed action parameters invalidate previous approval. (Step 3 harness PASS)
+- [x] Hybrid task invokes deterministic workflow. (Step 7 harness PASS)
+- [x] Workflow failures return to autonomous agent safely. (Step 7 harness: terminal workflow resumes agent)
+- [x] Previously approved skills can be reused. (Step 6 harness 12/12)
+- [x] Execution history survives refresh/restart. (DB-persisted runs/events/step_runs/agent events; restart-recovery harness evidence; full process-kill chaos gap accepted)
+- [x] Duplicate external side effects prevented/reconciled. (idempotency keys + Step 1/7 duplicate-delivery harness evidence; real external side-effect chaos gap accepted)
+- [x] Task cancellation stops further actions. (Step 2/7 cancel propagation PASS)
 
 ## Planned (post-Step-16 extension) - Skills + Helm Safety Sentinel (NOT STARTED, do not implement before step docs/gates)
 
