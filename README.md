@@ -364,6 +364,37 @@ Expected when configured: `configured:true` with your selected `model`/`provider
 
 > **Status legend:** âœ… Done/Signed off &nbsp;|&nbsp; ðŸŸ¡ In progress/Partial &nbsp;|&nbsp; â¬œ Planned &nbsp;|&nbsp; ðŸ”’ Approval-gated
 
+### Corrected Workflow Execution (Steps 13-16)
+
+```mermaid
+flowchart TD
+  U["User"] -->|"task / request"| CHAT["Chat"]
+  U -->|"build / edit / start / approve"| RF["React Flow UI<br/>Playbook + Version<br/>(definition + view only)"]
+
+  CHAT -->|"match or start workflow"| START
+  RF -->|"save version / start run"| START["Create Workflow Run<br/>DB: queued + step states<br/>idempotency key per step"]
+
+  START --> W["Worker / Deterministic Runner<br/>(DB + jobs)"]
+  W --> S["Execute next pending step<br/>persist input, tool/action, output,<br/>status, error, timestamps, idempotency key"]
+  S --> D{"Approval needed?"}
+
+  D -- "no" --> OK{"Step succeeded?"}
+  OK -- "yes" --> N{"More steps?"}
+  N -- "yes" --> W
+  N -- "no" --> DONE["Run succeeded<br/>history / events / evidence in DB"]
+  OK -- "no" --> FAIL["Run failed<br/>error recorded"]
+
+  D -- "yes" --> A["Create or reuse Action<br/>awaiting_review"]
+  A --> P["Run waiting_approval<br/>(paused)"]
+  P --> DEC{"User decision"}
+  DEC -- "approve" --> EX["Execute action once<br/>(idempotency key)"]
+  EX --> RESUME["Resume same run<br/>same pending step"]
+  RESUME --> W
+  DEC -- "deny / cancel" --> DENIED["Run failed / cancelled<br/>audit recorded"]
+
+  DONE --> DRAFT["Optional: save as draft<br/>Playbook Version<br/>(explicit publish only)"]
+```
+
 ### 1) System Architecture Map
 
 ```mermaid
