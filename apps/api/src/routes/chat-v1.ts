@@ -1,10 +1,11 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { resolveOwnedThread } from "../lib/thread-access.js";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, agentIdentities, browserSessionEvents, browserSessions, chatRunEvents, chatRuns, threadMessages, threads } from "../db/schema.js";
 import { newId } from "../lib/ids.js";
 import { env, aiConfig } from "../config/env.js";
 import OpenAI from "openai";
@@ -12,8 +13,9 @@ import { workerFetch } from "../lib/browser-worker.js";
 import { kdeControl } from "../lib/kde-control.js";
 import { computeActionHash } from "./actions.js";
 import { executeAgentTool, listAgentToolManifests, agentToolNames as registryToolNames } from "./agent-tools.js";
-import { ensureAutoRecording } from "../lib/auto-record.js";
+import { captureAutoBrowserAction, ensureAutoRecording } from "../lib/auto-record.js";
 import { cacheGet, cacheSet, cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
+import { chatResponseCacheGet, chatResponseCacheKey, chatResponseCacheSet } from "../lib/chat-response-cache.js";
 import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
 import { playbookVersions, playbooks } from "../db/schema.js";
 import { startWorkflowRun, getOwnedRun, runDto, getOwnedPlaybook } from "../lib/workflow-runs.js";
@@ -36,7 +38,7 @@ function bufferEvent(runId: string, id: number, event: string, data: unknown) {
 }
 
 async function assertThread(userId: string, threadId: string) {
-  const [thread] = await getDb().select().from(threads).where(and(eq(threads.id, threadId), eq(threads.userId, userId))).limit(1);
+  const thread = await resolveOwnedThread(userId, threadId);
   if (!thread) throw new AppError({ code: "not_found", message: "Thread not found", status: 404, retryable: false });
   return thread;
 }
@@ -115,6 +117,7 @@ const uiToolDefs: any[] = [
   { type:"function", function:{ name:"show_chart_card", description:"Render a simple bar/line chart.", parameters:{ type:"object", properties:{ title:{type:"string"}, chartType:{type:"string",enum:["bar","line"]}, labels:{type:"array",items:{type:"string"}}, values:{type:"array",items:{type:"number"}} }, required:["labels","values"] } } },
   { type:"function", function:{ name:"show_progress_card", description:"Render progress indicator.", parameters:{ type:"object", properties:{ title:{type:"string"}, value:{type:"number"}, max:{type:"number"}, status:{type:"string"}, detail:{type:"string"} }, required:["title","value"] } } },
   { type:"function", function:{ name:"open_browser_session", description:"Open a real browser/desktop session and render live interactive browser preview card. Uses selected mode.", parameters:{ type:"object", properties:{ url:{type:"string"}, mode:{type:"string",enum:["browser","desktop"]}, title:{type:"string"} }, required:["url"] } } },
+  { type:"function", function:{ name:"browser_action", description:"Run a deterministic Playwright browser action in an existing browser session (brs_*). Use after open_browser_session. Supports navigate/click/text/key/scroll/wait/select/navigate_back/navigate_forward/screenshot/read. Actions are recorded for workflow draft.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["navigate","click","text","key","scroll","wait","select","navigate_back","navigate_forward","screenshot","read"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, ms:{type:"number"}, selector:{type:"string"}, value:{type:"string"} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_action", description:"Run a deterministic desktop action in an existing desktop session. Primary for agent-desktop semantic control; falls back to KDE primitives. Use snapshot via agent_desktop args ['snapshot','-i','--compact'] then act on refs, then verify.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, type:{type:"string",enum:["open_url","click","type","key","scroll","wait","screenshot","move","drag","wait_for","observe","launch","bash","clipboard_get","clipboard_set","window_focus","windows","agent_desktop"]}, url:{type:"string"}, x:{type:"number"}, y:{type:"number"}, from_x:{type:"number"}, from_y:{type:"number"}, to_x:{type:"number"}, to_y:{type:"number"}, text:{type:"string"}, key:{type:"string"}, deltaY:{type:"number"}, seconds:{type:"number"}, ms:{type:"number"}, command:{type:"string"}, timeout:{type:"number"}, name:{type:"string"}, contains:{type:"string"}, args:{type:"array",items:{type:["string","number"]}}, mode:{type:"string",enum:["auto","session","fresh"]} }, required:["sessionId","type"] } } },
   { type:"function", function:{ name:"desktop_workflow", description:"Create/manage a deterministic desktop workflow recording (screenshots + optional video) for the active desktop session.", parameters:{ type:"object", properties:{ sessionId:{type:"string"}, op:{type:"string",enum:["start","step","stop","status","list"]}, name:{type:"string"}, label:{type:"string"}, note:{type:"string"}, video:{type:"boolean"}, fps:{type:"number"} }, required:["sessionId","op"] } } },
   { type:"function", function:{ name:"create_approval_action", description:"Create a backend approval action and render approval card. Sensitive/external actions must use this.", parameters:{ type:"object", properties:{ title:{type:"string"}, kind:{type:"string",enum:["email.send","calendar.create","calendar.update","calendar.delete"]}, data:{type:"object"} }, required:["title","kind","data"] } } },
@@ -151,6 +154,62 @@ async function executeUiTool(name: string, args: any, ctx: { userId: string; thr
     if (session) cards.push({ type:"browser", browserId: session.id });
     if (/chart|graph|plot/i.test(raw)) cards.push({ type:"ui", card:{ kind:"chart", title:"Chart", chartType:"bar", labels:["A","B","C","D"], values:[12,19,7,15] } });
     return { cards, result: { ok:true, sessionId: session?.id, mode, url } };
+  }
+  else if (name === "browser_action") {
+    const sessionId = String(args.sessionId || "").trim();
+    const type = String(args.type || "").trim();
+    if (!sessionId || !type) throw new Error("sessionId and type are required");
+    const [session] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.id, sessionId), eq(browserSessions.userId, ctx.userId))).limit(1);
+    if (!session) throw new Error("Browser session not found");
+    if (session.mode !== "browser") throw new Error("browser_action requires a Playwright browser session (brs_*)");
+    if (session.controlState === "human" || session.status === "human_control") {
+      return { cards, result: { ok:false, error: { code:"human_control", message:"Session is under human control" } } };
+    }
+    const inputTypes = new Set(["click","text","key","scroll","wait","select","navigate_back","navigate_forward"]);
+    let wf: any;
+    if (type === "navigate") {
+      const url = String(args.url || "").trim();
+      if (!/^https?:\/\//i.test(url)) throw new Error("navigate requires http(s) url");
+      wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/navigate`, { method: "POST", body: JSON.stringify({ url }) });
+      if (wf.ok) {
+        const ws: any = (wf.body as any).session || {};
+        await getDb().update(browserSessions).set({ url: ws.url || url, title: ws.title || session.title, status: ws.status || "active", updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
+        await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "navigated", title: "Navigated", detail: ws.url || url, metadata: { actor: "agent" }, createdAt: new Date() });
+        try { await captureAutoBrowserAction({ userId: ctx.userId, sessionId, action: { action: "navigate", url }, result: wf.body, ok: true }); } catch {}
+      }
+    } else if (inputTypes.has(type)) {
+      const body: any = { type, actor: "agent" };
+      for (const k of ["x","y","text","key","deltaY","ms","selector","value","url"]) if ((args as any)[k] !== undefined) body[k] = (args as any)[k];
+      wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/input`, { method: "POST", body: JSON.stringify(body) });
+      if (wf.ok) {
+        const ws: any = (wf.body as any).session || {};
+        await getDb().update(browserSessions).set({ url: ws.url || session.url, title: ws.title || session.title, status: ws.status || session.status, updatedAt: new Date(), lastError: null }).where(eq(browserSessions.id, sessionId));
+        await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "input", title: "Input applied", detail: type, metadata: { input: body, actor: "agent" }, createdAt: new Date() });
+        try { await captureAutoBrowserAction({ userId: ctx.userId, sessionId, action: { action: type, ...body }, result: wf.body, ok: true }); } catch {}
+      }
+    } else if (type === "screenshot") {
+      wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/screenshot`);
+      if (wf.ok) {
+        await getDb().insert(browserSessionEvents).values({ id: newId("bse"), sessionId, userId: ctx.userId, kind: "screenshot", title: "Screenshot captured", detail: undefined, metadata: { actor: "agent" }, createdAt: new Date() });
+        try { await captureAutoBrowserAction({ userId: ctx.userId, sessionId, action: { action: "screenshot" }, result: { ok: true, contentType: (wf as any).contentType || "image/png" }, ok: true }); } catch {}
+      }
+    } else if (type === "read") {
+      wf = await workerFetch(`/sessions/${encodeURIComponent(sessionId)}/read`);
+    } else {
+      throw new Error("Unsupported browser action");
+    }
+    if (!wf.ok) {
+      const err = (wf.body as any)?.error || { code: "browser_action_failed", message: "Browser action failed", retryable: true };
+      await getDb().update(browserSessions).set({ status: "error", lastError: err, updatedAt: new Date() }).where(eq(browserSessions.id, sessionId));
+      return { cards, result: { ok:false, sessionId, type, error: err } };
+    }
+    if (type === "screenshot") return { cards, result: { ok:true, sessionId, type, contentType: (wf as any).contentType || "image/png", bytes: Buffer.isBuffer(wf.body) ? (wf.body as Buffer).length : undefined } };
+    if (type === "read") {
+      const body = (wf.body && typeof wf.body === "object") ? (wf.body as any) : {};
+      const text = String(body.text || body.content || JSON.stringify(body)).slice(0, 8000);
+      return { cards, result: { ok:true, sessionId, type, page: { url: body.url, title: body.title }, text } };
+    }
+    return { cards, result: { ok:true, sessionId, type, session: (wf.body as any)?.session ?? null } };
   }
   else if (name === "desktop_action") {
     const sessionId = String(args.sessionId || "").trim();
@@ -477,6 +536,28 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
     }
 
+    const cacheKey = chatResponseCacheKey(userId, body.prompt, (body.computeMode === "desktop" ? "desktop" : "browser"));
+    const cachedSafe = chatResponseCacheGet<{ text: string; cards: any[] }>(cacheKey);
+    if (cachedSafe && typeof cachedSafe.text === "string") {
+      const text = cachedSafe.text;
+      const cachedCards = Array.isArray(cachedSafe.cards) ? cachedSafe.cards : [];
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
+        for (const card of cachedCards) await pushCard(card);
+        await finalize("succeeded", text);
+        emit("message.completed", { runId, assistantMessageId, text, cards: cachedCards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      for (const card of cachedCards) cards.push(card);
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards: cachedCards } });
+    }
+
     if (!aiConfig.apiKey) {
       const text = `I received your request: ${body.prompt}\n\nAI provider is not configured on the backend, so this is a persisted scripted response.`;
       if (wantsStream) {
@@ -498,7 +579,8 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
             await new Promise((resolve) => setTimeout(resolve, 60));
           }
           await finalize("succeeded", text);
-          emit("message.completed", { runId, assistantMessageId, text });
+          chatResponseCacheSet(cacheKey, { text, cards: [] }, 120_000);
+          emit("message.completed", { runId, assistantMessageId, text, cards: [] });
           emit("run.completed", { runId, status: "succeeded" });
         } catch (err) {
           if (controllerAborted(err) || controller.signal.aborted) {
@@ -511,8 +593,20 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         return res.end();
       }
       await finalize("succeeded", text);
-      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text } });
+      chatResponseCacheSet(cacheKey, { text, cards: [] }, 120_000);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards: [] } });
     }
+
+    const identity = (await getDb().select().from(agentIdentities).where(eq(agentIdentities.userId, userId)).limit(1))[0];
+    const agentName = String(identity?.name || "Helm").trim() || "Helm";
+    const agentTone = String((identity as any)?.tone || "warm").trim() || "warm";
+    const agentPov = String((identity as any)?.pov || "").trim();
+    const systemPrompt = [
+      `You are ${agentName}, the user's personal AI assistant in Helm.`,
+      `Tone: ${agentTone}.`,
+      agentPov ? `Point of view / personality instructions: ${agentPov}` : "",
+      "Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For Playwright browser sessions (brs_*) use browser_action to navigate/click/type/key/scroll/wait/select/read/screenshot in sequence. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results.",
+    ].filter(Boolean).join(" ");
 
     if (wantsStream) {
       res.setHeader("Content-Type", "text/event-stream");
@@ -526,11 +620,12 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       .where(and(eq(threadMessages.threadId, body.threadId), eq(threadMessages.userId, userId)))
       .orderBy(desc(threadMessages.createdAt)).limit(20);
     const messages: any[] = [
-      { role: "system", content: "You are Helm assistant. Use tools when they match the request. Step 11 real task tools (execute directly when asked): create_goal, list_goals, list_tasks, read_email, search_email, draft_email, remember, open_screen. propose_event creates an approval-gated calendar action (no direct calendar mutation) and you must say approval is required. track_website is not implemented. For UI cards use show_* tools. For browser/desktop requests call open_browser_session. For desktop control use desktop_action/desktop_workflow. For sensitive/external actions also use create_approval_action when appropriate; never claim external side effects are done without approval flow. Keep text concise and report actual tool results." },
+      { role: "system", content: systemPrompt },
       ...history.reverse().filter(m => m.role === "user" || m.role === "assistant").map(m => ({ role: m.role as "user" | "assistant", content: m.text })),
     ];
-    const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser"|"desktop";
+    const computeMode = (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop";
     // full declared above
+    let hadToolCalls = false;
     for (let round = 0; round < 5; round++) {
       const completion = await openai.chat.completions.create({ model: aiConfig.model, messages, tools: uiToolDefs, tool_choice: "auto" }, { signal: controller.signal });
       const msg: any = completion.choices[0]?.message || {};
@@ -540,7 +635,7 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
           let args: any = {};
           try { args = JSON.parse(tc.function?.arguments || "{}"); } catch {}
           try {
-            const out = await executeUiTool(tc.function?.name || "", args, { userId, threadId: body.threadId, computeMode });
+            const out = await executeUiTool(tc.function?.name || "", args, { userId, threadId: body.threadId, computeMode: (body.computeMode === "desktop" ? "desktop" : "browser") as "browser" | "desktop" });
             for (const card of out.cards || []) await pushCard(card);
             messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(out.result || { ok:true }) });
           } catch (e:any) {
@@ -553,13 +648,15 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (full) { await persistMessageState(full); if (wantsStream) emit("message.delta", { runId, assistantMessageId, delta: full }); }
       break;
     }
-    await finalize("succeeded", full || (cards.length ? "Rendered interactive UI." : "Done."));
+    const finalText = full || (cards.length ? "Rendered interactive UI." : "Done.");
+    await finalize("succeeded", finalText);
+    if (!hadToolCalls && cards.length === 0) chatResponseCacheSet(cacheKey, { text: finalText, cards: [] }, 120_000);
     if (wantsStream) {
-      sse(res, "message.completed", { runId, assistantMessageId, text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards });
+      sse(res, "message.completed", { runId, assistantMessageId, text: finalText, cards });
       emit("run.completed", { runId, status: "succeeded" });
       return res.end();
     }
-    return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: full || (cards.length ? "Rendered interactive UI." : "Done."), cards } });
+    return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text: finalText, cards } });
   } catch (err) {
     if (controllerAborted(err)) {
       if (String(req.headers.accept || "").includes("text/event-stream")) return res.end();
@@ -618,6 +715,15 @@ chatV1Router.get("/runs/:runId", requireAuth, async (req, res, next) => {
     return res.end();
   } catch (err) { next(err); }
 });
+
+
+
+
+
+
+
+
+
 
 
 

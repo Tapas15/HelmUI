@@ -24,35 +24,85 @@ function TaskCardInline({ taskId }: { taskId: string }) {
 function BrowserCardInline({ browserId }: { browserId: string }) {
   const { workspace, open, controlBrowser } = useStore();
   const [shot, setShot] = useState(0);
+  const [live, setLive] = useState<'connecting' | 'live' | 'fallback'>('connecting');
   const [showDesktopLive, setShowDesktopLive] = useState(false);
+  const [typeText, setTypeText] = useState('');
+  const imgRef = useRef<HTMLImageElement>(null);
   const b = workspace.browsers.find((x) => x.id === browserId) || workspace.browsers[0];
+  const desktop = !!b && b.mode === 'desktop';
+  const controlling = !!b && (b.controlState === 'human' || b.status === 'human_control');
+  const shotUrl = b ? (desktop
+    ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`
+    : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`) : '';
+  useEffect(() => {
+    if (!b || b.status === 'closed' || b.mode === 'desktop') return;
+    let es: EventSource | null = null;
+    let closed = false;
+    try {
+      es = new EventSource(`/v1/browser/sessions/${encodeURIComponent(b.id)}/live`);
+      es.addEventListener('frame', (ev: MessageEvent) => {
+        try {
+          const payload = JSON.parse(String(ev.data || '{}'));
+          if (payload?.data && imgRef.current) {
+            imgRef.current.src = `data:image/jpeg;base64,${payload.data}`;
+            imgRef.current.style.opacity = '1';
+            setLive((s) => (s === 'live' ? s : 'live'));
+          }
+        } catch {}
+      });
+      es.addEventListener('ready', () => { if (!closed) setLive((s) => (s === 'fallback' ? s : 'connecting')); });
+      es.onerror = () => { if (closed) return; setLive('fallback'); try { es?.close(); } catch {} es = null; };
+    } catch { setLive('fallback'); }
+    return () => { closed = true; try { es?.close(); } catch {} };
+  }, [b?.id, b?.status, b?.mode]);
   useEffect(() => {
     if (!b || b.status === 'closed') return;
     if (b.mode === 'desktop' && (showDesktopLive || b.controlState === 'human' || b.status === 'human_control')) return;
+    if (b.mode !== 'desktop' && live !== 'fallback') return;
     const t = setInterval(() => setShot(s => s + 1), 3000);
     return () => clearInterval(t);
-  }, [b?.id, b?.status, b?.mode, b?.controlState, showDesktopLive]);
+  }, [b?.id, b?.status, b?.mode, b?.controlState, showDesktopLive, live]);
+  useEffect(() => {
+    if (!imgRef.current) return;
+    if (desktop || live === 'fallback' || !imgRef.current.src.startsWith('data:image/jpeg;base64,')) imgRef.current.src = shotUrl;
+  }, [shotUrl, desktop, live]);
   if (!b) return null;
-  const desktop = b.mode === 'desktop';
-  const controlling = b.controlState === 'human' || b.status === 'human_control';
   const liveDesktop = desktop && (showDesktopLive || controlling);
-  const shotUrl = desktop
-    ? `/v1/computer/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`
-    : `/v1/browser/sessions/${encodeURIComponent(b.id)}/screenshot?t=${shot}`;
+  const viewSrc = shotUrl;
+  async function sendBrowserInput(body: Record<string, unknown>) {
+    if (!b || desktop) return;
+    try {
+      await fetch(`/v1/browser/sessions/${encodeURIComponent(b.id)}/input`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, actor: 'human' }),
+      });
+    } catch {}
+  }
+  function mapPoint(e: any) {
+    const img = imgRef.current; if (!img) return null;
+    const rect = img.getBoundingClientRect();
+    const nw = img.naturalWidth || 1280; const nh = img.naturalHeight || 800;
+    const x = Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * nw);
+    const y = Math.round(((e.clientY - rect.top) / Math.max(1, rect.height)) * nh);
+    return { x, y };
+  }
   return (
     <div className={`thread-card ${liveDesktop ? 'thread-card-desktop-live' : ''}`}>
       <div className="row" style={{justifyContent:'space-between'}}>
         <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Computer session' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
-        <span className="chip">{b.status}</span>
+        <span className="chip">{desktop ? b.status : (live === 'live' ? 'live' : b.status)}</span>
       </div>
-      <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)' }}>
-        {liveDesktop
-          ? <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)' }}><DesktopConsole minimal compact /></div>
-          : <img src={shotUrl} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display:'block', minHeight:180, maxHeight:320, objectFit:'contain', background:'#111'}} onError={(e:any)=>{ e.currentTarget.style.opacity='0.25'; }} />}
+      <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)', position:'relative' }}>
+        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
+        <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:180, maxHeight:420, objectFit:'contain', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
+              onClick={async (e) => { if (desktop || !controlling) return; const p = mapPoint(e); if (p) await sendBrowserInput({ type: 'click', x: p.x, y: p.y }); }}
+              onWheel={async (e) => { if (desktop || !controlling) return; await sendBrowserInput({ type: 'scroll', deltaY: Math.round(e.deltaY) }); }}
+              onError={(e:any)=>{ if (live === 'fallback' || desktop) e.currentTarget.style.opacity='0.25'; }} />
+        {!desktop && <div className="small" style={{position:'absolute', left:8, top:8, padding:'2px 8px', borderRadius:999, background:'rgba(0,0,0,.55)', color:'#fff'}}>{live === 'live' ? 'Live (CDP)' : live === 'connecting' ? 'Connecting live...' : 'Screenshot fallback'}</div>}
       </div>
       <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
         <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
-        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright'} - Control: {b.controlState || 'agent'}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright + CDP'} - Control: {b.controlState || 'agent'}{!desktop && controlling ? ' (click image to interact)' : ''}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
         <Btn small primary onClick={async () => {
@@ -69,6 +119,17 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
           await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
         }}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
       </div>
+      {!desktop && controlling && <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+        <input value={typeText} onChange={(e) => setTypeText(e.target.value)} placeholder="Type into browser..." style={{flex:1, minWidth:180, padding:'8px 10px', borderRadius:10, border:'1px solid var(--line)', background:'var(--surface)', color:'var(--text)'}}
+          onKeyDown={async (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); await sendBrowserInput({ type: 'key', key: 'Enter' }); }
+            if (e.key === 'Tab') { e.preventDefault(); await sendBrowserInput({ type: 'key', key: e.shiftKey ? 'Shift+Tab' : 'Tab' }); }
+            if (e.key === 'Escape') { e.preventDefault(); await sendBrowserInput({ type: 'key', key: 'Escape' }); }
+          }} />
+        <Btn small onClick={async () => { const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); }}>Type</Btn>
+        <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Enter' }); }}>Enter</Btn>
+        <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Backspace' }); }}>Backspace</Btn>
+      </div>}
     </div>
   );
 }
@@ -147,7 +208,7 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   return null;
 }
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, workspace, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode } = useStore();
+  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity } = useStore();
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -164,11 +225,112 @@ export default function ChatScreen() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
+  function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); const el = inputRef.current; if (el) el.style.height = 'auto'; }
+
+  function parseIdentityCommand(raw: string): { name?: string; avatar?: string } | null {
+    const t = raw.trim();
+    const nameCmd = t.match(/^\/name\s+(.+)$/i);
+    if (nameCmd?.[1]) return { name: nameCmd[1].trim().slice(0, 120) };
+    const avatarCmd = t.match(/^\/avatar\s+(.+)$/i);
+    if (avatarCmd?.[1]) return { avatar: avatarCmd[1].trim() };
+    const nameNl = t.match(/(?:change|set|update)\s+(?:your|the\s+agent'?s?|assistant'?s?)\s+name\s+(?:to\s+)?["']?([^"'\n]{1,120})["']?$/i)
+      || t.match(/(?:call\s+yourself|your\s+name\s+is)\s+["']?([^"'\n]{1,120})["']?$/i);
+    if (nameNl?.[1]) return { name: nameNl[1].trim().replace(/[.?!]+$/, '').slice(0, 120) };
+    const avatarNl = t.match(/(?:change|set|update)\s+(?:your|the\s+agent'?s?|assistant'?s?)\s+(?:avatar|picture|photo|image)\s+(?:to\s+)?(.+)$/i);
+    if (avatarNl?.[1]) {
+      const v = avatarNl[1].trim();
+      if (/^https?:\/\//i.test(v) || v.startsWith('data:image/')) return { avatar: v };
+    }
+    if (/^(?:my\s+)?(?:avatar|profile\s+picture|photo)\s*[:=]\s*(data:image\/\S+)$/i.test(t)) {
+      const m = t.match(/(data:image\/\S+)$/i); if (m?.[1]) return { avatar: m[1] };
+    }
+    return null;
+  }
+
+  function runSlashCommand(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('/')) return false;
+    const cmd = trimmed.split(/\s+/)[0].toLowerCase();
+    const identity = parseIdentityCommand(trimmed);
+    if (identity?.name) {
+      clearDraft();
+      saveIdentity({ name: identity.name });
+      addLocalChat(trimmed, `Okay — my name is now ${identity.name}.`);
+      return true;
+    }
+    if (identity?.avatar) {
+      clearDraft();
+      saveIdentity({ avatar: identity.avatar });
+      addLocalChat(trimmed, 'Avatar updated.');
+      return true;
+    }
+    clearDraft();
+    if (cmd === '/stop') {
+      if (aiBusy || busy) { stopReply(); addLocalChat(trimmed, 'Stopping current reply...'); }
+      else addLocalChat(trimmed, 'No active reply to stop.');
+      return true;
+    }
+    if (cmd === '/help' || cmd === '/commands') {
+      addLocalChat(trimmed, [
+        'Available commands:',
+        '• /new, /clear, /reset — start a new side chat (or clear main chat)',
+        '• /stop — stop the current reply',
+        '• /name <name> — change agent name',
+        '• /avatar <url|data:image...> — change agent avatar',
+        '• /help, /commands — show this help',
+        '• /status — show chat/session status',
+        '• /whoami, /id — show workspace/profile info',
+        '',
+        'Tip: regular messages (without /) go to Helm as normal.',
+      ].join('\n'));
+      return true;
+    }
+    if (cmd === '/new' || cmd === '/clear' || cmd === '/reset') {
+      if (aiBusy || busy) { addLocalChat(trimmed, 'Stop the current reply before starting a new chat.'); return true; }
+      if (cmd === '/new' && !thread.main) { void newThread(); return true; }
+      void clearThreadMessages();
+      return true;
+    }
+    if (cmd === '/status') {
+      addLocalChat(trimmed, [
+        `Agent: ${agent.identity?.name || 'Helm'}`,
+        `Mode: ${aiLabel}`,
+        `Shell ready: ${shellReady ? 'yes' : 'no'} · busy: ${(aiBusy || busy) ? 'yes' : 'no'} · auth required: ${authRequired ? 'yes' : 'no'}`,
+        `Thread: ${thread.name || thread.id}${thread.main ? ' (main)' : ''}`,
+        `Messages: ${visible.length}`,
+        `Compute: ${computeMode}`,
+        shellError ? `Shell error: ${shellError}` : undefined,
+      ].filter(Boolean).join('\n'));
+      return true;
+    }
+    if (cmd === '/whoami' || cmd === '/id') {
+      const profile = workspace.profile || ({} as any);
+      addLocalChat(trimmed, [
+        `User: ${profile.name || 'local-user'}`,
+        profile.email ? `Email: ${profile.email}` : undefined,
+        `Workspace: ${workspace.name || 'Helm'}`,
+        `Agent: ${agent.identity?.name || 'Helm'} (${agent.identity?.tone || 'warm'})`,
+        agent.identity?.pov ? `POV: ${agent.identity.pov}` : undefined,
+        `Thread: ${thread.id}`,
+      ].filter(Boolean).join('\n'));
+      return true;
+    }
+    return false;
+  }
+
   function send(text: string) {
     const full = text.trim();
     if (!full) return;
+    if (runSlashCommand(full)) return;
+    const identity = parseIdentityCommand(full);
+    if (identity?.name || identity?.avatar) {
+      clearDraft();
+      saveIdentity(identity);
+      addLocalChat(full, identity.name ? `Okay — my name is now ${identity.name}.` : 'Avatar updated.');
+      return;
+    }
     const ids = [...attachments];
-    setDraft(''); setAttachments([]); setPicking(false); setBusy(true);
+    clearDraft(); setBusy(true);
     sendMessage(full, ids);
     setTimeout(() => setBusy(false), 700);
   }
@@ -180,6 +342,21 @@ export default function ChatScreen() {
     { label: 'Summarize copilotkit.ai', run: () => send('Summarize copilotkit.ai') },
     { label: 'Keep an eye on a website', run: () => navigate('goals') },
   ];
+
+  const slashCommands = [
+    { cmd: '/help', hint: 'Show commands' },
+    { cmd: '/status', hint: 'Show status' },
+    { cmd: '/whoami', hint: 'Show profile/agent info' },
+    { cmd: '/name', hint: 'Change agent name', template: '/name ' },
+    { cmd: '/avatar', hint: 'Set avatar URL or data image', template: '/avatar ' },
+    { cmd: '/new', hint: 'New side chat' },
+    { cmd: '/clear', hint: 'Clear current chat' },
+    { cmd: '/reset', hint: 'Reset/clear chat' },
+    { cmd: '/stop', hint: 'Stop current reply' },
+  ];
+  const slashQuery = draft.startsWith('/') ? draft.slice(1).toLowerCase() : null;
+  const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
+  const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
   return (
     <div className="chat">
@@ -197,7 +374,14 @@ export default function ChatScreen() {
       <div className="chat-dock">
         {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
         {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
-        <div className={`composer ${focused ? 'focus' : ''}`}>
+        <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
+          {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
+            <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
+            {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '9px 10px', border: 0, borderRadius: 10, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
+              <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
+            </button>)}
+          </div>}
           {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
           <div className="composer-row">
             <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }}><Plus size={22} /></button>

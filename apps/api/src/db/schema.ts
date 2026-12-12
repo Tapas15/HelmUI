@@ -1,4 +1,4 @@
-﻿import { relations, sql } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, varchar, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -21,7 +21,8 @@ export const sessions = pgTable("sessions", {
 
 export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  theme: varchar("theme", { length: 32 }).notNull().default("muse"),
+  theme: varchar("theme", { length: 32 }).notNull().default("paper"),
+  autoWorkflowRecording: boolean("auto_workflow_recording").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -29,7 +30,8 @@ export const agentIdentities = pgTable("agent_identities", {
   userId: varchar("user_id", { length: 64 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 120 }).notNull().default("Helm"),
   tone: varchar("tone", { length: 32 }).notNull().default("warm"),
-  avatar: varchar("avatar", { length: 32 }).notNull().default("sky"),
+  avatar: text("avatar").notNull().default("sky"),
+  pov: text("pov").notNull().default(""),
   showChatUpdates: boolean("show_chat_updates").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -675,6 +677,36 @@ export const workflowRunEvents = pgTable("workflow_run_events", {
   runSeqIdx: index("workflow_run_events_run_seq_idx").on(table.runId, table.seq),
 }));
 
+export const workflowStepRuns = pgTable("workflow_step_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => workflowRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  stepId: varchar("step_id", { length: 64 }).notNull(),
+  stepIndex: integer("step_index").notNull().default(0),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  title: text("title").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("pending"),
+  attempt: integer("attempt").notNull().default(0),
+  input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
+  tool: varchar("tool", { length: 120 }),
+  action: varchar("action", { length: 120 }),
+  output: jsonb("output").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  actionId: varchar("action_id", { length: 64 }),
+  evidence: jsonb("evidence").$type<Record<string, unknown>[]>().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runStepIdx: uniqueIndex("workflow_step_runs_run_step_idx").on(table.runId, table.stepId),
+  runIdx: index("workflow_step_runs_run_idx").on(table.runId, table.stepIndex),
+  userRunIdx: index("workflow_step_runs_user_run_idx").on(table.userId, table.runId),
+  statusIdx: index("workflow_step_runs_status_idx").on(table.status, table.updatedAt),
+}));
+
 export const taskEventsRelations = relations(taskEvents, ({ one }) => ({
   task: one(tasks, { fields: [taskEvents.taskId], references: [tasks.id] }),
   user: one(users, { fields: [taskEvents.userId], references: [users.id] }),
@@ -729,3 +761,171 @@ export const workflowRecordings = pgTable("workflow_recordings", {
   sessionIdx: index("workflow_recordings_session_idx").on(table.sessionId),
   statusIdx: index("workflow_recordings_status_idx").on(table.status, table.updatedAt),
 }));
+export const skillScans = pgTable("skill_scans", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sourceType: varchar("source_type", { length: 32 }).notNull(),
+  sourceRef: text("source_ref").notNull(),
+  skillName: varchar("skill_name", { length: 120 }).notNull(),
+  version: varchar("version", { length: 64 }),
+  hash: varchar("hash", { length: 128 }).notNull(),
+  scannerVersion: varchar("scanner_version", { length: 64 }).notNull(),
+  decision: varchar("decision", { length: 32 }).notNull(),
+  score: integer("score").notNull().default(0),
+  findings: jsonb("findings").$type<Record<string, unknown>[]>().notNull().default([]),
+  files: jsonb("files").$type<string[]>().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("skill_scans_user_created_idx").on(table.userId, table.createdAt),
+  userNameIdx: index("skill_scans_user_name_idx").on(table.userId, table.skillName),
+  hashIdx: index("skill_scans_hash_idx").on(table.hash),
+}));
+
+export const skillInstallations = pgTable("skill_installations", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  skillName: varchar("skill_name", { length: 120 }).notNull(),
+  sourceType: varchar("source_type", { length: 32 }).notNull(),
+  sourceRef: text("source_ref").notNull(),
+  version: varchar("version", { length: 64 }),
+  hash: varchar("hash", { length: 128 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("disabled"),
+  decision: varchar("decision", { length: 32 }).notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  approvedByUserId: varchar("approved_by_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  latestScanId: varchar("latest_scan_id", { length: 64 }).references(() => skillScans.id, { onDelete: "set null" }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userNameIdx: uniqueIndex("skill_installations_user_name_idx").on(table.userId, table.skillName),
+  userEnabledIdx: index("skill_installations_user_enabled_idx").on(table.userId, table.enabled),
+  statusIdx: index("skill_installations_status_idx").on(table.status, table.updatedAt),
+}));
+
+export const agentRuns = pgTable("agent_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  threadId: varchar("thread_id", { length: 64 }).references(() => threads.id, { onDelete: "set null" }),
+  objective: text("objective").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  mode: varchar("mode", { length: 32 }).notNull().default("autonomous"),
+  source: varchar("source", { length: 32 }).notNull().default("manual"),
+  currentCycle: integer("current_cycle").notNull().default(0),
+  maxCycles: integer("max_cycles").notNull().default(8),
+  maxToolCalls: integer("max_tool_calls").notNull().default(16),
+  maxDurationMs: integer("max_duration_ms").notNull().default(120000),
+  toolCalls: integer("tool_calls").notNull().default(0),
+  lastError: text("last_error"),
+  result: jsonb("result").$type<Record<string, unknown> | null>(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("agent_runs_user_created_idx").on(table.userId, table.createdAt),
+  statusIdx: index("agent_runs_status_idx").on(table.status, table.updatedAt),
+  userStatusIdx: index("agent_runs_user_status_idx").on(table.userId, table.status),
+}));
+
+export const agentRunCycles = pgTable("agent_run_cycles", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  cycleNo: integer("cycle_no").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("running"),
+  selectedTool: varchar("selected_tool", { length: 120 }),
+  toolInput: jsonb("tool_input").$type<Record<string, unknown> | null>(),
+  toolRunId: varchar("tool_run_id", { length: 64 }),
+  observation: jsonb("observation").$type<Record<string, unknown> | null>(),
+  error: text("error"),
+  idempotencyKey: varchar("idempotency_key", { length: 200 }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runCycleIdx: uniqueIndex("agent_run_cycles_run_cycle_idx").on(table.runId, table.cycleNo),
+  runIdx: index("agent_run_cycles_run_idx").on(table.runId, table.createdAt),
+  userIdx: index("agent_run_cycles_user_idx").on(table.userId, table.createdAt),
+}));
+
+export const agentRunEvents = pgTable("agent_run_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  runId: varchar("run_id", { length: 64 }).notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  cycleNo: integer("cycle_no"),
+  event: varchar("event", { length: 64 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runSeqIdx: uniqueIndex("agent_run_events_run_seq_idx").on(table.runId, table.seq),
+  runIdx: index("agent_run_events_run_idx").on(table.runId, table.createdAt),
+}));
+
+export const procedureSkills = pgTable("procedure_skills", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 240 }).notNull(),
+  description: text("description").notNull().default(""),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  activeVersion: integer("active_version"),
+  latestVersion: integer("latest_version").notNull().default(0),
+  sourceType: varchar("source_type", { length: 32 }).notNull().default("manual"),
+  sourceId: varchar("source_id", { length: 64 }),
+  provenance: jsonb("provenance").$type<Record<string, unknown>>().notNull().default({}),
+  successCount: integer("success_count").notNull().default(0),
+  failureCount: integer("failure_count").notNull().default(0),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("procedure_skills_user_updated_idx").on(table.userId, table.updatedAt),
+  userStatusIdx: index("procedure_skills_user_status_idx").on(table.userId, table.status),
+}));
+
+export const procedureSkillVersions = pgTable("procedure_skill_versions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  skillId: varchar("skill_id", { length: 64 }).notNull().references(() => procedureSkills.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  description: text("description").notNull().default(""),
+  instructions: text("instructions").notNull().default(""),
+  inputs: jsonb("inputs").$type<Record<string, unknown>[]>().notNull().default([]),
+  prerequisites: jsonb("prerequisites").$type<string[]>().notNull().default([]),
+  toolRequirements: jsonb("tool_requirements").$type<string[]>().notNull().default([]),
+  steps: jsonb("steps").$type<Record<string, unknown>[]>().notNull().default([]),
+  validationReport: jsonb("validation_report").$type<Record<string, unknown> | null>(),
+  testReport: jsonb("test_report").$type<Record<string, unknown> | null>(),
+  provenance: jsonb("provenance").$type<Record<string, unknown>>().notNull().default({}),
+  approvedByUserId: varchar("approved_by_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  skillVersionIdx: uniqueIndex("procedure_skill_versions_skill_version_idx").on(table.skillId, table.version),
+  userSkillIdx: index("procedure_skill_versions_user_skill_idx").on(table.userId, table.skillId),
+}));
+
+export const procedureSkillRuns = pgTable("procedure_skill_runs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  skillId: varchar("skill_id", { length: 64 }).notNull().references(() => procedureSkills.id, { onDelete: "cascade" }),
+  skillVersion: integer("skill_version"),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  sourceRunId: varchar("source_run_id", { length: 64 }),
+  status: varchar("status", { length: 32 }).notNull(),
+  note: text("note"),
+  error: text("error"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  skillCreatedIdx: index("procedure_skill_runs_skill_created_idx").on(table.skillId, table.createdAt),
+  userCreatedIdx: index("procedure_skill_runs_user_created_idx").on(table.userId, table.createdAt),
+}));
+

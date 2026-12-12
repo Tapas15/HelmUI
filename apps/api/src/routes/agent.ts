@@ -1,10 +1,12 @@
 ﻿import { Router } from "express";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
-import { validateBody } from "../middleware/errors.js";
+import { AppError, validateBody } from "../middleware/errors.js";
 import { getDb } from "../db/client.js";
 import { agentIdentities, tasks } from "../db/schema.js";
 import { getOrCreateIdentity, identityPatchSchema } from "./shell.js";
+import { cancelAgentRun, getOwnedAgentRunDetail, listOwnedAgentRuns, startAgentRun } from "../lib/agent-runtime.js";
 
 export const agentRouter = Router();
 
@@ -40,6 +42,7 @@ agentRouter.get("/identity", requireAuth, async (req, res, next) => {
         name: identity.name,
         tone: identity.tone,
         avatar: identity.avatar,
+        pov: (identity as any).pov ?? "",
         showChatUpdates: identity.showChatUpdates,
       },
     });
@@ -52,7 +55,7 @@ agentRouter.patch("/identity", requireAuth, validateBody(identityPatchSchema), a
   try {
     const userId = req.user!.id;
     await getOrCreateIdentity(userId);
-    const patch = req.body as { name?: string; tone?: string; avatar?: string; showChatUpdates?: boolean };
+    const patch = req.body as { name?: string; tone?: string; avatar?: string; pov?: string; showChatUpdates?: boolean };
     await getDb().update(agentIdentities)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(agentIdentities.userId, userId));
@@ -62,10 +65,52 @@ agentRouter.patch("/identity", requireAuth, validateBody(identityPatchSchema), a
         name: identity.name,
         tone: identity.tone,
         avatar: identity.avatar,
+        pov: (identity as any).pov ?? "",
         showChatUpdates: identity.showChatUpdates,
       },
     });
   } catch (err) {
     next(err);
   }
+});
+
+
+const startAgentRunSchema = z.object({
+  objective: z.string().trim().min(1).max(4000),
+  threadId: z.string().trim().min(1).optional(),
+  maxCycles: z.number().int().min(1).max(20).optional(),
+  maxToolCalls: z.number().int().min(1).max(50).optional(),
+  mode: z.enum(["autonomous","hybrid"]).optional(),
+  source: z.string().trim().min(1).max(32).optional(),
+}).strict();
+
+agentRouter.post("/runs", requireAuth, validateBody(startAgentRunSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof startAgentRunSchema>;
+    const run = await startAgentRun({ userId: req.user!.id, objective: body.objective, threadId: body.threadId ?? null, maxCycles: body.maxCycles, maxToolCalls: body.maxToolCalls, mode: body.mode, source: body.source });
+    res.status(201).json({ run });
+  } catch (err) { next(err); }
+});
+
+agentRouter.get("/runs", requireAuth, async (req, res, next) => {
+  try {
+    const rows = await listOwnedAgentRuns(req.user!.id, 100);
+    res.json({ runs: rows });
+  } catch (err) { next(err); }
+});
+
+agentRouter.get("/runs/:id", requireAuth, async (req, res, next) => {
+  try {
+    const detail = await getOwnedAgentRunDetail(req.user!.id, String(req.params.id));
+    if (!detail) throw new AppError({ code: "not_found", message: "Agent run not found", status: 404, retryable: false });
+    res.json(detail);
+  } catch (err) { next(err); }
+});
+
+agentRouter.post("/runs/:id/cancel", requireAuth, async (req, res, next) => {
+  try {
+    const row = await cancelAgentRun(req.user!.id, String(req.params.id));
+    if (!row) throw new AppError({ code: "not_found", message: "Agent run not found", status: 404, retryable: false });
+    res.json({ run: row });
+  } catch (err) { next(err); }
 });

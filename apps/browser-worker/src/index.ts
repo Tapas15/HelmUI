@@ -1,10 +1,10 @@
 ﻿import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright";
+import { chromium, type BrowserContext, type CDPSession, type Page } from "playwright";
 
 type Session = { id: string; title: string; url: string; status: "active"|"closed"|"error"; updatedAt: string };
-type Running = { context: BrowserContext; page: Page; touched: number };
+type Running = { context: BrowserContext; page: Page; cdp: CDPSession; touched: number; screencasting: boolean; clients: Set<ServerResponse> };
 
 const PORT = Number(process.env.PORT || 8790);
 const TOKEN = process.env.WORKER_TOKEN || "";
@@ -14,6 +14,58 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const sessions = new Map<string, Session>();
 const running = new Map<string, Running>();
 const queues = new Map<string, Promise<unknown>>();
+const idem = new Map<string, { at: number; status: number; body: unknown }>();
+const IDEM_TTL_MS = 10 * 60 * 1000;
+const IDEM_FILE = path.join(DATA_DIR, "idempotency.json");
+let idemLoaded = false;
+let idemSave: Promise<void> = Promise.resolve();
+function pruneIdem(now = Date.now()) {
+  for (const [k, v] of idem) if (now - v.at > IDEM_TTL_MS) idem.delete(k);
+}
+async function loadIdem() {
+  if (idemLoaded) return;
+  idemLoaded = true;
+  try {
+    const raw = JSON.parse(await readFile(IDEM_FILE, "utf8"));
+    const now = Date.now();
+    for (const [k, v] of Object.entries(raw || {})) {
+      const row = v as any;
+      if (!k || !row || typeof row.at !== "number" || now - row.at > IDEM_TTL_MS) continue;
+      idem.set(k, { at: row.at, status: Number(row.status) || 200, body: row.body });
+    }
+  } catch {}
+}
+async function persistIdem() {
+  pruneIdem();
+  const obj: Record<string, { at: number; status: number; body: unknown }> = {};
+  for (const [k, v] of idem) obj[k] = v;
+  const tmp = `${IDEM_FILE}.tmp`;
+  await mkdir(DATA_DIR, { recursive: true });
+  await writeFile(tmp, JSON.stringify(obj));
+  await rename(tmp, IDEM_FILE);
+}
+function queuePersistIdem() {
+  idemSave = idemSave.catch(() => {}).then(() => persistIdem()).catch(() => {});
+  return idemSave;
+}
+function idemKey(req: IncomingMessage, sessionId: string, action: string) {
+  const k = String(req.headers["idempotency-key"] || "").trim();
+  if (!k) return "";
+  return `${sessionId}:${action}:${k.slice(0, 200)}`;
+}
+function idemGet(key: string) {
+  if (!key) return null;
+  const v = idem.get(key);
+  if (!v) return null;
+  if (Date.now() - v.at > IDEM_TTL_MS) { idem.delete(key); void queuePersistIdem(); return null; }
+  return v;
+}
+async function idemSet(key: string, status: number, body: unknown) {
+  if (!key) return;
+  idem.set(key, { at: Date.now(), status, body });
+  pruneIdem();
+  await queuePersistIdem();
+}
 
 function json(res: ServerResponse, status: number, body: unknown) {
   const data = JSON.stringify(body);
@@ -41,6 +93,26 @@ async function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const next = prev.catch(() => {}).then(fn);
   queues.set(id, next);
   try { return await next; } finally { if (queues.get(id) === next) queues.delete(id); }
+}
+function sseWrite(res: ServerResponse, event: string, data: unknown) {
+  try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch {}
+}
+async function ensureScreencast(r: Running) {
+  if (r.screencasting) return;
+  r.screencasting = true;
+  r.cdp.on("Page.screencastFrame", async (frame: any) => {
+    const payload = JSON.stringify({ type: "frame", data: frame.data, metadata: frame.metadata, sessionId: undefined });
+    for (const client of r.clients) {
+      try { client.write(`event: frame\ndata: ${payload}\n\n`); } catch {}
+    }
+    try { await r.cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }); } catch {}
+  });
+  await r.cdp.send("Page.startScreencast", { format: "jpeg", quality: 50, maxWidth: 1280, maxHeight: 800, everyNthFrame: 2 }).catch(() => {});
+}
+async function stopScreencastIfIdle(r: Running) {
+  if (r.clients.size > 0 || !r.screencasting) return;
+  r.screencasting = false;
+  await r.cdp.send("Page.stopScreencast").catch(() => {});
 }
 async function ensureContext(id: string) {
   let r = running.get(id);
@@ -77,7 +149,8 @@ async function ensureContext(id: string) {
     Object.defineProperty(navigator, "webdriver", { get: () => undefined });
   });
   const page = context.pages()[0] || await context.newPage();
-  r = { context, page, touched: Date.now() };
+  const cdp = await context.newCDPSession(page);
+  r = { context, page, cdp, touched: Date.now(), screencasting: false, clients: new Set() };
   running.set(id, r);
   return r;
 }
@@ -95,6 +168,7 @@ const server = createServer(async (req, res) => {
     const u = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
     if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, service: "helm-browser-worker" });
     auth(req);
+    await loadIdem();
     if (req.method === "GET" && u.pathname === "/sessions") return json(res, 200, { sessions: [...sessions.values()] });
     if (req.method === "POST" && u.pathname === "/sessions") {
       const body = await readJson(req) as any;
@@ -107,11 +181,21 @@ const server = createServer(async (req, res) => {
       });
       return json(res, 201, { session: s });
     }
-    const m = u.pathname.match(/^\/sessions\/([^/]+)(?:\/(navigate|read|screenshot|input|close))?$/);
+    const m = u.pathname.match(/^\/sessions\/([^/]+)(?:\/(navigate|read|screenshot|input|close|stream))?$/);
     if (!m) return json(res, 404, { error: { code: "not_found", message: "Not found" } });
     const id = sid(decodeURIComponent(m[1]));
     const action = m[2];
     if (!action && req.method === "GET") return json(res, 200, { session: await snapshot(id) });
+    if (action === "stream" && req.method === "GET") {
+      const r = await ensureContext(id);
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(`event: ready\ndata: ${JSON.stringify({ ok: true, sessionId: id })}\n\n`);
+      r.clients.add(res);
+      await ensureScreencast(r);
+      const keep = setInterval(() => { try { res.write(": keepalive\n\n"); } catch {} }, 15000);
+      req.on("close", async () => { clearInterval(keep); r.clients.delete(res); await stopScreencastIfIdle(r); });
+      return;
+    }
     if (action === "navigate" && req.method === "POST") {
       const body = await readJson(req) as any;
       const url = typeof body.url === "string" ? body.url : "";
@@ -136,6 +220,9 @@ const server = createServer(async (req, res) => {
     }
     if (action === "input" && req.method === "POST") {
       const body = await readJson(req) as any;
+      const key = idemKey(req, id, "input");
+      const hit = idemGet(key);
+      if (hit) return json(res, hit.status, { ...(hit.body as any), idempotent: true });
       const s = await serial(id, async () => {
         const r = await ensureContext(id);
         if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
@@ -150,12 +237,14 @@ const server = createServer(async (req, res) => {
         else throw Object.assign(new Error("Unsupported input"), { status: 400 });
         return snapshot(id);
       });
-      return json(res, 200, { session: s });
+      const out = { session: s, idempotent: false };
+      await idemSet(key, 200, out);
+      return json(res, 200, out);
     }
     if (action === "close" && req.method === "POST") {
       const s = await serial(id, async () => {
         const r = running.get(id);
-        if (r) { await r.context.close().catch(() => {}); running.delete(id); }
+        if (r) { try { await r.cdp.send("Page.stopScreencast"); } catch {} for (const c of r.clients) try { c.end(); } catch {} await r.context.close().catch(() => {}); running.delete(id); }
         const prev = sessions.get(id);
         const closed: Session = { id, title: prev?.title || "Browser session", url: prev?.url || "about:blank", status: "closed", updatedAt: new Date().toISOString() };
         sessions.set(id, closed);
@@ -171,4 +260,5 @@ const server = createServer(async (req, res) => {
 });
 
 await mkdir(DATA_DIR, { recursive: true });
+await loadIdem();
 server.listen(PORT, "0.0.0.0", () => console.log(`[browser-worker] listening on ${PORT}`));

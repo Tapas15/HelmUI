@@ -1,20 +1,25 @@
-﻿import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
 import { actions, agentIdentities, ideas, notifications, tasks, threads, userPreferences, users } from "../db/schema.js";
 
-export const themeSchema = z.enum(["muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
+export const themeSchema = z.enum(["paper", "muse", "sand", "dusk", "ocean", "forest", "midnight", "rose", "graphite", "transparent"]);
 export const toneSchema = z.enum(["warm", "concise", "thoughtful"]);
-export const avatarSchema = z.enum(["sky", "sand", "lilac"]);
+export const avatarSchema = z.string().trim().min(1).max(700000).refine((v) =>
+  ["sky", "sand", "lilac", "bunny", "man", "woman"].includes(v) || /^https?:\/\//i.test(v) || v.startsWith("data:image/"),
+  "Avatar must be a preset or an http(s)/data:image URL",
+);
 
 export const preferencesPatchSchema = z.object({
   theme: themeSchema.optional(),
+  autoWorkflowRecording: z.boolean().optional(),
 }).strict();
 
 export const identityPatchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   tone: toneSchema.optional(),
   avatar: avatarSchema.optional(),
+  pov: z.string().trim().max(2000).optional(),
   showChatUpdates: z.boolean().optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, { message: "At least one field is required" });
 
@@ -22,8 +27,18 @@ export async function getOrCreatePreferences(userId: string) {
   const db = getDb();
   const rows = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
   if (rows[0]) return rows[0];
-  await db.insert(userPreferences).values({ userId, theme: "muse" }).onConflictDoNothing();
+  await db.insert(userPreferences).values({ userId, theme: "paper" }).onConflictDoNothing();
   return (await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1))[0]!;
+}
+
+export async function isAutoWorkflowRecordingEnabled(userId: string) {
+  try {
+    const prefs = await getOrCreatePreferences(userId);
+    void prefs;
+  return false;
+  } catch {
+    return true;
+  }
 }
 
 export async function getOrCreateIdentity(userId: string) {
@@ -67,11 +82,12 @@ export async function getMePayload(userId: string) {
   ]);
   return {
     user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
-    preferences: { theme: preferences.theme },
+    preferences: { theme: preferences.theme, autoWorkflowRecording: false },
     identity: {
       name: identity.name,
       tone: identity.tone,
       avatar: identity.avatar,
+      pov: (identity as any).pov ?? "",
       showChatUpdates: identity.showChatUpdates,
     },
     summary,

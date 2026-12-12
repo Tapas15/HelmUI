@@ -1,4 +1,4 @@
-﻿// @ts-nocheck - web deps may be unavailable in constrained verification env
+// @ts-nocheck - web deps may be unavailable in constrained verification env
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
@@ -11,9 +11,12 @@ type Ctx = {
   workspace: Workspace; agent: AgentWorkspace; threads: Thread[]; section: Section; detail?: Detail; threadId: string; toast: string;
   aiMode: AiMode; aiLabel: string; aiBusy: boolean; stopReply: () => void;
   theme: string; setTheme: (t: string) => void;
+  autoWorkflowRecording: boolean; setAutoWorkflowRecording: (v: boolean) => Promise<void>;
   navigate: (s: Section) => void; open: (d?: Detail) => void; close: () => void; notify: (msg: string) => void; ask: (text: string) => void;
   setThreadId: (id: string) => void; newThread: (opts?: { name?: string; select?: boolean }) => Promise<string | null>; renameThread: (id: string, name: string) => void; archiveThread: (id: string, archived: boolean) => void; deleteThread: (id: string) => Promise<void>;
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
+  addLocalChat: (command: string, reply: string) => void;
+  clearThreadMessages: () => Promise<void>;
   refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
@@ -27,6 +30,7 @@ type Ctx = {
   computeMode: 'browser' | 'desktop'; setComputeMode: (mode: 'browser' | 'desktop') => void;
   computerTab: 'Browser' | 'Desktop' | 'Terminal' | 'Files'; setComputerTab: (tab: 'Browser' | 'Desktop' | 'Terminal' | 'Files') => void;
   desktopMinimized: boolean; setDesktopMinimized: (v: boolean) => void;
+  desktopWarmed: boolean; warmDesktop: () => void;
   shellReady: boolean; shellError?: string;
 };
 
@@ -108,7 +112,8 @@ export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
-  const [theme, setThemeState] = useState<string>('muse');
+  const [theme, setThemeState] = useState<string>('paper');
+  const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
   const [section, setSection] = useState<Section>('chat');
   const [detail, setDetail] = useState<Detail | undefined>();
   const [threadId, setThreadId] = useState('main');
@@ -136,7 +141,8 @@ export function Provider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
-    setThemeState(me.preferences?.theme || 'muse');
+        setThemeState(me.preferences?.theme === 'muse' ? 'paper' : (me.preferences?.theme || 'paper'));
+        setAutoWorkflowRecordingState(false);
     setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
@@ -203,11 +209,13 @@ export function Provider({ children }: { children: ReactNode }) {
       try {
         me = await api.get<MePayload>('/v1/me');
       } catch (e) {
-        // Step 12: show sign-in screen. Dev-session fallback only when explicitly available.
+        // Dev convenience: auto-create a local dev session when available (no Google login prompt).
         const dev = await api.post<any>('/v1/auth/dev-session', {}).catch(() => null);
         if (dev && dev.ok) {
-          me = await api.get<MePayload>('/v1/me');
-        } else {
+          me = await api.get<MePayload>('/v1/me').catch(() => null);
+        }
+        if (!me) {
+          // Production/disabled-dev-session fallback: show sign-in screen.
           setAuthRequired(true);
           setShellError(undefined);
           setShellReady(true);
@@ -258,6 +266,10 @@ export function Provider({ children }: { children: ReactNode }) {
     setThemeState(t);
     void api.patch('/v1/me/preferences', { theme: t }).catch((err) => { notify('Failed to save theme preference.'); console.error(err); });
   };
+  const setAutoWorkflowRecording = async (_v: boolean) => {
+    setAutoWorkflowRecordingState(false);
+    try { await api.patch('/v1/me/preferences', { autoWorkflowRecording: false }); } catch { /* keep off */ }
+  };
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);
   useEffect(() => save('helm:agent', agent), [agent]);
@@ -267,8 +279,10 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const notify = (msg: string) => setToast(msg);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
-  const navigate = (s: Section) => { setSection(s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
-  const open = (d?: Detail) => { if (d?.type === 'computer') setDesktopMinimized(false); setDetail(d); };
+  const [desktopWarmed, setDesktopWarmed] = useState(false);
+  const warmDesktop = () => setDesktopWarmed((v) => v || true);
+  const navigate = (s: Section) => { const next = s === 'today' ? 'chat' : s === 'connections' ? 'apps' : s; if (next === 'computer') setDesktopWarmed(true); setSection(next); if (typeof window !== 'undefined') window.scrollTo({ top: 0 }); };
+  const open = (d?: Detail) => { if (d?.type === 'computer') { setDesktopMinimized(false); setDesktopWarmed(true); } setDetail(d); };
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
   const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
   const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
@@ -476,6 +490,7 @@ export function Provider({ children }: { children: ReactNode }) {
         if (runId) void api.post(`/v1/chat/${runId}/cancel`, {}).catch(console.error);
       },
     theme, setTheme,
+    autoWorkflowRecording, setAutoWorkflowRecording,
     navigate, open, close, notify, ask, setThreadId, refresh,
       newThread: async (opts) => {
         try {
@@ -509,7 +524,21 @@ export function Provider({ children }: { children: ReactNode }) {
       try { await api.delete(`/v1/threads/${id}`); }
       catch (err) { console.error(err); setThreads(prev); notify('Failed to delete thread.'); }
     },
-    sendMessage, chooseOption,
+    sendMessage,
+    clearThreadMessages: async () => {
+      const tid = threadId;
+      if (aiBusy) { notify('Stop the current reply before clearing chat.'); return; }
+      setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: [], updatedAt: nowIso() })));
+      try { await api.post(`/v1/threads/${tid}/clear-messages`, {}); }
+      catch (err) { console.error(err); notify('Failed to clear chat on server.'); void loadThreadMessages(tid); }
+    },
+    addLocalChat: (command: string, reply: string) => {
+      const tid = threadId;
+      const now = Date.now();
+      appendMessage(tid, { id: `cmd-${now}`, role: 'user', text: command });
+      appendMessage(tid, { id: `cmdr-${now}`, role: 'assistant', text: reply });
+    },
+    chooseOption,
     saveIdentity: (patch) => {
       setAgent(a => ({ ...a, identity: { ...a.identity, ...patch } as any }));
       void api.patch('/v1/agent/identity', patch).then((res: any) => {
@@ -668,6 +697,7 @@ export function Provider({ children }: { children: ReactNode }) {
     setComputeMode: (mode) => setComputeModeByThread(m => ({ ...m, [threadId]: mode })),
     computerTab, setComputerTab,
     desktopMinimized, setDesktopMinimized,
+    desktopWarmed, warmDesktop,
     createBrowser: async (url, mode) => {
       const m = mode || computeModeByThread[threadId] || 'browser';
       const href = browserAddress(url);
@@ -719,7 +749,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     shellReady, shellError, authRequired,
-  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, shellReady, shellError, authRequired, computerTab, desktopMinimized]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [workspace, agent, threads, section, detail, threadId, toast, aiMode, aiLabel, aiBusy, theme, autoWorkflowRecording, shellReady, shellError, authRequired, computerTab, desktopMinimized, desktopWarmed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return createElement(Store.Provider, { value }, children);
 }

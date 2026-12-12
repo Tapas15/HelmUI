@@ -593,6 +593,16 @@ Evidence: smoke 4 PASS (`payload_api/step8/test_step8.py`). Live sync 200 `count
 
 
 
+## Step 20 — Live Interactive Browser (Playwright + CDP + SSE, MVP) — implemented, smoke PASS, physical sign-off pending (2026-12-10)
+
+| Status | Method | Path | Purpose | Used in | Evidence |
+|---|---|---|---|---|---|
+| ✅ (smoke) | GET | `/v1/browser/sessions/:id/live` | Owner-scoped live browser stream (SSE proxy to worker CDP screencast) | `apps/api/src/routes/browser-sessions.ts`; `apps/web/src/Chat.tsx` (`EventSource`) | 2026-12-10: `python payload_api/step20/test_step20.py --base-url http://localhost:18797` PASS (`live.ready:true`,`live.frame:true`,`unauth:401`) |
+| ✅ (smoke) | POST | `/v1/browser/sessions/:id/input` | Real Playwright input (click/scroll/text/key) | `apps/api/src/routes/browser-sessions.ts` -> browser-worker; web `BrowserCardInline` click/scroll/text/Enter/Backspace/Tab/Esc | 2026-12-10: smoke PASS (scroll+text 200). Manual UI evidence pending. |
+| ✅ (smoke) | GET | browser-worker `/sessions/:id/stream` | CDP screencast frame SSE (`ready`/`frame`/keepalive) | `apps/browser-worker/src/index.ts` (Playwright CDP `Page.startScreencast`) | 2026-12-10: smoke PASS via API proxy. |
+
+**Notes:** No WebRTC. No Chrome DevTools MCP. Playwright owns session; CDP used for live frames. Static checks PASS (api/worker/web typecheck). Normal `:8787` was old code during smoke and not restarted by agent; P20-01 physical sign-off pending.
+
 ## ✅ Step 5 - Goals (local-first) — signed off (2026-12-06)
 
 | Status | Method | Path | Purpose | Used in | Payload test |

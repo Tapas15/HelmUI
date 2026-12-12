@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import { ArrowUpRight, Check, ChevronRight, Minus, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties, type ElementType } from 'react';
 
@@ -36,7 +36,7 @@ export function Empty({ icon: Icon, title, detail, children }: { icon: LucideIco
 export function ErrorNotice({ error }: { error?: string }) { return error ? <div className="error" role="alert">{error}</div> : null; }
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
-export function Sheet({ title, subtitle, children, onClose, wide, floating, minimized: controlledMin, onMinimizedChange }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; floating?: boolean; minimized?: boolean; onMinimizedChange?: (v: boolean) => void }) {
+export function Sheet({ title, subtitle, children, onClose, wide, floating, minimized: controlledMin, onMinimizedChange, hidden }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; floating?: boolean; minimized?: boolean; onMinimizedChange?: (v: boolean) => void; hidden?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [localMin, setLocalMin] = useState(false);
   const minimized = controlledMin ?? localMin;
@@ -95,8 +95,8 @@ export function Sheet({ title, subtitle, children, onClose, wide, floating, mini
     { edge: 'se', style: { bottom: 0, right: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nwse-resize' } },
     { edge: 'sw', style: { bottom: 0, left: 0, width: edgeHit + 8, height: edgeHit + 8, cursor: 'nesw-resize' } },
   ] : [];
-  return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
-    <div ref={ref} className={cls} style={style} role="dialog" aria-modal={!floating} aria-label={title}>
+  return <div className={`sheet-backdrop ${floating ? 'floating' : ''}`} onClick={(e) => { if (!hidden && !floating && e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (!hidden && e.key === 'Escape') onClose(); }} style={hidden ? { position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, opacity: 0.01, pointerEvents: 'none' as const, overflow: 'hidden' } : undefined} aria-hidden={hidden ? true : undefined}>
+    <div ref={ref} className={cls} style={hidden ? { ...(style || {}), position: 'fixed' as const, left: -99999, top: 0, width: 1, height: 1, maxHeight: 1, overflow: 'hidden', opacity: 0.01, pointerEvents: 'none' as const } : style} role="dialog" aria-modal={!floating && !hidden} aria-label={title} aria-hidden={hidden ? true : undefined}>
       {!floating && <div className="sheet-head" onPointerDown={startDrag}>
         <div className="grow"><h2 className="sheet-title">{title}</h2>{subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}</div>
         <IconBtn icon={X} label="Close" onClick={onClose} />
@@ -135,10 +135,16 @@ export function CheckRow({ label, checked, onChange }: { label: string; checked:
   return <label className="check-row"><span className={`checkbox ${checked ? 'checked' : ''}`}>{checked && <Check size={13} strokeWidth={3} />}</span><span style={{ fontSize: 15, textDecoration: checked ? 'line-through' : undefined, color: checked ? 'var(--muted)' : 'var(--text)' }}>{label}</span><input type="checkbox" checked={checked} onChange={onChange} style={{ display: 'none' }} /></label>;
 }
 
-const halos = { sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
-export function Mascot({ size = 42, variant = 'sky', busy }: { size?: number; variant?: keyof typeof halos; busy?: boolean }) {
+const halos = { bunny: 'var(--accent-soft)', man: 'var(--warm-soft)', woman: 'var(--violet-soft)', sky: 'var(--accent-soft)', sand: 'var(--warm-soft)', lilac: 'var(--violet-soft)' } as const;
+const presetSrc: Record<string, string> = { bunny: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, man: `${import.meta.env.BASE_URL}avatar-man.jpg`, woman: `${import.meta.env.BASE_URL}avatar-woman.webp`, sky: `${import.meta.env.BASE_URL}avatar-bunny.jpg`, sand: `${import.meta.env.BASE_URL}avatar-man.jpg`, lilac: `${import.meta.env.BASE_URL}avatar-woman.webp` };
+export function Mascot({ size = 42, variant = 'bunny', busy }: { size?: number; variant?: string; busy?: boolean }) {
+  const preset = variant && presetSrc[variant] ? variant : null;
+  const halo = halos[(preset as keyof typeof halos) || 'bunny'];
+  const isCustom = !!variant && !preset;
   return <div className={`mascot ${busy ? 'busy' : ''}`} aria-hidden="true" style={{ width: size, height: size }}>
-    <div className="halo" style={{ top: size * 0.14, left: size * 0.12, width: size * 0.76, height: size * 0.76, background: halos[variant] }} />
-    <img src={`${(import.meta as any).env?.BASE_URL || "/"}capybara.png`} alt="" style={{ width: size, height: size }} />
+    <div className="halo" style={{ top: size * 0.14, left: size * 0.12, width: size * 0.76, height: size * 0.76, background: halo }} />
+    {isCustom
+      ? <img src={variant} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', position: 'relative' }} />
+      : <img src={presetSrc[preset || 'bunny']} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', position: 'relative' }} />}
   </div>;
 }

@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Bell, CalendarDays, CheckCheck, ChevronRight, CircleDollarSign, CreditCard, FileText, Globe2, Grid2x2Plus, Heart, Lightbulb, Mail, Monitor, Plus, RefreshCw, ScrollText, Settings2, Shield, ShieldCheck, SlidersHorizontal, Square, Target, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type TaskDto, type TaskEventDto } from './api';
@@ -243,20 +243,111 @@ export function TasksScreen() {
 export function MemoryScreen() {
   const { agent, addMemory, updateMemory, forgetMemory, saveIdentity } = useStore();
   const [memory, setMemory] = useState('');
-  const [name, setName] = useState(agent.identity.name); const [tone, setTone] = useState(agent.identity.tone); const [avatar, setAvatar] = useState(agent.identity.avatar || 'sky'); const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
+  const [name, setName] = useState(agent.identity.name);
+  const [tone, setTone] = useState(agent.identity.tone);
+  const [avatar, setAvatar] = useState(agent.identity.avatar || 'bunny');
+  const [pov, setPov] = useState(agent.identity.pov || '');
+  const [imageUrl, setImageUrl] = useState('');
+  const [showChatUpdates, setShowChatUpdates] = useState(agent.identity.showChatUpdates !== false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    setName(agent.identity.name); setTone(agent.identity.tone); setAvatar(agent.identity.avatar || 'bunny'); setPov(agent.identity.pov || ''); setShowChatUpdates(agent.identity.showChatUpdates !== false);
+  }, [agent.identity.name, agent.identity.tone, agent.identity.avatar, agent.identity.pov, agent.identity.showChatUpdates]);
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
+
+  async function pickAvatarFile(file?: File | null) {
+    if (!file) return;
+    const isHeic = /\.(heic|heif)$/i.test(file.name) || /image\/hei(c|f)/i.test(file.type);
+    if (!file.type.startsWith('image/') && !/\.(heic|heif|jpg|jpeg|png|webp|gif|bmp|tif|tiff|avif)$/i.test(file.name)) return;
+    let source: Blob = file;
+    const loadImage = (blob: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const el = new Image();
+      el.onload = () => { URL.revokeObjectURL(url); resolve(el); };
+      el.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image load failed')); };
+      el.src = url;
+    });
+    let img: HTMLImageElement;
+    try {
+      img = await loadImage(source);
+    } catch (err) {
+      if (!isHeic) throw err;
+      // HEIC/HEIF may not decode natively (common on Windows/Chrome); convert then retry.
+      const mod: any = await import(/* @vite-ignore */ 'https://esm.sh/heic2any@0.0.4');
+      const converted = await mod.default({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+      source = Array.isArray(converted) ? converted[0] : converted;
+      img = await loadImage(source);
+    }
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.max(size / img.width, size / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    const x = (size - w) / 2;
+    const y = (size - h) / 2;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(img, x, y, w, h);
+    setAvatar(canvas.toDataURL('image/jpeg', 0.9));
+  }
+
   return <div className="stack">
+    {preview && <div onClick={() => setPreview(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.82)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, cursor: 'zoom-out' }}>
+      <button aria-label="Close image" onClick={() => setPreview(null)} style={{ position: 'absolute', top: 16, right: 16, width: 40, height: 40, borderRadius: 999, border: 0, background: 'rgba(255,255,255,.14)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>×</button>
+      <img src={preview} alt="Avatar preview" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 'min(92vw, 720px)', maxHeight: '88vh', width: 'auto', height: 'auto', borderRadius: 16, objectFit: 'contain', boxShadow: '0 20px 60px rgba(0,0,0,.45)', cursor: 'default' }} />
+    </div>}
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Identity" />
       <div className="muted">How your agent appears.</div>
-      <div className="row" style={{justifyContent:'center',gap:16}}>{(['sky','sand','lilac'] as const).map(v => <button key={v} onClick={()=>setAvatar(v)} style={{padding:7,borderRadius:24,border:0,background:avatar===v?'var(--accent-soft)':'var(--bg)'}}><img src={`${import.meta.env.BASE_URL}capybara.png`} alt={v} style={{width:62,height:62,objectFit:'contain'}}/></button>)}</div>
+      {(() => {
+        const presets = [
+          { id: 'bunny', label: 'Bunny', src: `${import.meta.env.BASE_URL}avatar-bunny.jpg` },
+          { id: 'man', label: 'Man', src: `${import.meta.env.BASE_URL}avatar-man.jpg` },
+          { id: 'woman', label: 'Woman', src: `${import.meta.env.BASE_URL}avatar-woman.webp` },
+        ] as const;
+        const presetIds = new Set(presets.map(p => p.id));
+        const legacy: Record<string,string> = { sky: presets[0].src, sand: presets[1].src, lilac: presets[2].src };
+        const currentSrc = legacy[avatar] || (presetIds.has(avatar as any) ? presets.find(p=>p.id===avatar)!.src : avatar);
+        const isCustom = !presetIds.has(avatar as any) && !legacy[avatar];
+        return <>
+          <div className="row" style={{justifyContent:'center',gap:16,flexWrap:'wrap',alignItems:'flex-end'}}>
+            <button type="button" onClick={() => { if (isCustom) setPreview(avatar); }} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8,border:0,background:'none',padding:0,cursor:isCustom ? 'zoom-in' : 'default'}}>
+              <img src={currentSrc} alt="Current avatar" style={{width:72,height:72,borderRadius:'50%',objectFit:'cover',border:'1px solid var(--line)'}} />
+              <div className="small">{isCustom ? 'Current (tap to view)' : 'Current'}</div>
+            </button>
+            {presets.map(p => <button key={p.id} onClick={()=>setAvatar(p.id)} style={{padding:6,borderRadius:18,border:avatar===p.id?'2px solid var(--accent)':'2px solid transparent',background:'var(--bg)',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:6}}>
+              <img src={p.src} alt={p.label} style={{width:62,height:62,borderRadius:'50%',objectFit:'cover'}}/>
+              <span className="small">{p.label}</span>
+            </button>)}
+          </div>
+          <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+            <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={(e)=>{ void pickAvatarFile(e.target.files?.[0]); e.currentTarget.value=''; }} />
+            <Btn small onClick={()=>fileRef.current?.click()}>Upload image</Btn>
+            {isCustom && <Btn small onClick={()=>setAvatar('bunny')}>Use default</Btn>}
+          </div>
+        </>;
+      })()}
+      <Field label="Image URL" value={imageUrl} onChange={(e:any)=>setImageUrl(e.target.value)} placeholder="https://example.com/image.png or data:image/..." />
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+        <Btn small onClick={()=>{ const v=imageUrl.trim(); if(v.startsWith('https://')||v.startsWith('http://')||v.startsWith('data:image/')) { setAvatar(v); setImageUrl(''); } }}>Import from URL</Btn>
+      </div>
       <Field label="Name" value={name} onChange={(e:any)=>setName(e.target.value)} />
+      <Field label="Personality / point of view" textarea value={pov} onChange={(e:any)=>setPov(e.target.value)} placeholder="How your agent should think, speak, and approach tasks across chats" />
     </Card>
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Personality" />
       <div className="muted">How your agent communicates.</div>
-      <div className="row">{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['warm','concise','thoughtful'] as const).map(t => <Btn key={t} small primary={tone===t} onClick={()=>setTone(t)}>{statusLabel(t)}</Btn>)}</div>
       <CheckRow label="Show background updates in chat" checked={showChatUpdates} onChange={()=>setShowChatUpdates(!showChatUpdates)} />
-      <Btn onClick={()=>saveIdentity({ name, tone, avatar, showChatUpdates })}>Save</Btn>
+      <Btn onClick={()=>saveIdentity({ name, tone, avatar, pov, showChatUpdates })}>Save</Btn>
     </Card>
     <Card style={{display:'flex',flexDirection:'column',gap:12}}>
       <SectionHeading title="Memory" />

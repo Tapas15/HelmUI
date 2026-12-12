@@ -1,7 +1,7 @@
-
+﻿
 ## 0. Backend installation and setup (do this first)
 
-**Goal:** get a clean backend skeleton running before implementing Â§1+ APIs. This is the required install/setup baseline.
+**Goal:** get a clean backend skeleton running before implementing Ãƒâ€šÃ‚Â§1+ APIs. This is the required install/setup baseline.
 
 ### 0.1 Prerequisites
 - **Node.js** 22.x LTS (min 20.19+)
@@ -38,7 +38,7 @@ OPENAI_API_KEY=        # optional now; required for real AI chat
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-Planned backend skeleton env (add as you implement Phase 0/Â§1+):
+Planned backend skeleton env (add as you implement Phase 0/Ãƒâ€šÃ‚Â§1+):
 
 ```env
 NODE_ENV=development
@@ -117,16 +117,16 @@ pnpm --filter @helm/api start
 - [x] `apps/api/.env` exists (from `.env.example`).
 - [x] `pnpm dev:api` starts without errors.
 - [x] `/health` responds OK.
-- [x] Before Â§1 implementation: DB/migrations wired, env validated with Zod, request ID + error envelope + auth/owner-scope middleware scaffolded.
+- [x] Before Ãƒâ€šÃ‚Â§1 implementation: DB/migrations wired, env validated with Zod, request ID + error envelope + auth/owner-scope middleware scaffolded.
 
 ---
 
-## 1. App Shell / Navigation / Identity (Plan Â§1, completed and signed off 2026-11-29)
+## 1. App Shell / Navigation / Identity (Plan Ãƒâ€šÃ‚Â§1, completed and signed off 2026-11-29)
 
 **Goal:** Replace Step 0 shell scaffolds with DB-backed, owner-scoped identity/preferences/threads/notifications/workspace summary, and wire frontend shell state to backend. Implementation steps live here; verification lives in `test.md`. Mark complete only when verified and recorded in `implement.md`/`book-apr.md`.
 
-> **Path convention:** Existing backend uses `/v1/*`. Implement Step 1 as `/v1/*` endpoints (map Plan Â§1 `/api/*` names to `/v1/*`). Do not break legacy `/api/chat` and `/health`.
-> **Overlap rule:** Agent identity persistence appears in Plan Â§1 and Â§6. Step 1 owns `GET/PATCH /v1/agent/identity`; Step 6 verifies/reuses only.
+> **Path convention:** Existing backend uses `/v1/*`. Implement Step 1 as `/v1/*` endpoints (map Plan Ãƒâ€šÃ‚Â§1 `/api/*` names to `/v1/*`). Do not break legacy `/api/chat` and `/health`.
+> **Overlap rule:** Agent identity persistence appears in Plan Ãƒâ€šÃ‚Â§1 and Ãƒâ€šÃ‚Â§6. Step 1 owns `GET/PATCH /v1/agent/identity`; Step 6 verifies/reuses only.
 
 ### 1.1 Prerequisites / gate (satisfy before feature work)
 - [x] Confirm Step 0 baseline green: `pnpm --filter @helm/api typecheck`, `build`, smoke.
@@ -177,7 +177,7 @@ pnpm --filter @helm/api start
 - [x] After implementation, run verification using `test.md` (Immediate testing workflow + S1-01..S1-16). Do not duplicate test cases here; `test.md` is the verification authority.
 - [x] Record API evidence in `book-apr.md`.
 - [x] Update `implement.md` Step 1 checklist, current status, and any follow-ups/deferred items.
-- [x] If behavior/contract differs from Plan Â§1, record in `implement.md` (do not edit `Plan_Backend.md` without explicit approval).
+- [x] If behavior/contract differs from Plan Ãƒâ€šÃ‚Â§1, record in `implement.md` (do not edit `Plan_Backend.md` without explicit approval).
 
 ### 1.6 Step 1 exit checklist
 - [x] DB-backed auth/owner-scope enforced for Step 1 endpoints.
@@ -189,7 +189,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## 2. Chat / AI (Plan Â§2) â€” âœ… signed off 2026-11-29
+## 2. Chat / AI (Plan Ãƒâ€šÃ‚Â§2) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ signed off 2026-11-29
 
 **Goal:** Persist thread messages/cards, add server-side chat runs with streaming/cancel, hydrate card entities, persist choice selections, support attachments, and provide computer session endpoints. Keep legacy `/api/chat` working during migration.
 
@@ -255,14 +255,14 @@ pnpm --filter @helm/api start
 
 ---
 
-## 3. Activity / Tasks / Approvals (Plan Â§3) â€” âœ… closed by user decision (2026-11-29)
+## 3. Activity / Tasks / Approvals (Plan Ãƒâ€šÃ‚Â§3) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ closed by user decision (2026-11-29)
 
 **Goal:** Replace local activity/action/task behavior with backend-persisted, owner-scoped APIs: activity feed, pending approvals/actions with idempotent approve/deny + hash + expiry + audit, task lifecycle/events replay/input/cancel/create, and agent status/event stream for UI.
 
 > **Closed 2026-11-29 by explicit user decision:** User asked to close Step 3 and move to Step 4; activity/task UI redesign/re-verification deferred. Backend/API smoke and static checks passed; P3-01/02/03 physical passed earlier; P3-04/05/06/07 physical UI re-verification deferred, not silently completed.
 
 > **Path convention:** Use `/v1/*` for new endpoints. Keep `/v1/tasks/:id` and `/v1/actions/:id` hydration stubs from Step 2 until real services are wired, then replace with real handlers.
-> **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false â€œsent/createdâ€ claims.
+> **Dependencies/boundaries:** Requires Step 1 auth/owner-scope and Step 2 thread/chat baseline. Real external side effects (mail send, calendar create/update/delete) are owned by Steps 7/8; Step 3 must record action proposals/audits and execute only safe/local/demo side effects where domain services do not exist, with explicit status/result and no false ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œsent/createdÃƒÂ¢Ã¢â€šÂ¬Ã‚Â claims.
 > **Do not overlap:** Do not reimplement Step 1 shell or Step 2 chat. Reuse existing `notifications`, `threads`, error envelope, `newId`, `requireAuth`, and owner-scope patterns.
 
 ### 3.1 Prerequisites / data model
@@ -321,7 +321,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## 9. Browser / Agent Computer (Plan Â§9) â€” âœ… completed and physically signed off (2026-12-03)
+## 9. Browser / Agent Computer (Plan Ãƒâ€šÃ‚Â§9) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ completed and physically signed off (2026-12-03)
 
 **Goal:** Complete Step 9 contract for browser/desktop computer sessions: list/create/detail/stream/control/close, plus DELETE contract alignment and verification/sign-off. Desktop/computer runtime is present and must remain added as-is.
 
@@ -353,7 +353,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## âœ… 6. Apps / Connections (Connections-only, Composio) (Plan Â§6) â€” completed and signed off (2026-12-05)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 6. Apps / Connections (Connections-only, Composio) (Plan Ãƒâ€šÃ‚Â§6) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â completed and signed off (2026-12-05)
 
 **Goal (slice):** Composio-backed connector foundation for Gmail + Google Calendar in Apps (Helm-owned catalog/connect/disconnect/status/capabilities). Connections only; no raw Composio end-user search.
 
@@ -395,7 +395,7 @@ pnpm --filter @helm/api start
 
 ---
 
-## âœ… 7. Mail (Plan Â§7) â€” minimal Composio-backed slice completed and signed off (2026-12-05)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 7. Mail (Plan Ãƒâ€šÃ‚Â§7) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â minimal Composio-backed slice completed and signed off (2026-12-05)
 
 **Scope:** Gmail via Step 6 Composio connection. Read/sync + Helm draft persistence; send is approval-gated (Step 3), not direct.
 
@@ -409,7 +409,7 @@ pnpm --filter @helm/api start
 - [x] Fix: switched Composio execution to v3 `/tools/execute/{tool}` with `user_id` + `connected_account_id`.
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
-## âœ… 8. Calendar (Plan Â§8) â€” minimal Composio-backed slice completed and signed off (2026-12-05)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 8. Calendar (Plan Ãƒâ€šÃ‚Â§8) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â minimal Composio-backed slice completed and signed off (2026-12-05)
 
 **Scope:** Google Calendar via Step 6 Composio connection. Read/sync; event mutations are approval-gated (Step 3), not direct.
 
@@ -423,7 +423,7 @@ pnpm --filter @helm/api start
 - [x] Physical sign-off: user confirmed Step 6/7/8 completed (2026-12-05).
 
 
-## âœ… 4. Ideas (Plan Â§4) â€” signed off (2026-12-06)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 4. Ideas (Plan Ãƒâ€šÃ‚Â§4) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â signed off (2026-12-06)
 
 - [x] `ideas` table + `0008_step4_ideas.sql` (applied). (2026-12-06)
 - [x] `GET /v1/ideas`, `POST /v1/ideas/refresh`, `POST /v1/ideas/:id/accept`, `POST /v1/ideas/:id/dismiss`; workspace summary `newIdeas` real. (2026-12-06)
@@ -431,7 +431,7 @@ pnpm --filter @helm/api start
 - [x] Smoke `payload_api/step4/test_step4.py` 11/11 PASS (:8787). (2026-12-06)
 - [x] Signed off by user (chat, 2026-12-06; noted may verify/customize later).
 
-## âœ… 5. Goals (Plan Â§5) â€” signed off (2026-12-06)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 5. Goals (Plan Ãƒâ€šÃ‚Â§5) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â signed off (2026-12-06)
 
 **Goal:** Real owner-scoped Goals APIs: list/create, milestone toggle, status transitions (active/paused/completed) with validation + activity/notification. Wire web Goals UI to backend.
 
@@ -445,10 +445,10 @@ pnpm --filter @helm/api start
 - [x] Added `goals` + `goal_milestones` tables + migration `0009_step5_goals.sql` (applied). (2026-12-06)
 
 ### 5.3 API endpoints (owner-scoped)
-- [x] `GET /v1/goals` â€” list goals with milestones. (2026-12-06)
-- [x] `POST /v1/goals` â€” create goal + milestones. (2026-12-06)
-- [x] `PATCH /v1/goals/:id` â€” status transition (`active|paused|completed`) with validation; emits activity. (2026-12-06)
-- [x] `PATCH /v1/goals/:id/milestones/:milestoneId` â€” toggle milestone done; sets/clears completedAt; emits activity. (2026-12-06)
+- [x] `GET /v1/goals` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â list goals with milestones. (2026-12-06)
+- [x] `POST /v1/goals` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â create goal + milestones. (2026-12-06)
+- [x] `PATCH /v1/goals/:id` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â status transition (`active|paused|completed`) with validation; emits activity. (2026-12-06)
+- [x] `PATCH /v1/goals/:id/milestones/:milestoneId` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â toggle milestone done; sets/clears completedAt; emits activity. (2026-12-06)
 
 ### 5.4 Frontend wiring
 - [x] Web store/Goals screen wired to backend (bootstrap load, create/toggle/status). (2026-12-06)
@@ -466,16 +466,16 @@ pnpm --filter @helm/api start
 
 ### 4.1 Preconditions / pre-work
 - [x] Step 10 signed off; plan-order next is Step 4. (2026-12-06)
-- [x] Read Plan Â§4, current ideas UI/store (`IdeasScreen`, store accept/dismiss/refresh), workspace summary (`newIdeas: 0` hardcoded).
+- [x] Read Plan Ãƒâ€šÃ‚Â§4, current ideas UI/store (`IdeasScreen`, store accept/dismiss/refresh), workspace summary (`newIdeas: 0` hardcoded).
 
 ### 4.2 Data model / migration
 - [ ] Add `ideas` table (owner-scoped, status/evidence/prompt/task link/dismiss reason/source key) + migration `0008_step4_ideas.sql`.
 
 ### 4.3 API endpoints (owner-scoped)
-- [ ] `GET /v1/ideas` â€” list ideas (default active/new; include dismissed/accepted via query as needed).
-- [ ] `POST /v1/ideas/refresh` â€” generate ideas from local signals (mail/calendar/files/tasks); upsert by source key; return ideas/count.
-- [ ] `POST /v1/ideas/:id/accept` â€” mark accepted, create linked task, return idea+task.
-- [ ] `POST /v1/ideas/:id/dismiss` â€” store dismissal reason/status.
+- [ ] `GET /v1/ideas` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â list ideas (default active/new; include dismissed/accepted via query as needed).
+- [ ] `POST /v1/ideas/refresh` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â generate ideas from local signals (mail/calendar/files/tasks); upsert by source key; return ideas/count.
+- [ ] `POST /v1/ideas/:id/accept` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â mark accepted, create linked task, return idea+task.
+- [ ] `POST /v1/ideas/:id/dismiss` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â store dismissal reason/status.
 - [ ] Update `/v1/workspace/summary` `newIdeas` to real count.
 
 ### 4.4 Frontend wiring
@@ -485,13 +485,13 @@ pnpm --filter @helm/api start
 - [ ] Add `payload_api/step4/test_step4.py` smoke checks.
 - [ ] Update `test.md` S4-*, `book-apr.md`, `working_api.md`, `doces-apis-.md`, `approve.md` A4/P4.
 - [ ] Static checks: API/web typecheck/build.
-- [x] Record evidence; obtain explicit physical sign-off before marking Step 4 âœ…. (2026-12-06: smoke 11/11 PASS on :8787; user sign-off recorded.)
+- [x] Record evidence; obtain explicit physical sign-off before marking Step 4 ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦. (2026-12-06: smoke 11/11 PASS on :8787; user sign-off recorded.)
 
-## âœ… 10. Files / Documents (Plan Â§10) â€” signed off (2026-12-06)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 10. Files / Documents (Plan Ãƒâ€šÃ‚Â§10) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â signed off (2026-12-06)
 
 **Goal:** Local-first file/document APIs with owner-scope/auth, persisted metadata, local byte storage, delete/folder organization, and real `/v1/files/:id` hydration.
 
-> **User confirmation:** "ok 10" (2026-12-06) â€” executed as deviation; returned to Step 4 after sign-off. "10 sign up and finish it" = explicit Step 10 sign-off.
+> **User confirmation:** "ok 10" (2026-12-06) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â executed as deviation; returned to Step 4 after sign-off. "10 sign up and finish it" = explicit Step 10 sign-off.
 
 - [x] Added `files` table (Drizzle schema + `0007_step10_files.sql`, journal patched, BOM fixed). (2026-12-06)
 - [x] Local file storage helper (`apps/api/src/lib/file-storage.ts`) with safe storage-key resolution. (2026-12-06)
@@ -502,7 +502,7 @@ pnpm --filter @helm/api start
 - [x] Static checks: web typecheck PASS; API typecheck PASS; API build PASS; migration PASS.
 - [x] Signed off by user (chat, 2026-12-06). Deferred: S3/signed URLs/object storage (Step 12), rich PDF field rendering.
 
-## âœ… 11. Agent Tools / Capability Mapping (Plan Â§11) â€” signed off (2026-12-06, MVP working; improvements later)
+## ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ 11. Agent Tools / Capability Mapping (Plan Ãƒâ€šÃ‚Â§11) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â signed off (2026-12-06, MVP working; improvements later)
 
 **Goal:** expose agent-callable backend tool capabilities (not UI/browser tools) with schema validation, owner scope, receipts, and approval gating for side effects.
 
@@ -528,7 +528,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 
 **Notes / deferred:** No LangGraph/second orchestration runtime added (MVP deterministic registry). 	rack_website deferred to Step 12. Side-effect execution remains Step 3 approval path. Physical UI sign-off pending.
 
-## ✅ 12. Cross-Cutting Hardening (Plan §12) — signed off (2026-12-07)
+## Ã¢Å“â€¦ 12. Cross-Cutting Hardening (Plan Ã‚Â§12) Ã¢â‚¬â€ signed off (2026-12-07)
 
 ### 12.1 Auth/session hardening
 - [x] Dev-session gated: disabled in production; in non-prod requires explicit ALLOW_DEV_SESSION=true (or existing dev mode) and returns 404 when disabled.
@@ -575,7 +575,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 - python payload_api/step12/test_step12.py --base-url http://localhost:8799 => 12/12 PASS.
 - python payload_api/step11/test_step11.py --base-url http://localhost:8799 => 12/12 PASS (regression).
 
-**Sign-off:** ✅ User physical sign-off recorded ("ok 12 is sign off", 2026-12-07). Google sign-in verified working (2026-12-06).
+**Sign-off:** Ã¢Å“â€¦ User physical sign-off recorded ("ok 12 is sign off", 2026-12-07). Google sign-in verified working (2026-12-06).
 
 
 ## Step 14 - Run engine + live history (post-Step-12 extension) - in progress
@@ -589,7 +589,7 @@ px tsc --noEmit --project apps/api/tsconfig.json PASS.
 - UI: run button + live timeline + run history on Workflows screen.
 - Verify: static checks, migration apply, payload_api/step14/test_step14.py smoke; physical mixed run/approval/reload evidence required before sign-off.
 
-## 15. Workflow Record Demo -> Draft Playbook (Plan post-Step-12 extension / Step 15) — PREPARED (2026-12-08)
+## 15. Workflow Record Demo -> Draft Playbook (Plan post-Step-12 extension / Step 15) Ã¢â‚¬â€ PREPARED (2026-12-08)
 
 **Goal:** Record a real desktop/browser demo session and convert it into an editable draft playbook version. No auto-publish. No side effects beyond recording metadata and draft-version save.
 
@@ -610,10 +610,10 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [ ] Indexes: user_id+created_at, session_id, status. No destructive changes.
 
 ### 15.3 API endpoints (owner-scoped)
-- [ ] POST /v1/workflow-recordings/start — body: { sessionId, mode, name? }; validates owned desktop/browser session; starts KDE workflow for desktop; creates recording row.
-- [ ] POST /v1/workflow-recordings/:id/stop — stops desktop KDE workflow when applicable; marks stopped; captures evidence refs.
-- [ ] GET /v1/workflow-recordings / GET /v1/workflow-recordings/:id — owner-scoped list/detail.
-- [ ] POST /v1/workflow-recordings/:id/draft — converts recording to ordered draft playbook steps; creates NEW playbook version (draft) or new playbook+v1 draft; never auto-publish. Returns playbook/version + draft steps.
+- [ ] POST /v1/workflow-recordings/start Ã¢â‚¬â€ body: { sessionId, mode, name? }; validates owned desktop/browser session; starts KDE workflow for desktop; creates recording row.
+- [ ] POST /v1/workflow-recordings/:id/stop Ã¢â‚¬â€ stops desktop KDE workflow when applicable; marks stopped; captures evidence refs.
+- [ ] GET /v1/workflow-recordings / GET /v1/workflow-recordings/:id Ã¢â‚¬â€ owner-scoped list/detail.
+- [ ] POST /v1/workflow-recordings/:id/draft Ã¢â‚¬â€ converts recording to ordered draft playbook steps; creates NEW playbook version (draft) or new playbook+v1 draft; never auto-publish. Returns playbook/version + draft steps.
 - [ ] Validation: owner scope, valid mode/session, no duplicate active recording per session (or explicit 409), 404 for missing/cross-user.
 
 ### 15.4 Capture / converter
@@ -636,7 +636,7 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Auto-saved recordings become editable draft playbook versions with evidence (video/screenshots/events); never auto-publish; user can delete recording/playbook/version (owner-scoped APIs/UI). (2026-12-08)
 - [ ] Deterministic mapping first: supported actions -> executable step inputs (desktop control actions, browser navigate/input/tool calls); unsupported -> review-required step with evidence (no fake replay).
 
-## 16. Visual Flow + Safe Manual Improvement (Plan post-Step-12 extension / Step 16) — PREPARED (2026-12-08)
+## 16. Visual Flow + Safe Manual Improvement (Plan post-Step-12 extension / Step 16) Ã¢â‚¬â€ PREPARED (2026-12-08)
 
 **Goal:** Visual graph for playbook version + live run overlay + safe draft-fix improvement. No auto-publish, no permission/approval auto-expansion.
 
@@ -650,9 +650,9 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [ ] Confirm playbook version payload includes steps/dependsOn/kind; run payload includes stepStates/events.
 
 ### 16.2 Backend/API (minimal, additive)
-- [ ] `GET /v1/playbooks/:id/graph?version=` — owner-scoped graph payload (nodes by step kind visual/non-visual, edges by dependsOn/order). Backend-only playbooks render backend nodes only.
-- [ ] `POST /v1/playbooks/:id/runs/:runId/suggest-fix` — owner-scoped; creates NEW draft version from failed run with reason + proposed edits metadata; never mutates published version; no permission/approval expansion.
-- [ ] `POST /v1/playbooks/:id/versions/:version/publish` — explicit publish; marks selected version published (new version only; prior versions remain selectable). No auto-publish.
+- [ ] `GET /v1/playbooks/:id/graph?version=` Ã¢â‚¬â€ owner-scoped graph payload (nodes by step kind visual/non-visual, edges by dependsOn/order). Backend-only playbooks render backend nodes only.
+- [ ] `POST /v1/playbooks/:id/runs/:runId/suggest-fix` Ã¢â‚¬â€ owner-scoped; creates NEW draft version from failed run with reason + proposed edits metadata; never mutates published version; no permission/approval expansion.
+- [ ] `POST /v1/playbooks/:id/versions/:version/publish` Ã¢â‚¬â€ explicit publish; marks selected version published (new version only; prior versions remain selectable). No auto-publish.
 
 ### 16.3 Frontend
 - [ ] Playbooks screen: graph view for selected version (nodes/edges, visual vs backend styling), live run overlay from SSE/step states.
@@ -669,3 +669,226 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 - [x] Replace lightweight flow strip with React Flow (`@xyflow/react`) n8n-style graph (2026-12-08): visual desktop/browser + non-visual api/script/file/condition/approval nodes, ordered/dep edges, drag + connect dependencies + add/remove node, node detail panel, live run-status overlay, Save graph as NEW draft version. Web typecheck PASS.`n- [x] Node detail panel now shows action/input, execution output/error, approval/action IDs, timestamps, and embedded step evidence links/media (video/screenshots) when available (2026-12-08).
 - [ ] Show live execution overlay on graph (step running/succeeded/failed/waiting_approval) + node detail panel (output/error/evidence/video/screenshots).
 - [ ] Non-visual nodes show behind-the-scenes skill/tool execution: tool/action name, redacted input summary, output/error, approval/action IDs, timestamps.
+
+## 17. Skills + Helm Safety Sentinel (read-only MVP, post-Step-16 extension / Step 17) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â PREPARED (2026-12-09)
+
+**Goal:** Add Helm-owned skills (instruction packages) with mandatory Safety Sentinel scanning before a skill is listed/loaded. MVP is read-only/bundled-local only; no install from URL/git/ClawHub, no skill scripts/binaries execution, no permission bypass.
+
+> **Gate (must satisfy before code):** Step 17 docs prepared in `Docs/steps.md` + `Docs/test.md` and P17 slot added in `Docs/approve.md`; align to `Docs/implement.md` Step 17 plan. No code/schema/routes/tests before this gate is satisfied.
+> **Reuse only:** existing auth/owner-scope, Step 11 agent tool registry/chat wiring, Zod validation, rate limits/CSRF/audit/redaction patterns, existing API/web static-check and smoke-test workflow. No new orchestration engine. No Plan_Backend.md rule changes.
+
+### 17.1 Preconditions / audit
+- [ ] Confirm Step 16 code verified (smokes/static evidence recorded); physical sign-offs P14-P16 remain user-owned.
+- [ ] Confirm Step 11 tool registry is the only execution surface for new skills tools (no direct unguarded route behavior).
+- [ ] Confirm no existing `apps/api/src/skills`/sentinel implementation (or record baseline if present).
+
+### 17.2 Skill package contract (MVP, read-only)
+- [ ] Source: bundled/local allowlisted directory only (repo-managed, read-only at runtime). No remote install/fetch in MVP.
+- [ ] Required: `SKILL.md` with YAML frontmatter + markdown body.
+- [ ] Frontmatter required: `name` (slug `a-z0-9-_`), `description` (bounded). Optional: `version`, `tags`, `tools` (declared tool names), `source`, `author`.
+- [ ] Optional resources: small text files only (`.md/.txt/.json/.yaml/.yml`) referenced by skill; reject unknown/binary/executable extensions (`.ps1/.sh/.bat/.exe/.dll/.so` etc.), symlinks, path traversal (`../`, absolute escapes), oversize bundle/file/line count.
+- [ ] Loader reads normalized files only; skill text treated as untrusted instructions (never system/developer policy).
+
+### 17.3 Safety Sentinel (static, no execution)
+- [ ] Pipeline: discover -> ingest/canonicalize -> SHA-256 hash -> parse/validate frontmatter -> static scan -> score/decision -> persist report -> expose only approved skills.
+- [ ] Hard-block (default deny): parse/schema failure, scanner error, path traversal/symlink, executable/binary/unknown type, obfuscated shell/download+exec, explicit secret exfil/instruction-override/bypass-approval findings.
+- [ ] Detect minimum categories: prompt injection/control override, secret/credential exfil, dangerous shell/download/exec, obfuscation (base64/hex/long one-liners), filesystem/network boundary abuse.
+- [ ] Decision: `approved | warning | blocked | quarantined`. MVP exposes only `approved` to agent loader; warning/blocked/quarantined never loadable.
+- [ ] Report fields: source/path, hash, files scanned, findings (severity/code/message/file/line), score, decision, scanner version, scannedAt, actor/context.
+
+### 17.4 Storage / audit (MVP)
+- [ ] MVP persistence: file-based scan report artifact under a safe local data path (or equivalent additive store) with deterministic hash reference; no destructive schema change required.
+- [ ] If DB persistence is chosen instead, use additive migration only (`skill_scans`/versions) and document in steps/test/book-apr. Do not mix partial stores without evidence.
+- [ ] Never log secrets or full sensitive file contents; redact secret-like matches in findings.
+
+### 17.5 Agent tools / APIs (owner-scoped, read-only)
+- [ ] Step 11 tools: `skills_list` (lists approved skills + scan status/decision metadata) and `skill_view` (returns approved skill content by bounded name).
+- [ ] Inputs Zod-validated; unknown skill => 404; non-approved skill => 404/blocked response (no content leak).
+- [ ] No new side effects; no Step 3 approval bypass; no desktop/session-scope expansion.
+- [ ] Optional read endpoint only if needed for UI/debug (`GET /v1/skills`, `GET /v1/skills/:name`) must enforce same Sentinel-approved-only rule; avoid extra endpoints if Step 11 tools suffice.
+
+### 17.6 Frontend (minimal/no new surface preferred)
+- [ ] MVP default: no new UI required; skills consumed via existing chat/agent tool path.
+- [ ] If a minimal debug surface is added, it must be read-only and show approved/blocked status + reason only (no install/enable actions).
+
+### 17.7 Verification / docs / sign-off
+- [ ] Static checks: `pnpm --filter @helm/web typecheck` (if web touched), `npx --no-install tsc -p apps/api/tsconfig.json --noEmit`, `pnpm --filter @helm/api build`.
+- [ ] Add `payload_api/step17/test_step17.py` smoke: benign approved skill listed/viewed; malicious samples blocked (prompt injection, secret exfil, shell/download, base64 obfuscation, path traversal, binary/executable); malformed frontmatter rejected; unknown 404; auth/owner-scope/validation negatives; no secret leakage.
+- [ ] Manual fixtures: safe sample + malicious samples under test fixtures (not auto-enabled runtime source).
+- [ ] Update `Docs/test.md` S17-*, `Docs/book-apr.md`, `Docs/working_api.md`/API docs as applicable, `Docs/approve.md` A17/P17, `Docs/implement.md` status only after evidence.
+- [ ] Physical sign-off P17 pending user verification.
+
+### 17.8 Deferred (Step 18+)
+- [ ] Controlled install/enable/disable APIs + DB-backed versions/approvals/installations.
+- [ ] Warning-level manual approval workflow.
+- [ ] Rescan on hash/version/source change + richer policy admin UI.
+
+## 18. Skills Controlled Install/Enable + Hardening (post-Step-16 extension / Step 18) Ã¢â‚¬â€ PREPARED (2026-12-09)
+
+**Goal:** Add controlled, owner-scoped skill scan/install/enable/disable on top of Step 17 Sentinel. No remote fetch. No auto-enable. No permission bypass.
+
+> **Gate:** Step 17 signed off. This doc + S18 tests + A18/P18 approve slot must exist before Step 18 code/schema/routes/tests. No Plan_Backend.md rule changes.
+> **Reuse only:** Step 17 `skills.ts` scanner/loader/decisions, Step 11 agent tool registry, existing auth/owner-scope, DB/migration patterns, CSRF/rate-limit/redaction/audit patterns, jobs not required.
+
+### 18.1 Preconditions / audit
+- [ ] Confirm Step 17 signed off and Step 17 smoke still green as regression baseline.
+- [ ] Confirm no remote install/fetch path exists; allowlisted local/bundled sources only.
+
+### 18.2 Data model / migration (additive)
+- [ ] `0016_step18_skill_management.sql` additive tables (names can be adjusted to existing conventions, but must cover):
+  - `skill_scans` (id, user_id owner, source_type, source_ref, skill_name, version, hash, scanner_version, decision, score, findings_json, files_json, created_at)
+  - `skill_installations` (id, user_id owner, skill_name, source_type, source_ref, version, hash, status installed|disabled|blocked|quarantined, decision, enabled boolean default false, approved_by_user_id nullable, approved_at nullable, latest_scan_id, created_at, updated_at, unique owner+skill_name+hash/source as needed)
+  - optional `skill_approvals` only if needed; otherwise approval fields on installation/scan row.
+- [ ] No destructive changes. Indexes for owner+skill_name, owner+enabled, hash/source lookup.
+
+### 18.3 Scanner/service hardening
+- [ ] Reuse Step 17 scanner; rescan on install attempt and when hash/version/source changes.
+- [ ] Decisions: `approved` may be installed/enabled only by explicit user action; `warning` requires explicit manual approval record before enable/install-active; `blocked|quarantined|scan_error` cannot be installed/enabled.
+- [ ] Never execute skill scripts/binaries; never load non-approved content through tools/APIs.
+
+### 18.4 APIs / agent tools (owner-scoped)
+- [ ] `POST /v1/skills/scan` (or Step 11 tool) Ã¢â‚¬â€ scans allowlisted local source, stores scan report, returns decision/findings summary (no install, no enable).
+- [ ] `POST /v1/skills/install` Ã¢â‚¬â€ allowlisted source only; runs scan; installs/records only allowed decisions; warning stays pending approval (not enabled).
+- [ ] `POST /v1/skills/:id/approve` or equivalent Ã¢â‚¬â€ records manual approval for warning scan/install only; cannot approve blocked/quarantined.
+- [ ] `POST /v1/skills/:id/enable` / `disable` Ã¢â‚¬â€ enable only when scan-approved (or warning+manual approval recorded) and not blocked; disable always owner-scoped.
+- [ ] `GET /v1/skills` / `GET /v1/skills/:id` (or extend existing) Ã¢â‚¬â€ list installed/available skills with scan status, risk, blocked reason, enabled flag; content only for approved+enabled (or approved read-only per policy chosen, but no blocked content).
+- [ ] Zod validation, auth/owner-scope, rate limit, CSRF for mutating routes, audit/activity entries for scan/install/approve/enable/disable, redacted errors/logs.
+
+### 18.5 Frontend (minimal, optional)
+- [ ] Minimal Skills management surface (can be Apps/Settings section): list skills, scan decision/score/reason, install/enable/disable buttons.
+- [ ] Warning shows "manual approval required"; blocked shows reason; no auto-enable.
+
+### 18.6 Verification / docs / sign-off
+- [ ] Static checks: API/web typecheck/build.
+- [ ] `payload_api/step18/test_step18.py`: scan/install/enable/disable happy path; blocked cannot install/enable; warning requires manual approval; rescan on hash change; owner-scope/400/401/404/idempotency; no secret leakage; Step 17 regression.
+- [ ] Update `Docs/test.md` S18-*, `Docs/book-apr.md`, `Docs/approve.md` A18/P18, `Docs/implement.md` status only after evidence.
+- [ ] Physical sign-off P18 pending user verification.
+
+## 19. Step 19 Scope (TBD) Ã¢â‚¬â€ NOT STARTED (gate only)
+
+**Goal:** TBD with user.
+
+> **Gate:** Step 18 signed off. Before any Step 19 code/schema/routes/tests, define scope with user and add Step 19 plan/tests/approve slots. No Plan_Backend.md rule changes.
+
+
+## 19. Agent Identity Customization (name/avatar/POV/chat commands) â€” PREPARED (2026-12-09)
+
+**Goal:** Let user customize agent identity (name, tone, avatar preset/custom image URL/data-image, POV) and use it in chat/UI; add chat commands for name/avatar. No new permissions.
+
+> **Gate:** Step 18 implemented (P18 sign-off on hold). This doc + S19 tests + A19/P19 slot exist before code. No Plan_Backend.md rule changes.
+> **Reuse only:** existing `agent_identities` row/schema/API, web store/settings/chat, chat-v1 prompt.
+
+### 19.1 Data/API
+- [ ] Additive migration: `agent_identities.pov` (text default ''), widen `avatar` to text (supports preset or http(s) URL or `data:image/...`).
+- [ ] Zod/API: identity patch/get accept `pov` (max 2000) and avatar preset or safe image URL/data-image (bounded).
+- [ ] `/v1/me` and `/v1/agent/identity` return `pov`.
+
+### 19.2 Web settings/UI
+- [ ] Memory/Identity screen: name, preset avatars, custom image URL/data-image upload, POV textarea, tone, show-chat-updates; save persists.
+- [ ] Avatar/name reflect in header/chat where already shown; custom image renders safely.
+
+### 19.3 Chat behavior
+- [ ] `/name <name>` and `/avatar <url|data:image...>` slash commands; natural-language name/avatar change (client-side).
+- [ ] Chat system prompt uses saved identity name/tone/pov; no fixed-name claim.
+- [ ] `/status` and `/whoami` include agent name.
+
+### 19.4 Verification
+- [ ] API/web typecheck/build pass.
+- [ ] `payload_api/step19/test_step19.py` smoke: identity patch/get persists pov+avatar url/data-image preset; invalid avatar rejected; auth required.
+- [ ] Physical sign-off P19 pending.
+
+## 20. Live Interactive Browser (Playwright + CDP + SSE stream MVP) â€” IMPLEMENTED (MVP, 2026-12-09)
+
+**Goal:** Make Playwright browser sessions live/interactive in Helm UI with real-time frames and input control.
+
+> **Gate:** Step 19 implemented (sign-off on hold). This doc + S20 tests + A20/P20 slot exist before code. No Plan_Backend.md rule changes.
+> **Reuse only:** existing `browser-sessions` routes/model, browser-worker Playwright sessions, web BrowserCardInline, auth/owner-scope.
+
+### 20.1 Architecture (MVP)
+- [x] Playwright owns session lifecycle/actions (`apps/browser-worker`).
+- [x] CDP screencast (`Page.startScreencast`) provides live frames/events from the same Playwright page.
+- [x] SSE transport streams frames to web (`browser-worker` `/sessions/:id/stream` -> API owner-scoped proxy `GET /v1/browser/sessions/:id/live` -> web `EventSource`). No WebRTC/Chrome DevTools MCP.
+- [x] User input maps to existing Playwright input actions via `POST /v1/browser/sessions/:id/input`; agent actions continue to work.
+
+### 20.2 Worker/API
+- [x] Browser worker: CDP attach per session, start/stop screencast, emit frame + metadata; SSE stream endpoint for subscribe.
+- [x] API: authenticated owner-scoped SSE proxy endpoint (`GET /v1/browser/sessions/:id/live`) validates session ownership.
+
+### 20.3 Web UI
+- [x] BrowserCardInline uses live stream when available (fallback to screenshot polling).
+- [x] Mouse click/scroll + text/key input sent to session when human control is active; take-control/return-to-agent respected.
+
+### 20.4 Verification
+- [~] Static checks: web typecheck PASS (2026-12-09). API typecheck pending confirmation.
+- [ ] Smoke `payload_api/step20/test_step20.py` (live ready/frame + input + unauth) pending runtime evidence.
+- [ ] Physical sign-off P20 pending.
+
+## Workflow Execution Engine Extension (post-Step-16, 2026-12-11) â€” NOT STARTED (gate required)
+
+> Source: Docs/workflow_correctoin.md (appended plan) + Docs/implement.md â€œWorkflow next stepsâ€. Preserve existing DB+worker, React Flow, tool registry, approvals, playbooks. No LangGraph/Temporal/new orchestration engine unless justified per locked rules. These are workflow-engine extension steps (not Plan_Backend.md Steps 0-12).
+
+### Workflow Step 0 â€” Baseline audit (DONE, no code changes)
+- [x] Traced chat->tool/worker/workflow/approval/browser/desktop/recording/memory paths.
+- [x] Delivered Docs/workflow_step0_baseline_audit.md (architecture, inventory, gaps, dependency map, order).
+
+### Workflow Step 1 â€” Execution reliability (COMPLETE, user-approved 2026-12-11)
+- [x] Job lease/heartbeat: running jobs carry lease timestamp; worker heartbeats long jobs (15s) and reclaims stale leases before claim. Evidence: `apps/api/src/lib/jobs.ts`, `apps/api/src/lib/worker.ts`, `payload_api/workflow_step1/reliability_harness.mjs` (12/12 PASS).
+- [x] Stale-running-job detection/recovery: expired running jobs reclaimed (requeue if attempts remain, else fail) via real-DB harness. Evidence: `Docs/workflow_step1_reliability_report.md`.
+- [~] Duplicate-job prevention/concurrency protection: atomic queued->running claim + workflow-run queued/stale-running/waiting_approval claim guard + harness proves one claimer wins and duplicate completed-run delivery does not restart step. Real process-kill duplicate side-effect chaos pending.
+- [~] Per-action idempotency for browser/desktop side effects where supported; durable idempotency markers for external calls. Stable workflow step key remains. Browser-worker `/input` + KDE mutating POST idempotency receipts persisted to disk and deployed in rebuilt containers (health/code-presence verified); restart-duplicate side-effect integration proof and durable reconciliation pending.
+- [x] Uncertain-outcome reconciliation (partial): side-effect approval marks `executing` atomically; retryable/uncertain executor exception -> `outcome_unknown` (no blind replay); worker skips `outcome_unknown`/`executing` for reconciliation. Real provider-uncertain integration pending.
+- [~] Tests: real-DB harness 12/12 PASS (stale reclaim, heartbeat, single claimer, max-attempt fail, stale-running workflow recovery + `step.resumed_after_restart`, duplicate delivery no double-start, enqueue idempotency, approval reconciliation resumes waiting run). Real process chaos/restart-duplicate proof still pending.
+- [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS; `python payload_api/workflow_step1/test_workflow_step1.py --base-url http://localhost:8787` 2/2 PASS; regressions step11/12/14/15/16 PASS (2026-12-11).
+
+
+
+### Workflow Step 2 â€” Autonomous agent runtime (COMPLETE, user-approved 2026-12-11)
+> Gate cleared (2026-12-11): Step 1 user-approved; user aligned "Workflow Step 2 and implement Step 2 only". No LangGraph/Temporal/second agent framework/duplicate tool registry/worker.
+
+- [x] Design doc: Docs/workflow_step2_runtime_design.md (state machine, additive data model, budgets/idempotency/approvals, first slice).
+- [x] Alignment/baseline: explicit Step 2 alignment received; Step 1 user-approved sign-off recorded.
+- [x] First implementation slice: additive schema+migration (`agent_runs/agent_run_cycles/agent_run_events`, `0020_step2_agent_runs.sql` applied); runtime service (`apps/api/src/lib/agent-runtime.ts`, budgets/idempotency key `ar:<runId>:<cycle>:1`, safe read-only tool allowlist, LLM pick + safe fallback, duplicate/completed-cycle protection); owner-scoped API (`POST/GET/GET:id/POST:id/cancel /v1/agent/runs`); worker `agent.run` handler. Static/build PASS; temp-API smoke 2/2 PASS; authenticated e2e run completed (1 cycle, `list_tasks`); real-DB harness 8/8 PASS.
+- [x] Completion evidence (accepted): multi-step objective completed (harness, 2 cycles) without per-step user instructions; cycles/tool calls/results persisted; duplicate processing no extra cycle; max-cycle budget blocked; cancel stops run. Real process-kill restart chaos / side-effect approval pause-resume not executed (read-only first slice; user-approved sign-off).
+
+### Workflow Step 3 â€” Unified approval/security (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 3 and implement Step 3 only"). Reused existing Step 3 approvals/actions tables/APIs, DB+worker, tool registry, workflow runs.
+
+- [x] Central policy service: `apps/api/src/lib/approval-policy.ts` (kind allowlist, risk/side-effect classification, canonical hash binding, expiry, approve/deny evaluation, deny-by-default).
+- [x] Wired deterministic + agent tool/action paths: `apps/api/src/routes/actions.ts`, `apps/api/src/routes/agent-tools.ts`, `apps/api/src/lib/workflow-runs.ts` (workflow approval action creation/expiry reconciliation uses same hash/policy).
+- [x] Tests/evidence: `payload_api/workflow_step3/approval_policy_harness.mjs` 8/8 PASS; API typecheck/build PASS.
+
+### Workflow Step 4 â€” Execution router (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 4 and implement Step 4 only"). Reused existing deterministic workflow engine + autonomous runtime; no duplicate engine.
+
+- [x] Router service: `apps/api/src/lib/execution-router.ts` (explicit modes deterministic|autonomous|hybrid, validation/policy-safe checks, deterministic->workflow run, autonomous->agent run, hybrid->workflow run + autonomous follow-up run; mode persisted in workflow input).
+- [x] API: `apps/api/src/routes/execution.ts` mounted at `/v1/execution` (`POST /route`, `GET /runs`).
+- [x] Evidence: real-DB harness `payload_api/workflow_step4/execution_router_harness.mjs` 6/6 PASS; API tsc/build PASS.
+
+### Workflow Step 5 â€” Autonomous React Flow view (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 5 and implement Step 5 only"). Reused existing React Flow + agent runtime persisted events/cycles (no LangGraph/Temporal, no action execution from UI).
+
+- [x] Read-only autonomous execution panel in `apps/web/src/PlaybooksScreen.tsx`: lists persisted agent runs, renders event-driven React Flow graph (cycles/tools/approval/workflow-invocation markers), shows status/tool name/redacted input+output/approval/error/result, supports replay slider + refresh/poll.
+- [x] Backend source of truth: `apps/api/src/routes/agent.ts` detail endpoint + `apps/api/src/lib/agent-runtime.ts` redacts sensitive fields in run/cycle/event detail responses.
+- [x] Evidence: API build PASS; web typecheck PASS.
+
+### Workflow Step 6 â€” Reusable skills/procedures (COMPLETE, user-approved 2026-12-11)
+> Gate cleared by explicit alignment ("align Workflow Step 6 and implement Step 6 only"). Extends existing playbook/recording/skills system (no parallel engine).
+
+- [x] Additive schema/migration: `procedure_skills`, `procedure_skill_versions`, `procedure_skill_runs` (`0021_step6_procedure_skills.sql` applied).
+- [x] Service: `apps/api/src/lib/procedure-skills.ts` â€” draft from successful agent/workflow run (provenance), validate, controlled dry-run test (no side effects), human approve, publish/version, rollback, disable/deprecate, success/failure tracking.
+- [x] API: `apps/api/src/routes/procedure-skills.ts` mounted at `/v1/procedure-skills` (list/create/from-run/detail/version/validate/test/approve/publish/rollback/status/run).
+- [x] Agent tool discovery (read-only): `procedure_skills_list`, `procedure_skill_view` in `apps/api/src/routes/agent-tools.ts`.
+- [x] Evidence: API build PASS; migration applied; harness `payload_api/workflow_step6/procedure_skills_harness.mjs` 12/12 PASS.
+
+### Workflow Step 7 — Hybrid integration (COMPLETE, user-approved 2026-12-12; accepted gaps)
+> Gate cleared by explicit alignment ("align Workflow Step 7 and implement Step 7 only"). Extends existing agent runtime + workflow runner (no parallel engine).
+
+- [x] Agent runtime: hybrid mode (invoke_playbook, get_workflow_run) with explicit allowlist; agent enters waiting_workflow on workflow start and persists workflow linkage in metadata.
+- [x] Workflow->agent resume: terminal workflow states (succeeded/failed/cancelled/approval-denied recovery path) resume waiting agent run via durable event/queue path (esumeAgentRunAfterWorkflow).
+- [x] Cancel propagation: agent cancel propagates to linked waiting workflow; workflow cancel route resumes parent agent.
+- [x] No-duplicate guard: workflow-run idempotency key reused (gent_run:<id>:wf:<playbook>:<cycle>); duplicate workflow delivery safe (harness asserts no duplicate step-run rows).
+- [x] Evidence: 
+px --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false PASS (exit 0). payload_api/workflow_step7/agent_workflow_harness.mjs 14/14 PASS (waiting_workflow, workflow completion, agent resume/complete, wait+resume events, step-run persistence, cancel propagation, duplicate workflow delivery safe).
+- [x] User approved closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
+
+
