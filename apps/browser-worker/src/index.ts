@@ -1,5 +1,5 @@
 ﻿import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type BrowserContext, type CDPSession, type Page } from "playwright";
 
@@ -14,6 +14,58 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const sessions = new Map<string, Session>();
 const running = new Map<string, Running>();
 const queues = new Map<string, Promise<unknown>>();
+const idem = new Map<string, { at: number; status: number; body: unknown }>();
+const IDEM_TTL_MS = 10 * 60 * 1000;
+const IDEM_FILE = path.join(DATA_DIR, "idempotency.json");
+let idemLoaded = false;
+let idemSave: Promise<void> = Promise.resolve();
+function pruneIdem(now = Date.now()) {
+  for (const [k, v] of idem) if (now - v.at > IDEM_TTL_MS) idem.delete(k);
+}
+async function loadIdem() {
+  if (idemLoaded) return;
+  idemLoaded = true;
+  try {
+    const raw = JSON.parse(await readFile(IDEM_FILE, "utf8"));
+    const now = Date.now();
+    for (const [k, v] of Object.entries(raw || {})) {
+      const row = v as any;
+      if (!k || !row || typeof row.at !== "number" || now - row.at > IDEM_TTL_MS) continue;
+      idem.set(k, { at: row.at, status: Number(row.status) || 200, body: row.body });
+    }
+  } catch {}
+}
+async function persistIdem() {
+  pruneIdem();
+  const obj: Record<string, { at: number; status: number; body: unknown }> = {};
+  for (const [k, v] of idem) obj[k] = v;
+  const tmp = `${IDEM_FILE}.tmp`;
+  await mkdir(DATA_DIR, { recursive: true });
+  await writeFile(tmp, JSON.stringify(obj));
+  await rename(tmp, IDEM_FILE);
+}
+function queuePersistIdem() {
+  idemSave = idemSave.catch(() => {}).then(() => persistIdem()).catch(() => {});
+  return idemSave;
+}
+function idemKey(req: IncomingMessage, sessionId: string, action: string) {
+  const k = String(req.headers["idempotency-key"] || "").trim();
+  if (!k) return "";
+  return `${sessionId}:${action}:${k.slice(0, 200)}`;
+}
+function idemGet(key: string) {
+  if (!key) return null;
+  const v = idem.get(key);
+  if (!v) return null;
+  if (Date.now() - v.at > IDEM_TTL_MS) { idem.delete(key); void queuePersistIdem(); return null; }
+  return v;
+}
+async function idemSet(key: string, status: number, body: unknown) {
+  if (!key) return;
+  idem.set(key, { at: Date.now(), status, body });
+  pruneIdem();
+  await queuePersistIdem();
+}
 
 function json(res: ServerResponse, status: number, body: unknown) {
   const data = JSON.stringify(body);
@@ -116,6 +168,7 @@ const server = createServer(async (req, res) => {
     const u = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
     if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, service: "helm-browser-worker" });
     auth(req);
+    await loadIdem();
     if (req.method === "GET" && u.pathname === "/sessions") return json(res, 200, { sessions: [...sessions.values()] });
     if (req.method === "POST" && u.pathname === "/sessions") {
       const body = await readJson(req) as any;
@@ -167,6 +220,9 @@ const server = createServer(async (req, res) => {
     }
     if (action === "input" && req.method === "POST") {
       const body = await readJson(req) as any;
+      const key = idemKey(req, id, "input");
+      const hit = idemGet(key);
+      if (hit) return json(res, hit.status, { ...(hit.body as any), idempotent: true });
       const s = await serial(id, async () => {
         const r = await ensureContext(id);
         if (body.type === "click" && Number.isFinite(body.x) && Number.isFinite(body.y)) await r.page.mouse.click(Number(body.x), Number(body.y));
@@ -181,7 +237,9 @@ const server = createServer(async (req, res) => {
         else throw Object.assign(new Error("Unsupported input"), { status: 400 });
         return snapshot(id);
       });
-      return json(res, 200, { session: s });
+      const out = { session: s, idempotent: false };
+      await idemSet(key, 200, out);
+      return json(res, 200, out);
     }
     if (action === "close" && req.method === "POST") {
       const s = await serial(id, async () => {
@@ -202,4 +260,5 @@ const server = createServer(async (req, res) => {
 });
 
 await mkdir(DATA_DIR, { recursive: true });
+await loadIdem();
 server.listen(PORT, "0.0.0.0", () => console.log(`[browser-worker] listening on ${PORT}`));
