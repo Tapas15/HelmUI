@@ -6,7 +6,7 @@ import { playbookVersions, playbooks, workflowRunEvents, workflowRuns } from "..
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
-import { appendRunEvent, eventDto, getOwnedPlaybook, getOwnedRun, runDto, startWorkflowRun } from "../lib/workflow-runs.js";
+import { appendRunEvent, eventDto, getOwnedPlaybook, getOwnedRun, listStepRuns, runDto, startWorkflowRun } from "../lib/workflow-runs.js";
 import { enqueueJob } from "../lib/jobs.js";
 import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 
@@ -26,7 +26,8 @@ playbookRunsRouter.post("/", requireAuth, validateBody(startRunSchema), async (r
     const playbookId = String(req.params.id);
     const body = req.body as z.infer<typeof startRunSchema>;
     const { run, created } = await startWorkflowRun({ userId, playbookId, version: body.version, input: body.input ?? {}, idempotencyKey: body.idempotencyKey ?? null });
-    res.status(created ? 201 : 200).json({ run: runDto(run as any), idempotent: !created });
+    const stepRuns = await listStepRuns((run as any).id, userId);
+    res.status(created ? 201 : 200).json({ run: runDto(run as any, stepRuns), idempotent: !created });
   } catch (err) { next(err); }
 });
 
@@ -35,14 +36,15 @@ playbookRunsRouter.get("/", requireAuth, async (req, res, next) => {
     const userId = req.user!.id;
     const pb = await getOwnedPlaybook(userId, String(req.params.id));
     const rows = await getDb().select().from(workflowRuns).where(and(eq(workflowRuns.playbookId, pb.id), eq(workflowRuns.userId, userId))).orderBy(desc(workflowRuns.createdAt)).limit(100);
-    res.json({ runs: rows.map(runDto) });
+    res.json({ runs: rows.map((r)=>runDto(r)) });
   } catch (err) { next(err); }
 });
 
 workflowRunsRouter.get("/:id", requireAuth, async (req, res, next) => {
   try {
     const run = await getOwnedRun(req.user!.id, String(req.params.id));
-    res.json({ run: runDto(run) });
+    const stepRuns = await listStepRuns(run.id, req.user!.id);
+    res.json({ run: runDto(run, stepRuns) });
   } catch (err) { next(err); }
 });
 
@@ -87,8 +89,16 @@ workflowRunsRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
     if (["succeeded","failed","cancelled"].includes(run.status)) return res.json({ run: runDto(run), idempotent: true });
     await getDb().update(workflowRuns).set({ status: "cancelled", error: "Cancelled by user", finishedAt: new Date(), updatedAt: new Date() }).where(eq(workflowRuns.id, run.id));
     await appendRunEvent(run.id, userId, "run.cancelled", { by: "user" });
+    try {
+      const parentAgentRunId = String((((run as any).input || {}) as any).parentAgentRunId || "");
+      if (parentAgentRunId) {
+        const { resumeAgentRunAfterWorkflow } = await import("../lib/agent-runtime.js");
+        await resumeAgentRunAfterWorkflow({ userId, agentRunId: parentAgentRunId, workflowRunId: run.id });
+      }
+    } catch {}
     const updated = await getOwnedRun(userId, run.id);
-    res.json({ run: runDto(updated) });
+    const stepRuns = await listStepRuns(updated.id, userId);
+    res.json({ run: runDto(updated, stepRuns) });
   } catch (err) { next(err); }
 });
 

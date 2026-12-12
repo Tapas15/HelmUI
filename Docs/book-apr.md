@@ -276,3 +276,22 @@ UI follow-up (2026-12-08): Node detail panel now includes action/input, executio
 | GET | browser-worker `/sessions/:id/stream` | Working (smoke via proxy) | 2026-12-10: smoke PASS | Worker attaches CDP to Playwright page, emits `ready`/`frame` SSE events; keepalive + cleanup. |
 
 **Notes:** Static checks PASS (api/worker/web typecheck). Smoke run used isolated temp API `:18797` + worker `:18796` (current code). Normal `:8787` API was old code during check (returned 404 for `/live`) and was not restarted by agent. P20-01 physical UI sign-off still pending.
+
+### Step 14 - Workflow correction pass (2026-12-11, in progress, no new step)
+| Method | Path | Status | Evidence | Notes |
+|---|---|---|---|---|
+| POST/GET | /v1/playbooks/:id/runs, /v1/workflow-runs/:id, /v1/workflow-runs/:id/events | PASS (smoke regression) | `python payload_api/step14/test_step14.py --base-url http://localhost:8787` => 31/31 PASS (2026-12-11) | Existing Step 14 contract preserved after runner hardening. |
+| POST | /v1/actions/:id/approve (workflow.approval resume path) | PASS (smoke regression) | Step 14 smoke 31/31 PASS (approval pause/resume case) | No duplicate side-effect restart proof still pending physical/manual P14-01. |
+| n/a | workflow step contract (internal) | PASS (code+smoke baseline) | `apps/api/src/lib/workflow-runs.ts` + API/web typecheck PASS; Step 14/15/16 smokes PASS | Step states/events now carry input/tool/action/output/status/error/startedAt/finishedAt/idempotencyKey; side-effect calls include step idempotency key. |
+
+### Step 14 - Workflow correction pass (2026-12-11, execution complete in code/smoke; physical sign-off skipped by user)
+| Area | Status | Evidence | Notes |
+|---|---|---|---|
+| Step 14 runner contract/idempotency | PASS | `apps/api/src/lib/workflow-runs.ts`, `apps/web/src/api.ts`, `apps/browser-worker/src/index.ts`; API/web/browser-worker typecheck PASS; API build PASS; `python payload_api/step14/test_step14.py --base-url http://localhost:8799` => 32/32 PASS | Step state/event persists input/tool/action/output/status/error/startedAt/finishedAt/idempotencyKey; resumed interrupted running step keeps same key; approval action deduped per run+step; waiting_approval recovery reconciles decided action. |
+| Step 15/16 regression | PASS | Step 15 17/17 PASS (8787), Step 16 14/14 PASS (8799), Step 11 12/12 PASS (8799) | No new step/migration. Physical sign-offs P14-01/P15-01/P16-01 intentionally skipped per user instruction. |
+
+### Step 14 - StepRun model completion (2026-12-11, additive)
+| Area | Status | Evidence | Notes |
+|---|---|---|---|
+| workflow_step_runs (first-class StepRun) | PASS | `apps/api/src/db/migrations/0019_step14_workflow_step_runs.sql`, `apps/api/src/db/schema.ts`, `apps/api/src/lib/workflow-runs.ts`, `apps/api/src/routes/workflow-runs.ts`, `apps/web/src/api.ts` | Additive table stores per-step run rows (input/tool/action/output/status/error/timestamps/idempotency/actionId). Run start/detail/cancel responses include `stepRuns`; UI prefers `stepRuns`. |
+| Verification | PASS | API/web/browser-worker typecheck PASS, API build PASS, migration applied, Step 14 32/32 + stepRuns proof 5/5, Step 15 17/17, Step 16 14/14, Step 11 12/12 | No new step/migration-destructive change. Physical sign-off still user action. |
