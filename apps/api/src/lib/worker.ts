@@ -1,12 +1,13 @@
 ﻿import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { actions, actionAudits, activityEntries } from "../db/schema.js";
-import { claimNextJob, completeJob, failJob } from "./jobs.js";
+import { claimNextJob, completeJob, failJob, heartbeatJob, JOB_HEARTBEAT_MS, reclaimStaleRunningJobs } from "./jobs.js";
 import { executeApprovedAction } from "./executors.js";
 import { newId } from "./ids.js";
 import { refreshIdeasForUser } from "./ideas.js";
 import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
 import { processWorkflowRun } from "./workflow-runs.js";
+import { processAgentRun } from "./agent-runtime.js";
 
 type Handler = (job: any) => Promise<Record<string, unknown> | void>;
 
@@ -17,6 +18,7 @@ async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
   const [action] = await getDb().select().from(actions).where(and(eq(actions.id, actionId), eq(actions.userId, userId))).limit(1);
   if (!action) throw new Error("action not found for job");
   if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
+  if (action.status === "outcome_unknown" || action.status === "executing") return { skipped: true, status: action.status, reason: "outcome_unknown_or_inflight_requires_reconciliation" };
   const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
   const now = new Date();
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));
@@ -46,6 +48,13 @@ async function handleWorkflowRun(job: any): Promise<Record<string, unknown>> {
   return (out || { ok: true }) as any;
 }
 
+async function handleAgentRun(job: any): Promise<Record<string, unknown>> {
+  const runId = String(job.payload?.runId || "");
+  if (!runId) throw new Error("job missing runId");
+  const out = await processAgentRun(runId, String(job.lockedBy || `worker_${process.pid}`));
+  return (out || { ok: true }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
@@ -55,17 +64,20 @@ const handlers: Record<string, Handler> = {
   "calendar.sync": handleCalendarSync,
   "ideas.refresh": handleIdeasRefresh,
   "workflow.run": handleWorkflowRun,
+  "agent.run": handleAgentRun,
 };
 
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
+  await reclaimStaleRunningJobs().catch(() => null);
   const job = await claimNextJob(workerId);
   if (!job) return null;
   const handler = handlers[job.kind];
-  if (!handler) {
-    await failJob(job.id, `No handler for job kind ${job.kind}`, { retry: false });
-    return { id: job.id, status: "failed", error: "no_handler" };
-  }
+  const hb = setInterval(() => { void heartbeatJob(job.id, workerId).catch(() => {}); }, JOB_HEARTBEAT_MS);
   try {
+    if (!handler) {
+      await failJob(job.id, `No handler for job kind ${job.kind}`, { retry: false });
+      return { id: job.id, status: "failed", error: "no_handler" };
+    }
     const result = await handler(job);
     await completeJob(job.id, (result as any) || {});
     return { id: job.id, status: "succeeded", result };
@@ -76,6 +88,8 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     const retry = !!err?.retryable && attempts < maxAttempts;
     await failJob(job.id, msg, { retry, attempts, maxAttempts, runAfter: new Date(Date.now() + Math.min(300000, attempts * 15000)) });
     return { id: job.id, status: "failed", error: msg, retry };
+  } finally {
+    clearInterval(hb);
   }
 }
 

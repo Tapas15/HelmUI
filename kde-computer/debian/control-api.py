@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Sandbar-style desktop control API for debian-kde (X11/:1).
 
 Bearer SANDBAR_TOKEN/KDE_CONTROL_TOKEN required for control endpoints (except /health).
@@ -52,6 +52,63 @@ def env():
     e = os.environ.copy()
     e["DISPLAY"] = DISPLAY
     return e
+
+def _idem_path():
+    return os.path.join(WORKFLOWS_DIR, "idempotency.json")
+
+_IDEM_LOCK = threading.Lock()
+_IDEM = None
+
+def _load_idem():
+    global _IDEM
+    if _IDEM is not None:
+        return _IDEM
+    try:
+        with open(_idem_path(), "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        now = time.time()
+        _IDEM = {k: v for k, v in (raw or {}).items() if isinstance(v, dict) and now - float(v.get("at", 0)) < 3600}
+    except Exception:
+        _IDEM = {}
+    return _IDEM
+
+def _save_idem():
+    try:
+        os.makedirs(WORKFLOWS_DIR, exist_ok=True)
+        tmp = _idem_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_IDEM or {}, f)
+        os.replace(tmp, _idem_path())
+    except Exception:
+        pass
+
+def _idem_get(key):
+    if not key:
+        return None
+    with _IDEM_LOCK:
+        store = _load_idem()
+        row = store.get(key)
+        if not row:
+            return None
+        if time.time() - float(row.get("at", 0)) > 3600:
+            store.pop(key, None)
+            _save_idem()
+            return None
+        return row.get("body")
+
+def _idem_set(key, body):
+    if not key:
+        return
+    with _IDEM_LOCK:
+        store = _load_idem()
+        store[key] = {"at": time.time(), "body": body}
+        # prune
+        now = time.time()
+        for k in list(store.keys()):
+            if now - float(store[k].get("at", 0)) > 3600:
+                store.pop(k, None)
+        _save_idem()
+
 
 
 def _read_environ(pid):
@@ -754,6 +811,16 @@ class Handler(BaseHTTPRequestHandler):
         return {"status":"timeout","matched":False,"state":last}
 
     def _handle_post(self, body, p):
+            idem_key = (body.get("idempotencyKey") or body.get("idempotency_key") or "").strip() if isinstance(body, dict) else ""
+            mutating = p in ("/click","/move","/drag","/type","/key","/scroll","/window/focus","/launch","/clipboard","/bash","/wait","/wait_for","/workflow/start","/workflow/stop","/workflow/step","/agent-desktop/cmd")
+            if idem_key and mutating:
+                cached = _idem_get(f"{p}:{idem_key}")
+                if isinstance(cached, dict):
+                    out = dict(cached); out["idempotent"] = True; return out
+            def _ret(payload):
+                if idem_key and mutating and isinstance(payload, dict):
+                    _idem_set(f"{p}:{idem_key}", payload)
+                return payload
             if p == "/click":
                 x,y = req_int(body,"x"), req_int(body,"y")
                 button = body.get("button","left")
@@ -766,7 +833,7 @@ class Handler(BaseHTTPRequestHandler):
                     marks=[{"x":x,"y":y,"style":"click"}]
                     img=capture_png_bytes(pointer=True, marks=marks)
                     resp["screenshot"]={"image":base64.b64encode(img).decode(),"format":"png","pointer":True,"marks":marks}
-                return resp
+                return _ret(resp)
             elif p == "/move":
                 x,y = req_int(body,"x"), req_int(body,"y")
                 gui(["xdotool","mousemove",str(x),str(y)])
@@ -775,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
                     marks=[{"x":x,"y":y,"style":"move"}]
                     img=capture_png_bytes(pointer=True, marks=marks)
                     resp["screenshot"]={"image":base64.b64encode(img).decode(),"format":"png","pointer":True,"marks":marks}
-                return resp
+                return _ret(resp)
             elif p == "/drag":
                 fx,fy,tx,ty = req_int(body,"from_x"), req_int(body,"from_y"), req_int(body,"to_x"), req_int(body,"to_y")
                 bname = body.get("button","left")
@@ -786,16 +853,16 @@ class Handler(BaseHTTPRequestHandler):
                     marks=[{"x":fx,"y":fy,"style":"drag"},{"x":tx,"y":ty,"style":"click"}]
                     img=capture_png_bytes(pointer=True, marks=marks)
                     resp["screenshot"]={"image":base64.b64encode(img).decode(),"format":"png","pointer":True,"marks":marks}
-                return resp
+                return _ret(resp)
             elif p == "/type":
                 text = req_str(body,"text")
                 gui(["xdotool","type","--delay","12","--",text])
-                return {"status":"ok"}
+                return _ret({"status":"ok"})
             elif p == "/key":
                 key = req_str(body,"key")
                 if not KEY_RE.fullmatch(key): raise APIError(400,'"key" invalid')
                 gui(["xdotool","key","--",key])
-                return {"status":"ok"}
+                return _ret({"status":"ok"})
             elif p == "/scroll":
                 x,y = req_int(body,"x"), req_int(body,"y")
                 amount = req_int(body,"amount",1,20)
@@ -804,50 +871,50 @@ class Handler(BaseHTTPRequestHandler):
                 if not btn: raise APIError(400,'direction invalid')
                 gui(["xdotool","mousemove",str(x),str(y)])
                 gui(["xdotool","click","--repeat",str(amount),btn])
-                return {"status":"ok"}
+                return _ret({"status":"ok"})
             elif p == "/window/focus":
                 wid = body.get("id")
                 name = body.get("name")
                 if wid:
                     gui(["xdotool","windowactivate","--sync",str(wid)])
-                    return {"status":"ok","id":str(wid)}
+                    return _ret({"status":"ok","id":str(wid)})
                 elif name:
                     out = gui(["xdotool","search","--name","--onlyvisible",str(name)]).stdout.splitlines()[0].strip()
                     gui(["xdotool","windowactivate","--sync",out])
-                    return {"status":"ok","id":out,"name":name}
+                    return _ret({"status":"ok","id":out,"name":name})
                 else:
                     raise APIError(400,'id or name required')
             elif p == "/launch":
                 cmd = req_str(body,"command")
                 p1 = subprocess.run(["bash","-lc", f"nohup bash -lc {json.dumps(cmd)} >/tmp/kde-launch.log 2>&1 & echo $!"], env=env(), capture_output=True, text=True)
-                return {"status":"launched","command":cmd,"pid":p1.stdout.strip()}
+                return _ret({"status":"launched","command":cmd,"pid":p1.stdout.strip()})
             elif p == "/clipboard":
                 text = req_str(body,"text")
                 p1 = subprocess.run(["bash","-lc","xclip -selection clipboard"], env=env(), input=text, capture_output=True, text=True)
                 if p1.returncode != 0:
                     subprocess.run(["bash","-lc","xsel --clipboard --input"], env=env(), input=text, capture_output=True, text=True)
-                return {"status":"ok"}
+                return _ret({"status":"ok"})
             elif p == "/bash":
                 cmd = req_str(body,"command")
                 timeout = req_int(body,"timeout",1,120)
                 try:
                     p2 = subprocess.run(["bash","-lc",cmd], env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout, check=False)
-                    return {"stdout":trunc(p2.stdout),"stderr":trunc(p2.stderr),"exit_code":p2.returncode}
+                    return _ret({"stdout":trunc(p2.stdout),"stderr":trunc(p2.stderr),"exit_code":p2.returncode})
                 except subprocess.TimeoutExpired as e:
-                    return {"stdout":trunc(e.stdout),"stderr":trunc(e.stderr)+"\nTimed out.","exit_code":124}
+                    return _ret({"stdout":trunc(e.stdout),"stderr":trunc(e.stderr)+"\nTimed out.","exit_code":124})
             elif p == "/wait":
                 s = float(body.get("seconds",1))
                 s = max(0.0, min(s, 30.0))
                 time.sleep(s)
-                return {"status":"ok","waited":s}
+                return _ret({"status":"ok","waited":s})
             elif p == "/wait_for":
-                return self._wait_for(body)
+                return _ret(self._wait_for(body))
             elif p == "/workflow/start":
-                return RECORDER.start(body)
+                return _ret(RECORDER.start(body))
             elif p == "/workflow/stop":
-                return RECORDER.stop()
+                return _ret(RECORDER.stop())
             elif p == "/workflow/step":
-                return RECORDER.record_step(body)
+                return _ret(RECORDER.record_step(body))
             elif p == "/agent-desktop/cmd":
                 args = body.get("args")
                 if not isinstance(args, list) or not all(isinstance(x, (str, int, float)) for x in args):
@@ -856,7 +923,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise APIError(400, '"args" too long.')
                 timeout = body.get("timeout")
                 mode = body.get("mode") or "auto"
-                return agent_desktop([str(x) for x in args], timeout=timeout, mode=mode)
+                return _ret(agent_desktop([str(x) for x in args], timeout=timeout, mode=mode))
             else:
                 raise APIError(404,"Not found.")
 
@@ -880,5 +947,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("CONTROL_PORT","8080"))
     ThreadingHTTPServer(("0.0.0.0",port), Handler).serve_forever()
+
+
+
 
 

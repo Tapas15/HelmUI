@@ -1,6 +1,5 @@
 ﻿import { Router } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
@@ -10,10 +9,13 @@ import { newId } from "../lib/ids.js";
 import { executeApprovedAction } from "../lib/executors.js";
 import { enqueueJob, completeJob, failJob } from "../lib/jobs.js";
 import { resumeWorkflowRunAfterApproval } from "../lib/workflow-runs.js";
+import { ACTION_KINDS, actionExpiryDate, actionIsSideEffect, assertActionKindAllowed, computeActionHash, evaluateActionDecision, isActionExpired } from "../lib/approval-policy.js";
+
+export { computeActionHash };
 
 export const actionsRouter = Router();
 
-const actionKindSchema = z.enum(["email.send", "calendar.create", "calendar.update", "calendar.delete", "workflow.approval"]);
+const actionKindSchema = z.enum(ACTION_KINDS as unknown as [string, ...string[]]);
 const actionStatusSchema = z.enum(["awaiting_review", "executing", "succeeded", "failed", "denied", "cancelled", "expired", "outcome_unknown"]);
 
 const createActionSchema = z.object({
@@ -23,22 +25,6 @@ const createActionSchema = z.object({
   account: z.string().trim().max(320).optional(),
   expiresAt: z.string().datetime().optional(),
 }).strict();
-
-function normalize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalize);
-  if (value && typeof value === "object") {
-    return Object.keys(value as Record<string, unknown>).sort().reduce<Record<string, unknown>>((acc, key) => {
-      acc[key] = normalize((value as Record<string, unknown>)[key]);
-      return acc;
-    }, {});
-  }
-  return value;
-}
-
-export function computeActionHash(userId: string, kind: string, data: Record<string, unknown>) {
-  const payload = JSON.stringify({ userId, kind, data: normalize(data) });
-  return createHash("sha256").update(payload).digest("hex");
-}
 
 function actionDto(row: typeof actions.$inferSelect) {
   return {
@@ -123,6 +109,7 @@ actionsRouter.post("/", requireAuth, validateBody(createActionSchema), async (re
     if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
       throw new AppError({ code: "validation_error", message: "expiresAt must be in the future", status: 400, retryable: false });
     }
+    assertActionKindAllowed(body.kind);
     const hash = computeActionHash(userId, body.kind, body.data as Record<string, unknown>);
     const row = {
       id: newId("action"),
@@ -135,7 +122,7 @@ actionsRouter.post("/", requireAuth, validateBody(createActionSchema), async (re
       account: body.account ?? req.user!.email ?? null,
       result: null,
       error: null,
-      expiresAt,
+      expiresAt: actionExpiryDate(body.kind, expiresAt),
       decidedAt: null,
       createdAt: now,
       updatedAt: now,
@@ -183,24 +170,22 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       }
     }
 
-    if (["succeeded", "failed", "denied", "cancelled", "expired", "outcome_unknown"].includes(action.status)) {
-      // idempotent replay for same terminal decision
-      if ((decision === "approve" && ["succeeded", "failed", "outcome_unknown"].includes(action.status)) || (decision === "deny" && action.status === "denied")) {
-        return res.json({ action: actionDto(action), idempotent: true });
+    let decisionEval;
+    try {
+      decisionEval = evaluateActionDecision({ userId, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, hash: action.hash, status: action.status, expiresAt: action.expiresAt }, decision);
+    } catch (e: any) {
+      if (e?.code === "action_expired") {
+        await getDb().update(actions).set({ status: "expired", updatedAt: new Date() }).where(eq(actions.id, id));
+        await recordAudit({ actionId: id, userId, event: "expired", idempotencyKey, detail: { reason: "approve_after_expiry", decision } });
+        await recordActivity(userId, { title: `Expired: ${action.title}`, detail: "Action expired before review.", status: "expired", actionId: id });
       }
-      throw new AppError({ code: "action_not_reviewable", message: `Action is ${action.status}`, status: 409, retryable: false, details: { status: action.status } });
+      if (e?.code === "action_hash_mismatch") {
+        await recordAudit({ actionId: id, userId, event: "hash_mismatch", idempotencyKey, requestHash: e?.details?.expectedHash ?? null, detail: { storedHash: action.hash, expectedHash: e?.details?.expectedHash } });
+      }
+      throw e;
     }
-
-    if (action.expiresAt.getTime() <= Date.now()) {
-      await getDb().update(actions).set({ status: "expired", updatedAt: new Date() }).where(eq(actions.id, id));
-      await recordAudit({ actionId: id, userId, event: "expired", idempotencyKey, detail: { reason: "approve_after_expiry", decision } });
-      throw new AppError({ code: "action_expired", message: "Action has expired", status: 410, retryable: false });
-    }
-
-    const expectedHash = computeActionHash(userId, action.kind, (action.data ?? {}) as Record<string, unknown>);
-    if (expectedHash !== action.hash) {
-      await recordAudit({ actionId: id, userId, event: "hash_mismatch", idempotencyKey, requestHash: expectedHash, detail: { storedHash: action.hash } });
-      throw new AppError({ code: "action_hash_mismatch", message: "Action hash mismatch; review required", status: 409, retryable: false });
+    if (!decisionEval.allow) {
+      return res.json({ action: actionDto(action), idempotent: true });
     }
 
     const now = new Date();
@@ -224,7 +209,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     let result = "Approved.";
     let execMeta: Record<string, unknown> = {};
     let jobId: string | null = null;
-    const isSideEffect = ["email.send", "calendar.create", "calendar.update", "calendar.delete"].includes(action.kind);
+    const isSideEffect = actionIsSideEffect(action.kind);
     const isWorkflowApproval = action.kind === "workflow.approval";
     if (isWorkflowApproval) {
       result = "Approved. Workflow will continue.";
@@ -232,17 +217,29 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     } else if (isSideEffect) {
       const job = await enqueueJob({ userId, kind: `action.execute.${action.kind}`, payload: { actionId: action.id }, idempotencyKey: `action:${action.id}:execute` });
       jobId = (job as any).id || null;
-      try {
-        const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
-        status = out.status;
-        result = out.result;
-        execMeta = { ...(out.metadata || {}), jobId };
-        if (jobId) await completeJob(jobId, { status, result, ...execMeta });
-      } catch (e: any) {
-        status = "failed";
-        result = e?.message || "Approved but execution failed.";
-        execMeta = { code: e?.code, retryable: e?.retryable, jobId };
-        if (jobId) await failJob(jobId, String(result), { retry: !!e?.retryable, attempts: 1, maxAttempts: 5 });
+      const claimed = await getDb().update(actions)
+        .set({ status: "executing", updatedAt: now, error: null } as any)
+        .where(and(eq(actions.id, action.id), eq(actions.userId, userId), eq(actions.status, "awaiting_review")))
+        .returning();
+      if (!claimed.length) {
+        const [fresh] = await getDb().select().from(actions).where(and(eq(actions.id, action.id), eq(actions.userId, userId))).limit(1);
+        if (fresh) return res.json({ action: actionDto(fresh), idempotent: true });
+      } else {
+        await recordAudit({ actionId: id, userId, event: "executing", idempotencyKey, requestHash: action.hash, detail: { jobId } });
+        try {
+          const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+          status = out.status;
+          result = out.result;
+          execMeta = { ...(out.metadata || {}), jobId };
+          if (jobId) await completeJob(jobId, { status, result, ...execMeta });
+        } catch (e: any) {
+          // Never assume external side effect failed because result persistence/transport was uncertain.
+          status = e?.retryable ? "outcome_unknown" : "failed";
+          result = e?.message || (status === "outcome_unknown" ? "Approved but outcome is unknown; reconciliation required." : "Approved but execution failed.");
+          execMeta = { code: e?.code, retryable: e?.retryable, jobId, uncertain: status === "outcome_unknown" };
+          if (jobId && status === "failed") await failJob(jobId, String(result), { retry: !!e?.retryable, attempts: 1, maxAttempts: 5 });
+          if (jobId && status === "outcome_unknown") await failJob(jobId, String(result), { retry: false, attempts: 1, maxAttempts: 1 });
+        }
       }
     }
     await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: status === "failed" ? result : null }).where(eq(actions.id, id));
