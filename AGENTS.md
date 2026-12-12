@@ -40,3 +40,9 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 - For API/web changes run relevant static checks (`pnpm --filter @helm/api typecheck`, `pnpm --filter @helm/api build`, `pnpm --filter @helm/web typecheck`) when applicable.
 - For backend behavior changes run the relevant `payload_api/step*/test_step*.py` smoke and record evidence.
 - Do not mark physical UI sign-off passed without actual user sign-off.
+
+## Branch sync (status only unless user says ok)
+- `Developement` = core software only. Domain branches (e.g. `Tax&auditing`) = independent development.
+- Sync to know status only: `git fetch origin` + `git status`/`git log --oneline --decorate --graph --all -n 20` (or compare branches). Do not merge/cherry-pick/rebase/add/implement cross-branch changes unless the user explicitly says ok.
+- Add this rule on `Developement` (source of truth) and keep the same rule present on every branch where work happens (propagate only when user says ok).
+- Never force-push shared branches.
