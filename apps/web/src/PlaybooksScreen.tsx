@@ -84,6 +84,7 @@ export default function PlaybooksScreen() {
   const [agentObjective, setAgentObjective] = useState('List my tasks and summarize what needs attention');
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentReplaySeq, setAgentReplaySeq] = useState<number>(0);
+  const [agentExpanded, setAgentExpanded] = useState(false);
   const [sessions, setSessions] = useState<BrowserSessionDto[]>([]);
   const [recordings, setRecordings] = useState<WorkflowRecordingDto[]>([]);
   const [recSessionId, setRecSessionId] = useState('');
@@ -365,7 +366,7 @@ export default function PlaybooksScreen() {
     const baseX = 40;
     const addNode = (id:string, x:number, y:number, label:string, meta:string, st:string) => {
       const color = statusFor(st);
-      nodes.push({ id, position:{x,y}, data:{label, meta, status:st}, draggable:false, selectable:false, style:{ border:`2px solid ${color}`, borderRadius:12, padding:10, minWidth:240, background:'var(--panel,#fff)', color:'var(--text,#111)' } });
+      nodes.push({ id, position:{x,y}, data:{label:(<div style={{display:'flex',flexDirection:'column',gap:4}}><div style={{fontWeight:700,fontSize:12,lineHeight:1.25}}>{label}</div><div style={{fontSize:11,opacity:.85,whiteSpace:'normal',wordBreak:'break-word'}}>{meta}</div><div style={{fontSize:10,color,fontWeight:600}}>{st}</div></div>)}, draggable:false, selectable:false, style:{ border:`2px solid ${color}`, borderRadius:12, padding:10, minWidth:280, maxWidth:360, background:'var(--panel,#fff)', color:'var(--text,#111)', boxShadow:'0 1px 2px rgba(0,0,0,.04)' } });
     };
     addNode('start', baseX, baseY, 'Run started', activeAgentRun?.objective ? String(activeAgentRun.objective).slice(0, 80) : 'Objective', activeAgentRun ? (activeAgentRun.status==='queued'?'pending':'running') : 'pending');
     let last = 'start';
@@ -636,6 +637,7 @@ export default function PlaybooksScreen() {
         </div>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
           <Btn small ghost icon={RefreshCw} disabled={agentBusy} onClick={()=>{ void loadAgentRuns(); if(activeAgentRun?.id) void loadAgentRun(activeAgentRun.id); }}>Refresh</Btn>
+          <Btn small ghost onClick={()=>setAgentExpanded(v=>!v)}>{agentExpanded ? 'Compact view' : 'Expand view'}</Btn>
           {activeAgentRun && !['completed','failed','blocked','cancelled'].includes(activeAgentRun.status) && <Btn small ghost icon={Square} disabled={agentBusy} onClick={()=>void cancelAgentRun()}>Cancel run</Btn>}
           <Btn icon={Play} disabled={agentBusy || !agentObjective.trim()} onClick={()=>void startAgentRun()}>Start autonomous run</Btn>
         </div>
@@ -644,8 +646,8 @@ export default function PlaybooksScreen() {
         <div style={{minWidth:280,flex:'1 1 420px'}}><Field label="Objective (explicit)" value={agentObjective} onChange={(e:any)=>setAgentObjective(e.target.value)} placeholder="e.g. List my tasks and summarize what needs attention" /></div>
         <div className="small muted" style={{paddingBottom:8}}>Mode: autonomous (read-only safe tools). Uses existing agent runtime + approval policy; no React Flow execution.</div>
       </div>
-      <div style={{display:'grid',gridTemplateColumns:'260px minmax(0,1fr) 360px',gap:12,alignItems:'stretch'}}>
-        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight:420,overflow:'auto'}}>
+      <div style={{display:'grid',gridTemplateColumns: agentExpanded ? 'minmax(0,1fr)' : '260px minmax(0,1fr) 360px',gap:12,alignItems:'stretch'}}>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight: agentExpanded ? 180 : 420,maxHeight: agentExpanded ? 260 : undefined,overflow:'auto'}}>
           <div className="label">Agent runs</div>
           {agentRuns.length ? agentRuns.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeAgentRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>void loadAgentRun(r.id)} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); void loadAgentRun(r.id); } }}>
             <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{r.id.slice(0,18)}</div>{pill(r.status==='completed'?'good':r.status==='failed'?'bad':(r.status==='blocked'||r.status==='waiting_approval'||r.status==='waiting_input')?'warn':r.status==='running'?'neutral':'neutral', r.status)}</div>
@@ -653,7 +655,7 @@ export default function PlaybooksScreen() {
             <div className="small muted">cycles {r.currentCycle}/{r.maxCycles} · tools {r.toolCalls}/{r.maxToolCalls}</div>
           </div>) : <Empty icon={Play} title="No agent runs" detail="Start an autonomous run to see persisted execution." />}
         </div>
-        <div style={{border:'1px solid var(--line)',borderRadius:12,overflow:'hidden',minHeight:420,display:'flex',flexDirection:'column',background:'var(--bg,#fff)'}}>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,overflow:'hidden',minHeight: agentExpanded ? 620 : 420,display:'flex',flexDirection:'column',background:'var(--bg,#fff)'}}>
           <div className="between" style={{padding:'10px 12px',borderBottom:'1px solid var(--line)',gap:8,flexWrap:'wrap'}}>
             <div>
               <div style={{fontWeight:600}}>Execution graph (from events)</div>
@@ -664,7 +666,7 @@ export default function PlaybooksScreen() {
               <Btn small ghost onClick={()=>setAgentReplaySeq(agentEvents.length)}>Live</Btn>
             </div>
           </div>
-          <div style={{flex:1,minHeight:360}}>
+          <div style={{flex:1,minHeight: agentExpanded ? 560 : 360}}>
             <ReactFlow nodes={agentGraph.nodes as any} edges={agentGraph.edges as any} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnDoubleClick={false}>
               <MiniMap />
               <Controls />
@@ -672,7 +674,7 @@ export default function PlaybooksScreen() {
             </ReactFlow>
           </div>
         </div>
-        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:10,minHeight:420,overflow:'auto'}}>
+        <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:10,minHeight: agentExpanded ? 280 : 420,maxHeight: agentExpanded ? 420 : undefined,overflow:'auto'}}>
           <div style={{fontWeight:600}}>Run details</div>
           {!activeAgentRun && <div className="small muted">Select an agent run to inspect cycles, tool inputs/outputs (redacted), approvals, and errors.</div>}
           {activeAgentRun && <>
