@@ -132,7 +132,8 @@ export function runDto(row: RunRow, stepRuns?: ReturnType<typeof stepRunDto>[]) 
   const meta = asObj((input as any).metadata);
   const prov = provenanceDto({ ...meta, ...asObj((input as any).provenance) });
   const linkedAgentRunId = str((input as any).parentAgentRunId) || str(meta.parentAgentRunId);
-  return { id: row.id, playbookId: row.playbookId, playbookVersion: row.playbookVersion, status: row.status, trigger: row.trigger, input, provenance: prov, linkedAgentRunId, stepStates: asArr(row.stepStates), stepRuns: stepRuns ?? undefined, currentStepId: row.currentStepId ?? null, result: row.result ?? null, error: row.error ?? null, idempotencyKey: row.idempotencyKey ?? null, startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  const source = (prov.origin && prov.origin !== "unknown") ? prov.origin : (str(meta.source) || str((input as any).source) || row.trigger || "manual");
+  return { id: row.id, playbookId: row.playbookId, playbookVersion: row.playbookVersion, status: row.status, trigger: row.trigger, source, input, provenance: prov, linkedAgentRunId, stepStates: asArr(row.stepStates), stepRuns: stepRuns ?? undefined, currentStepId: row.currentStepId ?? null, result: row.result ?? null, error: row.error ?? null, idempotencyKey: row.idempotencyKey ?? null, startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 export function eventDto(row: typeof workflowRunEvents.$inferSelect) {
   return { id: row.id, runId: row.runId, seq: row.seq, event: row.event, stepId: row.stepId ?? null, data: row.data ?? {}, createdAt: row.createdAt.toISOString() };

@@ -47,10 +47,12 @@ executionRouter.get("/runs", requireAuth, async (req, res, next) => {
       const dto = runDto(r);
       const input = asObj(r.input);
       const meta = asObj(input.metadata);
+      const provenanceOrigin = str((dto as any)?.provenance?.origin);
       return {
         ...dto,
         playbookName: pbName.get(r.playbookId) || r.playbookId,
-        source: str(meta.source) || str(input.source) || r.trigger || "manual",
+        source: (provenanceOrigin && provenanceOrigin !== "unknown") ? provenanceOrigin : (str(meta.source) || str(input.source) || r.trigger || "manual"),
+        trigger: r.trigger || "manual",
         linkedAgentRunId: str(input.parentAgentRunId) || str(meta.parentAgentRunId),
       };
     });

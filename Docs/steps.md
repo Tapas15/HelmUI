@@ -884,7 +884,8 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 > Gate cleared by explicit alignment ("align Workflow Step 7 and implement Step 7 only"). Extends existing agent runtime + workflow runner (no parallel engine).
 
 - [x] Agent runtime: hybrid mode (invoke_playbook, get_workflow_run) with explicit allowlist; agent enters waiting_workflow on workflow start and persists workflow linkage in metadata.
-- [x] Workflow->agent resume: terminal workflow states (succeeded/failed/cancelled/approval-denied recovery path) resume waiting agent run via durable event/queue path (esumeAgentRunAfterWorkflow).
+- [x] Workflow->agent resume: terminal workflow states (succeeded/failed/cancelled/approval-denied recovery path) resume waiting agent run via durable event/queue path (
+esumeAgentRunAfterWorkflow).
 - [x] Cancel propagation: agent cancel propagates to linked waiting workflow; workflow cancel route resumes parent agent.
 - [x] No-duplicate guard: workflow-run idempotency key reused (gent_run:<id>:wf:<playbook>:<cycle>); duplicate workflow delivery safe (harness asserts no duplicate step-run rows).
 - [x] Evidence: 
@@ -960,5 +961,28 @@ Each slice requires: explicit user alignment for that slice, docs gate present (
 - [ ] Activation/rollback controls are explicit and versioned; only verified+activated versions eligible for automatic reuse.
 - [ ] Chat/run resolver: may auto-reuse eligible version for matching reusable requests; ordinary autonomous tasks may run independently.
 - [ ] Every execution (including auto-reused) enforces existing approval/policy checks and creates fresh run records with linked provenance.
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: Phase 1 audit/planning recorded. No code/schema/migration/API change before explicit user approval for AEX-S2. Preserve existing Agent Execution Graph (event/cycle-derived, `Execution graph (from events)`) unchanged.
+
+### AEX-S1 — Audit + implementation plan (DONE, docs only)
+- [x] Traced agent graph render/data path (`PlaybooksScreen.tsx` agentGraph + `/v1/agent/runs*`), workflow run/graph APIs (`/v1/playbooks/:id/graph`, `/v1/workflow-runs/:id`, `/events`, `/v1/execution/runs`), and builder overlay.
+- [x] Confirmed gap: workflow runs are not rendered inside Autonomous execution card; agent card is event/cycle-only.
+- [x] Recorded smallest safe plan in `Docs/implement.md`.
+
+### AEX-S2 — Selection/state branch in Autonomous execution card (COMPLETE, code 2026-12-13)
+- [x] Added explicit selected execution kind (`agent|workflow`) for Autonomous execution card only; default agent.
+- [x] Workflow selection loads persisted workflow run via existing API and shows read-only details/step states placeholder (no graph render yet); workflow data not fed into `agentGraph`.
+- [x] Agent list/detail/graph/cancel/delete/start path preserved.
+
+### AEX-S3 — Workflow graph render + live state overlay in Autonomous execution card (COMPLETE, code 2026-12-13)
+- [x] Renders saved Playbook ReactFlow graph in same card when workflow selected (read-only), overlays persisted step statuses by exact step/node ID.
+- [x] Shows Pending/Running/Waiting Approval/Succeeded/Failed/Skipped/blocked/cancelled via status mapping; shows selected step input/output/error/approval/timestamps/evidence.
+- [x] Uses existing run detail/graph APIs and existing polling/SSE-loaded run state; historical run uses run.playbookVersion; unmapped steps shown separately; no fake events.
+
+### AEX-S4 — Verification/regression evidence (COMPLETE code/static, 2026-12-13)
+- [x] Static checks: web typecheck PASS. Non-destructive smoke/manual runtime verification not executed (API 8787 not running).
+- [x] Code-level recovery/refresh hardening: reused existing SSE/poll, added selection restore (localStorage), terminal SSE close, workspace refresh during active polling. Manual UI evidence still pending.
 
 

@@ -78,6 +78,10 @@ export default function PlaybooksScreen() {
   const [activeRun, setActiveRun] = useState<WorkflowRunDto|null>(null);
   const [runEvents, setRunEvents] = useState<any[]>([]);
   const esRef = useRef<EventSource|null>(null);
+  const [workflowGraph, setWorkflowGraph] = useState<PlaybookGraphDto|null>(null);
+  const [workflowGraphRunId, setWorkflowGraphRunId] = useState<string>('');
+  const [workflowGraphError, setWorkflowGraphError] = useState<string>('');
+  const [workflowDetailStepId, setWorkflowDetailStepId] = useState<string>('');
   const [agentRuns, setAgentRuns] = useState<AgentRunDto[]>([]);
   const [activeAgentRun, setActiveAgentRun] = useState<AgentRunDto|null>(null);
   const [agentCycles, setAgentCycles] = useState<AgentRunCycleDto[]>([]);
@@ -88,6 +92,11 @@ export default function PlaybooksScreen() {
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentReplaySeq, setAgentReplaySeq] = useState<number>(0);
   const [agentExpanded, setAgentExpanded] = useState(false);
+
+  // AEX-S2: execution selection foundation (Agent Run default). Keep agent/workflow IDs+state separate.
+  const [execKind, setExecKind] = useState<'agent'|'workflow'>('agent');
+  const [selectedWorkflowRunId, setSelectedWorkflowRunId] = useState<string>('');
+
   const [sessions, setSessions] = useState<BrowserSessionDto[]>([]);
   const [recordings, setRecordings] = useState<WorkflowRecordingDto[]>([]);
   const [recSessionId, setRecSessionId] = useState('');
@@ -179,7 +188,23 @@ export default function PlaybooksScreen() {
   const loadAgentRuns = async () => { try { const r = await api.get<{runs:AgentRunDto[]}>('/v1/agent/runs'); setAgentRuns(r.runs||[]); } catch {} };
   const loadWorkspaceRuns = async () => { try { const r = await api.get<{items:any[]; agentRuns:AgentRunDto[]; workflowRuns:WorkflowRunDto[]}>('/v1/execution/runs'); setWorkspaceItems(r.items||[]); if (Array.isArray(r.agentRuns)) setAgentRuns(r.agentRuns as any); } catch {} };
   const loadAgentRun = async (id:string) => { try { const r = await api.get<{run:AgentRunDto; cycles:AgentRunCycleDto[]; events:AgentRunEventDto[]}>(`/v1/agent/runs/${id}`); setActiveAgentRun(r.run); setAgentCycles(r.cycles||[]); setAgentEvents(r.events||[]); } catch(e:any){ setErr(e?.message||'Failed to load agent run'); } };
+  const AEX_SELECTED_KEY = 'helm.aex.selected';
   useEffect(() => { void load(); void loadSessions(); void loadRecordings(); void loadAgentRuns(); void loadWorkspaceRuns(); }, []);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(AEX_SELECTED_KEY);
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      if (typeof v?.workflowDetailStepId === 'string') setWorkflowDetailStepId(v.workflowDetailStepId);
+      if (v?.kind === 'workflow' && typeof v.workflowRunId === 'string' && v.workflowRunId) {
+        setExecKind('workflow'); setSelectedWorkflowRunId(v.workflowRunId); void openWorkflowRunById(v.workflowRunId);
+      } else if (v?.kind === 'agent' && typeof v.agentRunId === 'string' && v.agentRunId) {
+        setExecKind('agent'); void loadAgentRun(v.agentRunId);
+      }
+    } catch {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { try { localStorage.setItem(AEX_SELECTED_KEY, JSON.stringify({ kind: execKind, workflowRunId: selectedWorkflowRunId || activeRun?.id || '', agentRunId: activeAgentRun?.id || '', workflowDetailStepId: workflowDetailStepId || '' })); } catch {} }, [execKind, selectedWorkflowRunId, activeRun?.id, activeAgentRun?.id, workflowDetailStepId]);
   useEffect(() => {
     if (!activeAgentRun?.id) return;
     if (['completed','failed','blocked','cancelled'].includes(activeAgentRun.status)) return;
@@ -188,6 +213,29 @@ export default function PlaybooksScreen() {
   }, [activeAgentRun?.id, activeAgentRun?.status]);
 
   useEffect(() => { setAgentReplaySeq(0); }, [activeAgentRun?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = activeRun;
+    if (!run?.playbookId || !run?.playbookVersion) { setWorkflowGraph(null); setWorkflowGraphRunId(''); setWorkflowGraphError(''); return; }
+    const key = `${run.id}:${run.playbookId}:${run.playbookVersion}`;
+    if (key === workflowGraphRunId && workflowGraph) return;
+    (async () => {
+      try {
+        setWorkflowGraphError('');
+        const r = await api.get<{graph:PlaybookGraphDto}>(`/v1/playbooks/${encodeURIComponent(run.playbookId)}/graph?version=${encodeURIComponent(String(run.playbookVersion))}`);
+        if (cancelled) return;
+        setWorkflowGraph(r.graph || null);
+        setWorkflowGraphRunId(key);
+      } catch (e:any) {
+        if (cancelled) return;
+        setWorkflowGraph(null);
+        setWorkflowGraphRunId(key);
+        setWorkflowGraphError(String(e?.message || 'Failed to load saved playbook version graph'));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeRun?.id, activeRun?.playbookId, activeRun?.playbookVersion]);
   useEffect(() => {
     if (runSessionId) return;
     const needsDesktop = steps.some(s=>s.kind==='desktop');
@@ -202,7 +250,11 @@ export default function PlaybooksScreen() {
     try { const r = await api.get<{runs:WorkflowRunDto[]}>(`/v1/playbooks/${playbookId}/runs`); setRuns(r.runs || []); } catch(e:any){ setErr(e?.message||'Failed to load runs'); }
   };
   const loadRun = async (id: string) => {
-    try { const r = await api.get<{run:WorkflowRunDto}>(`/v1/workflow-runs/${id}`); setActiveRun(r.run); } catch(e:any){ setErr(e?.message||'Failed to load run'); }
+    try {
+      const r = await api.get<{run:WorkflowRunDto}>(`/v1/workflow-runs/${id}`);
+      setActiveRun((prev) => (prev?.id && prev.id !== id ? prev : r.run));
+      if (execKind === 'workflow') setSelectedWorkflowRunId(id);
+    } catch(e:any){ setErr(e?.message||'Failed to load run'); }
   };
   useEffect(() => () => { try { esRef.current?.close(); } catch {} }, []);
   useEffect(() => {
@@ -211,6 +263,7 @@ export default function PlaybooksScreen() {
     const t = window.setInterval(() => {
       void loadRun(activeRun.id);
       if (sel?.id) void loadRuns(sel.id);
+      void loadWorkspaceRuns();
     }, 2000);
     return () => window.clearInterval(t);
   }, [activeRun?.id, activeRun?.status, sel?.id]);
@@ -220,8 +273,8 @@ export default function PlaybooksScreen() {
     const es = new EventSource(`/v1/workflow-runs/${id}/events`);
     esRef.current = es;
     es.onmessage = (ev) => { try { const data = JSON.parse(ev.data); setRunEvents((prev) => [...prev.slice(-99), data]); } catch {} };
-    es.addEventListener('done', () => { void loadRun(id); if (sel?.id) void loadRuns(sel.id); void loadWorkspaceRuns(); });
-    es.onerror = () => { /* browser retries; keep */ };
+    es.addEventListener('done', () => { void loadRun(id); if (sel?.id) void loadRuns(sel.id); void loadWorkspaceRuns(); try { es.close(); } catch {} if (esRef.current === es) esRef.current = null; });
+    es.onerror = () => { /* browser EventSource auto-reconnects; server supports Last-Event-ID */ };
   };
 
   const loadVersions = async (playbookId:string, version?:number) => {
@@ -376,6 +429,7 @@ export default function PlaybooksScreen() {
   const openWorkflowRunById = async (runId:string) => {
     try {
       setErr('');
+      setSelectedWorkflowRunId(runId);
       const r = await api.get<{run:WorkflowRunDto}>(`/v1/workflow-runs/${runId}`);
       const run = r.run;
       if (run?.playbookId) {
@@ -384,7 +438,7 @@ export default function PlaybooksScreen() {
         await loadRuns(run.playbookId);
         if (run.playbookVersion) { setSelectedVersion(run.playbookVersion); await loadGraph(run.playbookId, run.playbookVersion); }
       }
-      setActiveRun(run); watchRun(runId);
+      setActiveRun(run); if (!["succeeded","failed","cancelled"].includes(String(run.status||''))) watchRun(runId); else { try { esRef.current?.close(); } catch {}; esRef.current = null; }
       await loadWorkspaceRuns();
     } catch(e:any){ setErr(e?.message||'Failed to load workflow run'); }
   };
@@ -403,6 +457,50 @@ export default function PlaybooksScreen() {
     try { await api.post(`/v1/agent/runs/${activeAgentRun.id}/cancel`, {}); await loadAgentRun(activeAgentRun.id); await loadAgentRuns(); await loadWorkspaceRuns(); } catch(e:any){ setErr(e?.message||'Failed to cancel agent run'); } finally { setAgentBusy(false); }
   };
 
+
+  const workflowExecGraph = useMemo(() => {
+    const run = activeRun;
+    const stepRuns = ((run?.stepRuns || run?.stepStates || []) as any[]);
+    const byId = new Map<string, any>();
+    for (const s of stepRuns) { const id = String(s?.stepId || s?.id || ''); if (id) byId.set(id, s); }
+    const g = workflowGraph && workflowGraph.playbookId === run?.playbookId && Number(workflowGraph.version) === Number(run?.playbookVersion) ? workflowGraph : null;
+    const nodesSrc = (g?.nodes || []) as any[];
+    const edgesSrc = (g?.edges || []) as any[];
+    const baseX = 40; const baseY = 30; const colW = 320; const rowH = 150;
+    const nodes:any[] = [];
+    const usedStepIds = new Set<string>();
+
+    const pushNode = (id:string, x:number, y:number, label:string, meta:string, st:string, extra?:any) => {
+      const color = statusColor(st==='completed'?'succeeded':st);
+      nodes.push({ id, position:{x,y}, data:{label:(<div style={{display:'flex',flexDirection:'column',gap:4}}><div style={{fontWeight:700,fontSize:12,lineHeight:1.25}}>{label}</div><div style={{fontSize:11,opacity:.85,whiteSpace:'normal',wordBreak:'break-word'}}>{meta}</div><div style={{fontSize:10,color,fontWeight:700}}>{statusLabel(String(st))}</div></div>)}, draggable:false, selectable:true, style:{ border:`2px solid ${color}`, borderRadius:12, padding:10, minWidth:280, maxWidth:360, background: workflowDetailStepId===id ? 'var(--accent-soft,#eff6ff)' : 'var(--panel,#fff)', color:'var(--text,#111)', boxShadow:'0 1px 2px rgba(0,0,0,.04)' }, ...(extra||{}) });
+    };
+
+    nodesSrc.forEach((n:any, i:number) => {
+      const id = String(n.id || `step_${i+1}`);
+      const sr = byId.get(id);
+      if (sr) usedStepIds.add(id);
+      const st = String(sr?.status || 'pending');
+      const metaParts = [n.kind ? String(n.kind) : null, sr?.error ? `error: ${String(sr.error).slice(0,60)}` : null, sr?.actionId ? `approval action ${String(sr.actionId).slice(0,12)}` : null].filter(Boolean);
+      pushNode(id, baseX + (i % 3) * colW, baseY + Math.floor(i/3) * rowH, `${n.title || id}`, metaParts.join(' · ') || `step ${i+1}`, st);
+    });
+
+    const edges = edgesSrc.map((e:any) => {
+      const from = String(e.from || e.source || ''); const to = String(e.to || e.target || '');
+      const st = String(byId.get(to)?.status || 'pending');
+      return { id: String(e.id || `${from}->${to}`), source: from, target: to, markerEnd:{type:MarkerType.ArrowClosed}, animated: st==='running', label: e.kind==='dependsOn' ? 'dep' : undefined };
+    }).filter((e:any)=>e.source && e.target && nodes.some((n:any)=>n.id===e.source) && nodes.some((n:any)=>n.id===e.target));
+
+    if (!nodes.length && stepRuns.length) {
+      stepRuns.forEach((s:any, i:number) => {
+        const id = String(s?.stepId || s?.id || `step_${i+1}`); usedStepIds.add(id);
+        pushNode(id, baseX + (i % 3) * colW, baseY + Math.floor(i/3) * rowH, `${s?.title || id}`, `${s?.kind||'step'}${s?.error ? ` · ${String(s.error).slice(0,60)}` : ''}`, String(s?.status||'pending'));
+      });
+    }
+
+    const unmapped = stepRuns.filter((s:any) => { const id = String(s?.stepId || s?.id || ''); return id && !usedStepIds.has(id); });
+    const selectedStep = byId.get(workflowDetailStepId) || null;
+    return { nodes, edges, unmapped, selectedStep, graphLoaded: !!g, graph: g, stepCount: stepRuns.length };
+  }, [activeRun, workflowGraph, workflowDetailStepId]);
 
   const agentGraph = useMemo(() => {
     const evs = [...agentEvents].sort((a:any,b:any)=>(a.seq||0)-(b.seq||0));
@@ -664,7 +762,7 @@ export default function PlaybooksScreen() {
         <div style={{display:'flex',gap:8,overflowX:'auto',paddingBottom:4}}>
           {workspaceItems.filter((it:any)=> workspaceFilter==='all' ? true : workspaceFilter==='linked' ? !!(it.linkedAgentRunId||it.linkedWorkflowRunId) : workspaceFilter==='agent' ? it.kind==='agent_run' : it.kind==='workflow_run').slice(0,20).map((it:any) => {
             const linked = it.linkedAgentRunId || it.linkedWorkflowRunId;
-            return <div key={`${it.kind}-${it.id}`} role="button" tabIndex={0} style={{minWidth:260,border:'1px solid var(--line)',borderRadius:10,padding:8,cursor:'pointer',background:(activeRun?.id===it.id||activeAgentRun?.id===it.id)?'var(--accent-soft)':'transparent'}} onClick={()=>{ if(it.kind==='workflow_run') void openWorkflowRunById(it.id); else void loadAgentRun(it.id); }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); if(it.kind==='workflow_run') void openWorkflowRunById(it.id); else void loadAgentRun(it.id); } }}>
+            return <div key={`${it.kind}-${it.id}`} role="button" tabIndex={0} style={{minWidth:260,border:'1px solid var(--line)',borderRadius:10,padding:8,cursor:'pointer',background:(activeRun?.id===it.id||activeAgentRun?.id===it.id)?'var(--accent-soft)':'transparent'}} onClick={()=>{ if(it.kind==='workflow_run') { setExecKind('workflow'); void openWorkflowRunById(it.id); } else { setExecKind('agent'); void loadAgentRun(it.id); } }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); if(it.kind==='workflow_run') { setExecKind('workflow'); void openWorkflowRunById(it.id); } else { setExecKind('agent'); void loadAgentRun(it.id); } } }}>
               <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{it.kind==='agent_run'?'Agent':'Workflow'} Â· {String(it.id).slice(0,16)}</div>{pill(it.status==='succeeded'||it.status==='completed'?'good':it.status==='failed'?'bad':(it.status||'').includes('waiting')||it.status==='blocked'?'warn':'neutral', it.status)}</div>
               <div className="small muted" style={{marginTop:4}}>{String(it.title||'').slice(0,70)}</div>
               <div className="small muted">{it.source ? `source ${it.source} Â· ` : ''}{linked ? `linked ${String(linked).slice(0,14)}` : 'no link'} Â· {new Date(it.updatedAt||it.createdAt).toLocaleString()}</div>
@@ -676,9 +774,9 @@ export default function PlaybooksScreen() {
       <div className="two-col" style={{alignItems:'start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:8}}>
           <div className="label">Run history</div>
-          {runs.length ? runs.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } } }}>
+          {runs.length ? runs.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('workflow'); setSelectedWorkflowRunId(r.id); void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('workflow'); setSelectedWorkflowRunId(r.id); void loadRun(r.id); watchRun(r.id); if (sel?.id && r.playbookVersion) { setSelectedVersion(r.playbookVersion); void loadGraph(sel.id, r.playbookVersion); } } }}>
             <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600}}>{r.id}</div>{pill(r.status==='succeeded'?'good':r.status==='failed'?'bad':r.status==='waiting_approval'?'warn':'neutral', r.status)}</div>
-            <div className="small muted">v{r.playbookVersion} Â· {new Date(r.createdAt).toLocaleString()}</div>
+            <div className="small muted">v{r.playbookVersion} Â· {String((r as any).source || r.trigger || 'manual')} Â· {new Date(r.createdAt).toLocaleString()}</div>
           </div>) : <div className="small muted">No runs yet.</div>}
         </div>
         <div>
@@ -708,11 +806,16 @@ export default function PlaybooksScreen() {
           <div className="muted small">Live view rendered from persisted backend agent-run events/cycles. No actions are executed from this graph.</div>
         </div>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-          <Btn small ghost icon={RefreshCw} disabled={agentBusy} onClick={()=>{ void loadAgentRuns(); if(activeAgentRun?.id) void loadAgentRun(activeAgentRun.id); }}>Refresh</Btn>
+          <div className="row" style={{gap:6,flexWrap:'wrap',alignItems:'center'}}>
+            <span className="small muted">View</span>
+            <Btn small ghost={execKind!=='agent'} onClick={()=>setExecKind('agent')}>Agent Run</Btn>
+            <Btn small ghost={execKind!=='workflow'} onClick={()=>setExecKind('workflow')}>Workflow Run</Btn>
+          </div>
+          <Btn small ghost icon={RefreshCw} disabled={agentBusy} onClick={()=>{ void loadAgentRuns(); void loadWorkspaceRuns(); if(activeAgentRun?.id) void loadAgentRun(activeAgentRun.id); if(activeRun?.id) void loadRun(activeRun.id); }}>Refresh</Btn>
           <Btn small ghost onClick={()=>setAgentExpanded(v=>!v)}>{agentExpanded ? 'Compact view' : 'Expand view'}</Btn>
-          {activeAgentRun && !['completed','failed','blocked','cancelled'].includes(activeAgentRun.status) && <Btn small ghost icon={Square} disabled={agentBusy} onClick={()=>void cancelAgentRun()}>Cancel run</Btn>}
-          {activeAgentRun && <Btn small ghost icon={Trash2} disabled={agentBusy} onClick={async()=>{ if(!window.confirm('Delete this agent run?')) return; setAgentBusy(true); try { await api.delete(`/v1/agent/runs/${activeAgentRun.id}`); setActiveAgentRun(null); setAgentCycles([]); setAgentEvents([]); await loadAgentRuns(); await loadWorkspaceRuns(); } catch(e:any){ setErr(e?.message||'Failed to delete agent run'); } finally { setAgentBusy(false); } }}>Delete run</Btn>}
-          <Btn icon={Play} disabled={agentBusy || !agentObjective.trim()} onClick={()=>void startAgentRun()}>Start autonomous run</Btn>
+          {execKind==='agent' && activeAgentRun && !['completed','failed','blocked','cancelled'].includes(activeAgentRun.status) && <Btn small ghost icon={Square} disabled={agentBusy} onClick={()=>void cancelAgentRun()}>Cancel run</Btn>}
+          {execKind==='agent' && activeAgentRun && <Btn small ghost icon={Trash2} disabled={agentBusy} onClick={async()=>{ if(!window.confirm('Delete this agent run?')) return; setAgentBusy(true); try { await api.delete(`/v1/agent/runs/${activeAgentRun.id}`); setActiveAgentRun(null); setAgentCycles([]); setAgentEvents([]); await loadAgentRuns(); await loadWorkspaceRuns(); } catch(e:any){ setErr(e?.message||'Failed to delete agent run'); } finally { setAgentBusy(false); } }}>Delete run</Btn>}
+          {execKind==='agent' && <Btn icon={Play} disabled={agentBusy || !agentObjective.trim()} onClick={()=>void startAgentRun()}>Start autonomous run</Btn>}
         </div>
       </div>
       <div className="row" style={{gap:10,flexWrap:'wrap',alignItems:'flex-end'}}>
@@ -721,38 +824,65 @@ export default function PlaybooksScreen() {
       </div>
       <div style={{display:'grid',gridTemplateColumns: agentExpanded ? 'minmax(0,1fr)' : '260px minmax(0,1fr) 360px',gap:12,alignItems:'stretch'}}>
         <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight: agentExpanded ? 180 : 420,maxHeight: agentExpanded ? 260 : undefined,overflow:'auto'}}>
-          <div className="label">Agent runs</div>
-          {agentRuns.length ? agentRuns.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeAgentRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>void loadAgentRun(r.id)} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); void loadAgentRun(r.id); } }}>
+          <div className="label">{execKind==='agent' ? 'Agent runs' : 'Workflow runs'}</div>
+          {execKind==='agent' ? (agentRuns.length ? agentRuns.map(r => <div key={r.id} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:activeAgentRun?.id===r.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('agent'); void loadAgentRun(r.id); }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('agent'); void loadAgentRun(r.id); } }}>
             <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{r.id.slice(0,18)}</div>{pill(r.status==='completed'?'good':r.status==='failed'?'bad':(r.status==='blocked'||r.status==='waiting_approval'||r.status==='waiting_input')?'warn':r.status==='running'?'neutral':'neutral', r.status)}</div>
             <div className="small muted" style={{marginTop:4}}>{String(r.objective||'').slice(0,70)}</div>
             <div className="small muted">cycles {r.currentCycle}/{r.maxCycles} Â· tools {r.toolCalls}/{r.maxToolCalls}{(r as any).linkedWorkflowRunId ? ` Â· wf ${(String((r as any).linkedWorkflowRunId)).slice(0,10)}` : ''}</div>
-          </div>) : <Empty icon={Play} title="No agent runs" detail="Start an autonomous run to see persisted execution." />}
+          </div>) : <Empty icon={Play} title="No agent runs" detail="Start an autonomous run to see persisted execution." />)
+          : ((workspaceItems.filter((it:any)=>it.kind==='workflow_run').length ? workspaceItems.filter((it:any)=>it.kind==='workflow_run').slice(0,30).map((it:any) => {
+            const linked = it.linkedAgentRunId;
+            return <div key={`wf-${it.id}`} className="list-row" role="button" tabIndex={0} style={{padding:10,border:'1px solid var(--line)',borderRadius:10,cursor:'pointer',background:selectedWorkflowRunId===it.id||activeRun?.id===it.id?'var(--accent-soft)':'transparent'}} onClick={()=>{ setExecKind('workflow'); void openWorkflowRunById(it.id); }} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') { e.preventDefault(); setExecKind('workflow'); void openWorkflowRunById(it.id); } }}>
+              <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:600,fontSize:12}}>{String(it.id).slice(0,18)}</div>{pill(it.status==='succeeded'||it.status==='completed'?'good':it.status==='failed'?'bad':(it.status||'').includes('waiting')||it.status==='blocked'?'warn':'neutral', it.status)}</div>
+              <div className="small muted" style={{marginTop:4}}>{String(it.title||'Workflow run').slice(0,70)}</div>
+              <div className="small muted">{it.source ? `source ${it.source} Â· ` : ''}{linked ? `linked agent ${String(linked).slice(0,10)}` : 'no linked agent'} Â· v{String(it.playbookVersion||'?')}</div>
+            </div>;
+          }) : <Empty icon={GitBranch} title="No workflow runs" detail="Run a Playbook to see workflow execution here (graph rendering in AEX-S3)." />))}
         </div>
         <div style={{border:'1px solid var(--line)',borderRadius:12,overflow:'hidden',minHeight: agentExpanded ? 620 : 420,display:'flex',flexDirection:'column',background:'var(--bg,#fff)'}}>
           <div className="between" style={{padding:'10px 12px',borderBottom:'1px solid var(--line)',gap:8,flexWrap:'wrap'}}>
             <div>
-              <div style={{fontWeight:600}}>Execution graph (from events)</div>
-              <div className="small muted">{activeAgentRun ? `${activeAgentRun.id} · ${activeAgentRun.status}` : 'Select a run'} · showing {agentGraph.shownCount}/{agentGraph.total} events</div>
+              <div style={{fontWeight:600}}>{execKind==='agent' ? 'Execution graph (from events)' : 'Workflow execution (selection foundation)'}</div>
+              <div className="small muted">{execKind==='agent'
+                ? `${activeAgentRun ? `${activeAgentRun.id} · ${activeAgentRun.status}` : 'Select a run'} · showing ${agentGraph.shownCount}/${agentGraph.total} events`
+                : (activeRun ? `${activeRun.id} · ${activeRun.status} · playbook ${activeRun.playbookId} v${activeRun.playbookVersion}` : 'Select a workflow run')}</div>
             </div>
             <div className="row" style={{gap:8,alignItems:'center',flexWrap:'wrap'}}>
-              <label className="small muted">Replay <input type="range" min={0} max={Math.max(agentEvents.length,0)} value={agentReplaySeq || agentEvents.length} onChange={e=>setAgentReplaySeq(Number(e.target.value)||0)} style={{width:140}} /></label>
-              <Btn small ghost onClick={()=>setAgentReplaySeq(agentEvents.length)}>Live</Btn>
+              {execKind==='agent' && <><label className="small muted">Replay <input type="range" min={0} max={Math.max(agentEvents.length,0)} value={agentReplaySeq || agentEvents.length} onChange={e=>setAgentReplaySeq(Number(e.target.value)||0)} style={{width:140}} /></label>
+              <Btn small ghost onClick={()=>setAgentReplaySeq(agentEvents.length)}>Live</Btn></>}
+              {execKind==='workflow' && activeRun && <Btn small ghost onClick={()=>{ void loadRun(activeRun.id); void loadWorkspaceRuns(); }}>Refresh run</Btn>}
             </div>
           </div>
           <div style={{flex:1,minHeight: agentExpanded ? 560 : 360}}>
-            <ReactFlow nodes={agentGraph.nodes as any} edges={agentGraph.edges as any} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnDoubleClick={false}>
-              <MiniMap />
-              <Controls />
-              <Background />
-            </ReactFlow>
+            {execKind==='agent' ? (
+              <ReactFlow nodes={agentGraph.nodes as any} edges={agentGraph.edges as any} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnDoubleClick={false}>
+                <MiniMap />
+                <Controls />
+                <Background />
+              </ReactFlow>
+            ) : (
+              <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
+                {!activeRun && <div className="small muted" style={{padding:16}}>Select a workflow run to load its persisted execution graph.</div>}
+                {activeRun && workflowGraphError && <div className="small" style={{padding:12,color:'var(--danger)',borderBottom:'1px solid var(--line)'}}>Saved graph unavailable for playbook {activeRun.playbookId} v{activeRun.playbookVersion}: {workflowGraphError}</div>}
+                {activeRun && !workflowGraphError && !workflowExecGraph.graphLoaded && workflowExecGraph.stepCount===0 && <div className="small muted" style={{padding:16}}>Loading saved Playbook graph / execution records…</div>}
+                {activeRun && (workflowExecGraph.graphLoaded || workflowExecGraph.nodes.length>0) && <div style={{flex:1,minHeight: agentExpanded ? 520 : 340}}>
+                  <ReactFlow nodes={workflowExecGraph.nodes as any} edges={workflowExecGraph.edges as any} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={true} onNodeClick={(_,n)=>setWorkflowDetailStepId(String(n.id||''))} zoomOnDoubleClick={false}>
+                    <MiniMap />
+                    <Controls />
+                    <Background />
+                  </ReactFlow>
+                </div>}
+                {activeRun && workflowExecGraph.unmapped.length > 0 && <details style={{padding:'10px 12px',borderTop:'1px solid var(--line)'}} open><summary className="small muted">Unmapped execution events/steps ({workflowExecGraph.unmapped.length})</summary><div style={{display:'flex',flexDirection:'column',gap:6,marginTop:8}}>{workflowExecGraph.unmapped.map((s:any,i:number)=>{ const id=String(s?.stepId||s?.id||i); return <button key={id+':'+i} className="list-row" style={{textAlign:'left',padding:8,border:'1px solid var(--line)',borderRadius:8,background:workflowDetailStepId===id?'var(--accent-soft)':'transparent'}} onClick={()=>setWorkflowDetailStepId(id)}><div style={{display:'flex',justifyContent:'space-between',gap:8}}><span style={{fontWeight:600,fontSize:12}}>{s?.title||id}</span>{pill(s?.status==='succeeded'?'good':s?.status==='failed'?'bad':(s?.status==='waiting_approval'||s?.status==='blocked')?'warn':'neutral', String(s?.status||'pending'))}</div><div className="small muted">stepId={id} · not matched to saved graph node</div></button>; })}</div></details>}
+              </div>
+            )}
           </div>
         </div>
         <div style={{border:'1px solid var(--line)',borderRadius:12,padding:12,display:'flex',flexDirection:'column',gap:10,minHeight: agentExpanded ? 280 : 420,maxHeight: agentExpanded ? 420 : undefined,overflow:'auto'}}>
-          <div style={{fontWeight:600}}>Run details</div>
-          {!activeAgentRun && <div className="small muted">Select an agent run to inspect cycles, tool inputs/outputs (redacted), approvals, and errors.</div>}
-          {activeAgentRun && <>
+          <div style={{fontWeight:600}}>{execKind==='agent' ? 'Run details' : 'Workflow run details'}</div>
+          {execKind==='agent' && !activeAgentRun && <div className="small muted">Select an agent run to inspect cycles, tool inputs/outputs (redacted), approvals, and errors.</div>}
+          {execKind==='agent' && activeAgentRun && <>
             <div className="small muted">Status: <b>{activeAgentRun.status}</b> Â· cycle {activeAgentRun.currentCycle}/{activeAgentRun.maxCycles} Â· tool calls {activeAgentRun.toolCalls}/{activeAgentRun.maxToolCalls}</div>
-            {(activeAgentRun as any).linkedWorkflowRunId && <div className="small muted">Linked workflow run: <button className="link-btn" style={{padding:0}} onClick={()=>void openWorkflowRunById(String((activeAgentRun as any).linkedWorkflowRunId))}>{String((activeAgentRun as any).linkedWorkflowRunId)}</button></div>}
+            {(activeAgentRun as any).linkedWorkflowRunId && <div className="small muted">Linked workflow run: <button className="link-btn" style={{padding:0}} onClick={()=>{ setExecKind('workflow'); void openWorkflowRunById(String((activeAgentRun as any).linkedWorkflowRunId)); }}>{String((activeAgentRun as any).linkedWorkflowRunId)}</button></div>}
             {activeAgentRun.lastError && <div className="small" style={{color:'var(--danger)'}}>Error: {String(activeAgentRun.lastError)}</div>}
             {activeAgentRun.result && <details open><summary className="small muted">Result</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(activeAgentRun.result,null,2).slice(0,3000)}</pre></details>}
             <div className="label">Cycles / actions</div>
@@ -763,6 +893,33 @@ export default function PlaybooksScreen() {
               {c.observation !== undefined && <details><summary className="small muted">Output (redacted)</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(c.observation,null,2).slice(0,2000)}</pre></details>}
             </div>) : <div className="small muted">No cycles yet.</div>}
             {agentEvents.length > 0 && <details><summary className="small muted">Events ({agentEvents.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap',maxHeight:180,overflow:'auto'}}>{agentEvents.map((e:any)=>`${e.seq} ${e.event}${e.cycleNo?` [cycle ${e.cycleNo}]`:''}${(e.data as any)?.tool?` tool=${(e.data as any).tool}`:''}${(e.data as any)?.actionId?` action=${(e.data as any).actionId}`:''}`).join('\n')}</pre></details>}
+          </>}
+          {execKind==='workflow' && !activeRun && <div className="small muted">Select a workflow run to inspect persisted status, step states, and linked agent run.</div>}
+          {execKind==='workflow' && activeRun && <>
+            <div className="small muted">Status: <b>{activeRun.status}</b> · run {activeRun.id.slice(0,20)}</div>
+            <div className="small muted">Playbook: {activeRun.playbookId} · v{activeRun.playbookVersion}{(activeRun as any).playbookName ? ` · ${String((activeRun as any).playbookName)}` : ''}</div>
+            <div className="small muted">Source: {(activeRun as any).source || activeRun.trigger || 'unknown'} · steps {(((activeRun.stepRuns||activeRun.stepStates)||[]) as any[]).length}</div>
+            {(() => { const linked = String((activeRun as any)?.linkedAgentRunId || (activeRun as any)?.input?.parentAgentRunId || (activeRun as any)?.input?.metadata?.parentAgentRunId || ''); return linked ? <div className="small muted">Linked agent run: <button className="link-btn" style={{padding:0}} onClick={()=>{ setExecKind('agent'); void loadAgentRun(linked); }}>{linked}</button></div> : null; })()}
+            {activeRun.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(activeRun.error)}</div>}
+            {(() => { const sel = (((activeRun.stepRuns||activeRun.stepStates)||[]) as any[]).find((s:any)=>String(s?.stepId||s?.id||'')===workflowDetailStepId) || null; if (!sel) return <div className="small muted" style={{padding:'8px 0',borderTop:'1px solid var(--line)'}}>Select a node to inspect step details.</div>; const sid = String(sel.stepId||sel.id||''); return <div style={{padding:'8px 0',borderTop:'1px solid var(--line)',display:'flex',flexDirection:'column',gap:6}}>
+              <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><div style={{fontWeight:700}}>{sel.title||sid}</div>{pill(sel.status==='succeeded'?'good':sel.status==='failed'?'bad':(sel.status==='waiting_approval'||sel.status==='blocked')?'warn':'neutral', String(sel.status||'pending'))}</div>
+              <div className="small muted">stepId: {sid} · kind: {String(sel.kind||'step')}{sel.attempt ? ` · attempt ${sel.attempt}` : ''}</div>
+              {(sel.startedAt||sel.finishedAt) && <div className="small muted">{sel.startedAt ? `Started: ${new Date(String(sel.startedAt)).toLocaleString()}` : ''}{sel.finishedAt ? ` · Finished: ${new Date(String(sel.finishedAt)).toLocaleString()}` : ''}</div>}
+              {sel.actionId && <div className="small muted">Approval action: {String(sel.actionId)}</div>}
+              {sel.error && <div className="small" style={{color:'var(--danger)'}}>Error: {String(sel.error)}</div>}
+              {sel.input !== undefined && <details><summary className="small muted">Input</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(sel.input,null,2).slice(0,3000)}</pre></details>}
+              {sel.output !== undefined && <details open><summary className="small muted">Output / evidence</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(sel.output,null,2).slice(0,3000)}</pre></details>}
+              {Array.isArray(sel.evidence) && sel.evidence.length>0 && <details><summary className="small muted">Evidence ({sel.evidence.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap'}}>{JSON.stringify(sel.evidence,null,2).slice(0,3000)}</pre></details>}
+            </div>; })()}
+            <div className="label">Step states</div>
+            {(((activeRun.stepRuns||activeRun.stepStates)||[]) as any[]).length ? (((activeRun.stepRuns||activeRun.stepStates)||[]) as any[]).map((s:any,i:number)=> {
+              const sid = String(s.stepId||s.id||i);
+              return <button key={sid+':'+i} className="list-row" style={{width:'100%',textAlign:'left',padding:'8px 0',borderTop:'1px solid var(--line)',background:workflowDetailStepId===sid?'var(--accent-soft)':'transparent'}} onClick={()=>setWorkflowDetailStepId(sid)}>
+                <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><span style={{fontWeight:600}}>{s.title||sid}</span> <span className="small muted">({s.kind||'step'})</span></div>{pill(s.status==='succeeded'?'good':s.status==='failed'?'bad':(s.status==='waiting_approval'||s.status==='blocked')?'warn':'neutral', String(s.status||'pending'))}</div>
+                {s.error && <div className="small" style={{color:'var(--danger)'}}>{String(s.error).slice(0,300)}</div>}
+              </button>;
+            }) : <div className="small muted">No step states loaded.</div>}
+            {runEvents.length > 0 && <details><summary className="small muted">Workflow events ({runEvents.length})</summary><pre className="small muted" style={{margin:'6px 0 0',whiteSpace:'pre-wrap',maxHeight:180,overflow:'auto'}}>{runEvents.map((e:any)=>`${e.seq||''} ${e.event||e.type||''}${e.stepId?` [${e.stepId}]`:''}`).join('\n')}</pre></details>}
           </>}
         </div>
       </div>

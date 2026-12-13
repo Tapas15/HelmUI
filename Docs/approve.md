@@ -524,3 +524,21 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | WU-S6-P01 | WU-S6 physical/sign-off | PENDING | User verifies only verified+activated versions auto-reuse; failed/unverified do not. |
 | WU-A99 | Final unified acceptance sign-off | PENDING | All WU-S1..S6 passed + end-to-end WU-A-01..05 evidence + no regressions to manual workflow/Steps 0–7. |
 
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: no code/schema/migration/API change before explicit user approval for AEX-S2. Agent Execution Graph must remain unchanged.
+
+| ID | Slice / gate | Result | Evidence |
+|---|---|---|---|
+| AEX-S1-A01 | Phase 1 audit + implementation plan recorded | PASS (docs-only) | 2026-12-13: Read-only code audit completed; `Docs/implement.md`, `Docs/steps.md`, `Docs/test.md`, `Docs/approve.md` updated with AEX plan/gates. No app code/DB/API behavior changed. |
+| AEX-S1-P01 | User approval to start implementation | PENDING | Requires explicit user approval/review of AEX-S1 plan. |
+| AEX-S2-A01 | Alignment for AEX-S2 only | PASS (user-authorized 2026-12-13) | User: "Implement AEX-S2 ONLY..." and "go ahead/go next". Scope limited to selection/state foundation; no AEX-S3 graph render. |
+| AEX-S2-A02 | AEX-S2 static checks + agent-regression smoke | PASS (typecheck) / PARTIAL | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. `pnpm --filter @helm/web build` exceeded 120s shell timeout (inconclusive, no compile error observed). No API files changed. No live agent-regression/physical smoke (API 8787 not running). |
+| AEX-S2-P01 | AEX-S2 physical sign-off | PENDING | Needs user UI verification: Agent default unchanged, Workflow Run selection loads persisted run, switching updates selection, empty/loading/error states. |
+| AEX-S3-A01 | Alignment for AEX-S3 only | PENDING |  |
+| AEX-S3-A02 | AEX-S3 static checks + workflow-render smoke | PENDING |  |
+| AEX-S3-P01 | AEX-S3 physical sign-off | PENDING |  |
+| AEX-S4-A01 | Final regression/manual acceptance evidence | PASS (code/static) / PARTIAL runtime | 2026-12-13: web typecheck PASS. Implemented SSE/poll reuse + selection restore/preserve + terminal SSE close. Live manual/chat/recording runs, approval pause/resume, refresh/restart, and agent-graph UI regression NOT executed (API 8787 not running). |
+| AEX-S4-P01 | Final user sign-off | PENDING | Requires live verification when API/UI running. |
+

@@ -416,9 +416,9 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       if (!raw || raw.length > 300) return null;
       // Explicit reusable workflow intent only. Ordinary "create X" / questions are excluded.
       const patterns: RegExp[] = [
-        /^(?:create|make|build|generate|save)\s+(?:a\s+)?(?:reusable\s+)?(?:workflow|playbook)\s*(?:for|to|that)\s+(.+)$/i,
-        /^(?:turn|convert)\s+(?:this|that)\s+into\s+(?:a\s+)?(?:reusable\s+)?(?:workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
-        /^(?:save|make)\s+this\s+(?:as\s+)?(?:a\s+)?(?:reusable\s+)?(?:workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
+        /^(?:create|make|build|generate|save)\s+(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?:for|to|that)\s+(.+)$/i,
+        /^(?:turn|convert)\s+(?:this|that)\s+into\s+(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
+        /^(?:save|make)\s+this\s+(?:as\s+)?(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
       ];
       for (const re of patterns) {
         const m = raw.match(re);

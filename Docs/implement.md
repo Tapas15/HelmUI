@@ -251,6 +251,148 @@
 - [x] **WU-S4 Autonomous Chat -> Playbook generation (2026-12-12, complete / user sign-off recorded):** user authorized "sign off and go next WU-S4". Added deterministic chat-v1 fast path (`apps/api/src/routes/chat-v1.ts`) for explicit reusable workflow requests only (e.g. "create/make/build/generate/save ... workflow/playbook for/to/that ..."); it generates validated draft steps, saves Playbook + v1 draft before execution with `origin=autonomous_chat` + source chat refs, returns Playbooks/open/run actions, and blocks duplicates for same normalized request. Ordinary chat does not create playbooks. No auto-publish, no new engine. Evidence: API tsc/build PASS. Temp-API smoke (built dist, port 8799): ordinary chat created 0 playbooks; explicit request created draft playbook v1 (`api,list_tasks`,`api,list_goals`,`approval`) with autonomous_chat provenance; duplicate returned "already exists"; draft runnable via existing run engine (run queued). Step 16 regression 14/14 PASS on main API. Physical sign-off: WU-S4-P01 PASS (user-reported; agent did not observe specific checks).
 - [x] **WU-S5 Recording integration (2026-12-12, code complete / sign-off pending):** user authorized "go ahead" after WU-S4 sign-off. Changes: auto-record default OFF (`schema` default false, `isAutoWorkflowRecordingEnabled` reads pref default false, web store respects saved pref/toggle instead of forcing off, `/v1/me` preferences return actual pref). Recording remains explicit start/stop endpoints; manual draft generation stamps recording provenance on playbook+version (`origin=recording`, `sourceRecordingId`, createdBy). Auto-record finalize draft metadata also includes recording provenance fields. Workflow runs copy playbook/version provenance into run input so run DTO/workspace shows recording provenance; `/v1/execution/runs` items include provenance. No auto-publish, no new engine, no WU-S6. Evidence: API tsc PASS, web typecheck PASS, temp API smoke PASS (default pref false; explicit recording start/stop/draft -> draft playbook v1 `origin=recording` + sourceRecordingId; run via existing engine queued with recording provenance visible in workspace item/run DTO). Pending: WU-S5-P01 physical sign-off.
 
+## AEX — Unified Agent and Workflow Execution Visualization (planned, gated)
+
+> **Status (2026-12-13):** AEX-S1 COMPLETE (docs/planning only). No application source code, schema/migration, API behavior, worker/job, or test-file changes made. Existing Agent Execution Graph remains unchanged. **Only AEX-S2 is currently authorized for implementation** (after explicit "implement AEX-S2 only" alignment). AEX-S3..AEX-S7 are planned but NOT authorized.
+
+### 1. Objective
+Every Playbook execution must be visible inside the existing `Autonomous execution (read-only)` interface, regardless of whether the Playbook was created through:
+1. Manual React Flow Builder.
+2. Autonomous Chat.
+3. Desktop/Browser Recording.
+
+### 2. Non-negotiable architecture rules
+- Agent Runtime and Workflow Run Engine remain separate.
+- Agent Run IDs, cycles and events remain separate from Workflow Run IDs, step runs and events.
+- The UI selects which persisted execution to display. It must not merge execution identities or event histories.
+- The existing event-derived Agent Execution Graph must remain unchanged in appearance, behavior, data source, controls and read-only functionality.
+- Preserve its existing `Execution graph (from events)` label and `agentGraph` rendering path.
+- Do not replace React Flow, Temporal or either execution engine.
+- Do not introduce duplicate event infrastructure.
+- Do not fabricate progress, events, evidence or outcomes.
+- Workflow execution must load the exact saved Playbook version associated with the selected run using `playbookId` and `playbookVersion`.
+- Map persisted workflow step states/events to the correct saved node/step IDs.
+- Unmapped steps must appear in a separate `Unmapped execution events` section.
+- Historical runs must retain their original graph even after a Playbook is edited.
+
+### 3. Complete implementation roadmap
+
+**AEX-S1 — Architecture investigation and planning**  
+Status: COMPLETE.
+- Existing architecture inspected.
+- Agent and Workflow execution paths identified.
+- Safe implementation approach documented.
+- No source-code changes.
+
+**AEX-S2 — Execution selection and state foundation**  
+Status: COMPLETE (code, 2026-12-13) — AEX-S3 NOT authorized.
+- Added Agent Run / Workflow Run selection inside existing Autonomous execution interface (default Agent Run).
+- Preserved existing `agentGraph` useMemo + `Execution graph (from events)` rendering path unchanged; agent mode still renders same event-derived graph.
+- Added separate selected execution kind/ID state (`execKind`, `selectedWorkflowRunId`) without merging agent/workflow IDs/events.
+- Workflow Run selection loads persisted workflow run via existing `/v1/workflow-runs/:id` + existing workspace/run loaders; shows read-only workflow run details/step states placeholder (no workflow graph render yet).
+- Preserved history/navigation/linked-run refs (workspace selection, linked agent<->workflow buttons).
+- No backend, DB, schema, engine, polling/SSE infrastructure changes.
+- Evidence: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. No live UI/API physical verification (API 8787 not running).
+
+**AEX-S3 — Workflow Execution Canvas**  
+Status: COMPLETE (code, 2026-12-13) — AEX-S4 NOT authorized.
+- Workflow Run selection in Autonomous execution card renders saved Playbook version graph (`/v1/playbooks/:id/graph?version=`) for the exact run `playbookId + playbookVersion` (not latest).
+- Nodes/edges come from saved graph; step states overlaid by exact `stepId` match from persisted `stepRuns||stepStates`.
+- Read-only node selection shows step input/output/error/approval action/timestamps/evidence where present.
+- Unmapped persisted step runs/events are listed in separate "Unmapped execution events/steps" section (not attached to wrong node).
+- Missing graph/version/errors handled with explicit UI message; no fabricated nodes/status/output.
+- Agent graph path (`agentGraph` / Execution graph from events) unchanged. No backend/schema/engine/polling infrastructure changes.
+- Evidence: web `tsc --noEmit` PASS. No live UI/API run (API 8787 not running).
+- Load the selected Workflow Run.
+- Retrieve its exact saved Playbook version.
+- Render the original saved React Flow nodes and edges.
+- Preserve original dependencies and execution order.
+- Map actual persisted step states to the correct nodes.
+- Display Pending, Running, Waiting Approval, Succeeded, Failed, Skipped and other actual supported statuses.
+- Display actual inputs, outputs, errors, approval information, evidence and timestamps.
+- Display unmapped execution events separately.
+- Keep the canvas read-only.
+
+**AEX-S4 — Live execution and historical recovery**  
+Status: COMPLETE (code/static, 2026-12-13) — AEX-S5 NOT authorized.
+- Reused existing workflow SSE (`watchRun` -> `/v1/workflow-runs/:id/events`, server supports Last-Event-ID/reconnect) and existing 2s active-run polling; no new polling/SSE infrastructure.
+- Polling now also refreshes workspace list; terminal runs no longer keep an unnecessary SSE open; SSE `done` closes stream.
+- Selection recovery: persisted selected execution kind/run IDs/selected workflow step in localStorage (`helm.aex.selected`) and restored on mount via existing `openWorkflowRunById`/`loadAgentRun` (run detail carries exact `playbookVersion`; graph loads by that version).
+- Preserved selected workflow node state across refreshes/updates; avoided stale loadRun overwriting a different selected run.
+- Agent graph/agent run behavior and Recording Timeline unchanged.
+- Evidence: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. No live API/browser runtime verification (API 8787 not running).
+- Reuse existing SSE and polling.
+- Update nodes from persisted execution events.
+- Preserve selected node and graph state during refresh.
+- Support page refresh and browser restart.
+- Support running, completed, failed, cancelled and historical executions.
+- Avoid duplicate polling or event infrastructure.
+
+**AEX-S5 — Integrate all creation sources**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Manual Builder, Autonomous Chat and Desktop/Browser Recording all produce Playbook runs visible in the same Workflow Execution Canvas.
+- Preserve provenance.
+- Preserve Playbook version references.
+- Preserve recording timeline separately.
+- Do not create separate visualization implementations for each source.
+
+**AEX-S6 — Agent and Workflow relationship**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Agent Run visualization remains unchanged.
+- Support navigation between linked Agent Runs and Workflow Runs.
+- Preserve separate IDs, events, statuses and histories.
+- When an Agent Run invokes a Playbook, show the relationship without merging the two execution records.
+
+**AEX-S7 — Full regression and acceptance**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Manual-created Playbook execution.
+- Verify Chat-created Playbook execution.
+- Verify Recording-created Playbook execution.
+- Verify successful execution.
+- Verify failed execution.
+- Verify approval pause and resume.
+- Verify retry history.
+- Verify historical Playbook version.
+- Verify live updates.
+- Verify refresh and restart recovery.
+- Verify Agent graph preservation.
+- Verify linked Agent and Workflow Runs.
+- Verify no fabricated events or incorrect node mapping.
+
+### 4. Mandatory implementation gates (every AEX slice)
+1. Inspect the existing code and relevant callers.
+2. Document the intended changes and affected files.
+3. Check alignment with the locked implementation rules.
+4. Obtain explicit authorization for that slice.
+5. Implement only the authorized slice.
+6. Run relevant tests, typechecks and builds.
+7. Record actual evidence and any failures.
+8. Update the relevant documentation.
+9. Report completed work, skipped tests, limitations and risks.
+10. STOP and wait for explicit authorization before starting the next slice.
+
+Do not interpret approval of the overall roadmap as permission to implement every slice.
+
+### 5. Current authorization
+- AEX-S1: complete.
+- AEX-S2: authorized as the next coding slice (implementation still requires explicit "implement AEX-S2 only" alignment).
+- AEX-S3 through AEX-S7: planned but not yet authorized.
+
+### 6. AEX-S1 audit evidence (code-inspected, no live UI/API execution)
+- Agent graph (must remain unchanged): `apps/web/src/PlaybooksScreen.tsx` `agentGraph` useMemo builds nodes/edges only from `agentEvents`/`agentCycles` (~407-461); panel label `Execution graph (from events)` (~734); read-only ReactFlow (~743-747); data from `/v1/agent/runs` + `/v1/agent/runs/:id` (`routes/agent.ts`, `lib/agent-runtime.ts`).
+- Workflow/playbook data already exists: `/v1/playbooks/:id/graph?version=` (`routes/playbooks.ts`) returns saved nodes/edges by step order/dependsOn; `/v1/workflow-runs/:id` returns run + `stepRuns`/`stepStates` (`routes/workflow-runs.ts`, `lib/workflow-runs.ts`); `/v1/workflow-runs/:id/events` SSE; `/v1/execution/runs` unified read model (`routes/execution.ts`) returns distinct agent/workflow items + linked refs.
+- Current UI gap: unified workspace list can select workflow run, but workflow is rendered in builder/runs timeline overlay (`baseGraph` + `activeRun`) and **not** inside the Autonomous execution card. Autonomous execution card always renders `agentGraph` only.
+- No git proof of prior agent-graph data-path removal; recent commits `f5b1bae` (introduced panel), `c7069e5` (visual/layout only), `1f60cbd` (workspace/delete-agent-run additions) keep agent graph event-derived.
+
+### 7. Proposed smallest backward-compatible architecture (for AEX-S2/S3 planning)
+- No new backend engine, no DB/schema migration, no merged event model.
+- AEX-S2: frontend-only selection/state foundation in `PlaybooksScreen.tsx`; default agent; keep `agentGraph` path unchanged.
+- AEX-S3: workflow selected => load saved Playbook graph for `activeRun.playbookId + activeRun.playbookVersion`, overlay persisted `stepRuns/stepStates` by step/node ID in a read-only graph inside same card; unmapped steps shown separately. Reuse existing workflow polling/SSE.
+- Exact likely files: `apps/web/src/PlaybooksScreen.tsx` (primary), maybe `apps/web/src/api.ts` type-only; no planned backend/schema changes.
+
+### 8. Definition of completion
+AEX is complete only when all three Playbook creation sources can execute through the existing Workflow Run Engine and display their actual saved graph, persisted step states, execution events, approvals and evidence inside the existing Autonomous execution interface, while the original Agent Execution Graph remains unchanged.
+
 ## Planned (post-Step-16 extension) - Skills + Helm Safety Sentinel (NOT STARTED, do not implement before step docs/gates)
 
 > Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.

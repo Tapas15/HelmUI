@@ -19,7 +19,9 @@ async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
   if (!action) throw new Error("action not found for job");
   if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
   if (action.status === "outcome_unknown" || action.status === "executing") return { skipped: true, status: action.status, reason: "outcome_unknown_or_inflight_requires_reconciliation" };
-  const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+  // EWF-1 safety: email.send has exactly one execution owner (approve path). Never resend from worker.
+  if (action.kind === "email.send") return { skipped: true, status: action.status, reason: "email_send_worker_execution_disabled" };
+  const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId, { idempotencyKey: `action:${action.id}:execute` });
   const now = new Date();
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));
   await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: action.id, userId, event: `job.${out.status}`, idempotencyKey: `job:${job.id}`, requestHash: action.hash, detail: { jobId: job.id, ...(out.metadata || {}) } } as any).onConflictDoNothing();
@@ -92,4 +94,5 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     clearInterval(hb);
   }
 }
+
 

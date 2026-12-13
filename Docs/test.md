@@ -498,3 +498,41 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-A-04 | Safety/lifecycle | No auto-record default, no ordinary-chat playbook creation, no auto-publish, no unverified auto-reuse, approvals enforced on reuse | PLANNED |  |
 | WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
 
+| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: no code changes before explicit user approval for AEX-S2. Agent Execution Graph (`agentGraph`, event/cycle-derived) must remain unchanged.
+
+### AEX-S1 — Audit + implementation plan (docs only)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S1-01 | Read-only audit | Confirm agent graph data path, workflow graph/run APIs, and gap documented; no code/DB changes | PASS (code-inspected) | 2026-12-13: inspected `PlaybooksScreen.tsx` (agentGraph/event-derived; workflow builder overlay separate), `routes/agent.ts`, `lib/agent-runtime.ts`, `routes/playbooks.ts`, `routes/workflow-runs.ts`, `lib/workflow-runs.ts`, `routes/execution.ts`; git history `f5b1bae/c7069e5/1f60cbd`. No live API/UI run (8787 not listening). |
+
+### AEX-S2 — Autonomous card selection/state branch (COMPLETE code, pending physical UI)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S2-01 | Static checks | `pnpm --filter @helm/web typecheck` PASS | PASS | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` exit 0. `pnpm --filter @helm/web build` started but exceeded 120s shell timeout in this environment (no compile error observed before timeout); not marked PASS. |
+| AEX-S2-02 | Agent default unchanged | Opening Autonomous execution card shows existing agent runs/graph/details with no behavior change | PASS (code) / PENDING physical | Code: `execKind` defaults to `agent`; agent branch still renders existing `agentGraph`/ReactFlow unchanged and agent controls unchanged. No live UI verification (API 8787 not running). |
+| AEX-S2-03 | Workflow selection loads real data | Selecting workflow run loads run detail via existing API; no agentGraph mutation | PASS (code) / PENDING physical | Code: Workflow Run button / workspace workflow item sets `execKind='workflow'` and calls existing `openWorkflowRunById()` (`/v1/workflow-runs/:id` + existing graph/run loaders). Agent graph memo untouched. No live UI/API verification. |
+
+### AEX-S3 — Workflow graph render + live overlay in Autonomous card (PLANNED)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S3-01 | Static checks/build | web typecheck/build PASS; API typecheck/build PASS if touched | PLANNED |  |
+| AEX-S3-02 | Real saved graph | Workflow run renders actual saved Playbook version nodes/edges/order/dependsOn in Autonomous execution card | PLANNED |  |
+| AEX-S3-03 | Status overlay | Node states map from persisted stepRuns/stepStates: pending/running/waiting_approval/succeeded/failed/skipped (+blocked/cancelled if present) | PLANNED |  |
+| AEX-S3-04 | Evidence/progress | Current step, progress, outputs/errors/approval action/evidence visible; no fabricated values | PLANNED |  |
+| AEX-S3-05 | Live updates | Existing SSE/poll updates workflow node states without page reload | PLANNED |  |
+| AEX-S3-06 | History/refresh/restart | Historical run shows original playbook version; refresh/restart preserves history | PLANNED |  |
+
+### AEX-S4 — Regression/manual acceptance (code/static COMPLETE, runtime pending)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S4-01 | Agent graph regression | Existing agent run graph/cycles/events/cancel/delete/start unchanged | PASS (code) / PENDING runtime | 2026-12-13: no changes to `agentGraph` memo or agent load/cancel/delete handlers; web typecheck PASS. No live UI regression run. |
+| AEX-S4-02 | Manual playbook run | Manual-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | API 8787 not running; no manual run executed. |
+| AEX-S4-03 | Chat-created playbook run | Autonomous-chat-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | Not executed. |
+| AEX-S4-04 | Recording-created playbook run | Recording-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | Not executed. |
+| AEX-S4-05 | Approval pause/resume | Approval node/state pauses then resumes visibly; same workflow run continues | PENDING runtime | Not executed. |
+| AEX-S4-06 | Non-destructive smoke | Existing step13/14/16 smokes pass (or equivalent non-destructive checks) | PENDING | No API server running for smoke scripts. |
+
