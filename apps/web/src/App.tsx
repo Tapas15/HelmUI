@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Supplier Management', icon: Users },
+  { id: 're-properties', label: 'Procurement & Purchasing', icon: ClipboardList },
+  { id: 're-deals', label: 'Quotation Management', icon: FileStack },
+  { id: 're-marketing', label: 'Purchase Orders', icon: BriefcaseBusiness },
+  { id: 're-calendar', label: 'Inventory & Stock', icon: Book },
+  { id: 're-team', label: 'Delivery & Logistics', icon: CalendarCheck2 },
+  { id: 're-documents', label: 'Invoice & Payment Verification', icon: BadgeCheck },
+  { id: 're-reports', label: 'Procurement Reporting', icon: ChartColumnIncreasing },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,106 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Business overview and priorities for your procurement and supply chain operations workspace." items={[
+    'Purchase requests awaiting action',
+    'Supplier onboarding and document checks',
+    'Open quotations and comparisons',
+    'Purchase orders pending approval',
+    'Deliveries and goods receipt exceptions',
+    'AI-generated procurement insights',
+    'Tasks requiring procurement approval',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Supplier Management" body="Onboard and manage suppliers with required documents and approvals." items={[
+    'Supplier business and contact details',
+    'Registration, tax, and banking documents',
+    'Required document completeness checks',
+    'Duplicate supplier record detection',
+    'Supplier records and approval status',
+    'Onboarding completion tracking',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Procurement & Purchasing" body="Manage purchase requirements and approved purchasing actions." items={[
+    'Purchase requirements and requests',
+    'Requested items and quantities',
+    'Inventory availability checks',
+    'Approved supplier and pricing lookup',
+    'Purchase preparation for approval',
+    'Procurement activity tracking',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Quotation Management" body="Collect, compare, and recommend supplier quotations." items={[
+    'Quotation requests to suitable suppliers',
+    'Collected supplier quotations',
+    'Prices, quantities, taxes, and delivery terms',
+    'Comparison against configured requirements',
+    'Differences and missing information flags',
+    'Recommendations prepared for approval',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Purchase Orders" body="Prepare, verify, and track purchase orders with approvals." items={[
+    'Purchase order preparation',
+    'Quantity, price, and delivery verification',
+    'Authorised approval requests',
+    'Approved purchase order sending',
+    'Supplier confirmations and changes',
+    'Verified order history',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Inventory & Stock" body="Track stock levels and reconcile inventory records." items={[
+    'Stock records and availability',
+    'Purchase, sales, and goods receipt inputs',
+    'Recorded vs expected stock comparison',
+    'Shortages, duplicates, and inconsistencies',
+    'Items requiring attention',
+    'Approved inventory adjustments',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Delivery & Logistics" body="Verify deliveries against purchase orders and evidence." items={[
+    'Delivery information and schedules',
+    'Ordered vs received quantity checks',
+    'Damaged, missing, or excess goods evidence',
+    'Delivery document matching',
+    'Goods receipt discrepancy reports',
+    'Confirmation before inventory updates',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Invoice & Payment Verification" body="Match invoices to orders and receipts before payment approval." items={[
+    'Supplier invoice extraction',
+    'Purchase order and goods receipt matching',
+    'Quantity, tax, and amount verification',
+    'Mismatch and duplicate invoice flags',
+    'Exception reports for review',
+    'Approved payment packages',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Procurement Reporting" body="Monitor supplier performance and procurement outcomes." items={[
+    'Supplier and purchase history',
+    'Delivery and quality records',
+    'Configured performance metrics',
+    'Price and delivery performance comparisons',
+    'Repeated discrepancy identification',
+    'Supplier performance reports and actions',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable procurement workflows that execute real work with approvals and control." items={[
+    'Supplier onboarding — collect docs, check completeness, approve',
+    'Quotation collection & comparison — request, compare, recommend',
+    'Purchase request & order processing — verify, approve, send PO',
+    'Purchase order verification — compare confirmations and flag changes',
+    'Goods receipt & delivery verification — match deliveries to orders',
+    'Inventory reconciliation — compare records and approve adjustments',
+    'Supplier invoice matching — match invoice/PO/receipt before payment',
+    'Supplier performance reporting — measure, review, track actions',
   ]} />;
 }
 
@@ -174,7 +175,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Procurement & Supply Chain Operations' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +183,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Procurement & Supply Chain Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage suppliers, purchasing, orders, inventory, deliveries, and invoice verification. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +217,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and procurement/supply chain operations in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Procurement and supply chain priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Supplier Management', subtitle: 'Supplier records, onboarding, and approvals.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Procurement & Purchasing', subtitle: 'Requests, availability, and sourcing.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Quotation Management', subtitle: 'Quotes, comparisons, and recommendations.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Purchase Orders', subtitle: 'Orders, verification, and approvals.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Procurement workflows with approvals and control.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Inventory & Stock', subtitle: 'Stock levels and reconciliation.', Screen: ReCalendarScreen },
+  're-team': { title: 'Delivery & Logistics', subtitle: 'Deliveries, receipts, and discrepancies.', Screen: ReTeamScreen },
+  're-documents': { title: 'Invoice & Payment Verification', subtitle: 'Invoice matching and payment readiness.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Procurement Reporting', subtitle: 'Supplier performance and procurement reports.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
