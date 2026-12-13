@@ -194,15 +194,6 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
     };
   }
 
-  // Conservative crash recovery: if an attempt was started before and no receipt exists, do not resend.
-  if (await getEmailSendAttemptStarted(action.id)) {
-    return {
-      status: "outcome_unknown",
-      result: "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.",
-      metadata: { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", tool: "GMAIL_SEND_EMAIL", idempotencyKey, reason: "attempt_started_without_receipt" },
-    };
-  }
-
   if (!composioConfigured() || !providerAuthConfigId("google-gmail")) {
     return { status: "outcome_unknown", result: "Approved but Gmail connector is not configured; no email was sent.", metadata: { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "connector_not_configured" } };
   }
@@ -215,6 +206,22 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
   const bcc = asStringArray(d.bcc);
   if (!to.length || !subject) {
     return { status: "failed", result: "Email action missing required fields (to, subject).", metadata: { outcome: "failed", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "validation" } };
+  }
+
+  // Atomic ownership marker before provider call. If another attempt already exists, never resend.
+  const claimed = await claimEmailSendAttempt(action.id, userId, idempotencyKey);
+  if (!claimed) {
+    const receipt2 = await getEmailSendReceipt(action.id);
+    if (receipt2) {
+      const providerMessageId = asString(receipt2.providerMessageId) || null;
+      const providerThreadId = asString(receipt2.providerThreadId) || null;
+      return { status: "succeeded", result: `Email send already accepted by provider (duplicate execution prevented). Provider message ID: ${providerMessageId || "unknown"}. Delivery not confirmed.`, metadata: { ...receipt2, outcome: "accepted_by_provider", delivery: "unconfirmed", duplicatePrevented: true, idempotencyKey, provider: "gmail", providerMessageId, providerThreadId } };
+    }
+    return {
+      status: "outcome_unknown",
+      result: "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.",
+      metadata: { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", tool: "GMAIL_SEND_EMAIL", idempotencyKey, reason: "attempt_started_without_receipt" },
+    };
   }
 
   const args: Record<string, unknown> = {

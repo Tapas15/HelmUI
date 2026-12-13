@@ -185,6 +185,29 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       throw e;
     }
     if (!decisionEval.allow) {
+      // Reconcile stale executing email.send actions (no resend): if attempt started but no provider receipt persisted.
+      if (action.kind === "email.send" && action.status === "executing") {
+        const { getEmailSendAttemptStarted, getEmailSendReceipt } = await import("../lib/executors.js");
+        const receipt = await getEmailSendReceipt(action.id);
+        if (receipt?.providerMessageId) {
+          const r = String((receipt as any).providerMessageId);
+          const meta = { ...(receipt as any), outcome: "accepted_by_provider", delivery: "unconfirmed", provider: "gmail", providerMessageId: r, duplicatePrevented: true, reconciled: true };
+          await getDb().update(actions).set({ status: "succeeded", updatedAt: new Date(), result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${r}.`, error: null } as any).where(and(eq(actions.id, action.id), eq(actions.status, "executing")));
+          await recordAudit({ actionId: action.id, userId, event: "execution.accepted_by_provider", idempotencyKey, requestHash: action.hash, detail: meta });
+          await recordAudit({ actionId: action.id, userId, event: "succeeded", idempotencyKey: idempotencyKey ? `${idempotencyKey}:reconciled_succeeded` : null, requestHash: action.hash, detail: { result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${r}.`, ...meta } });
+          const [upd] = await getDb().select().from(actions).where(eq(actions.id, action.id)).limit(1);
+          if (upd) return res.json({ action: actionDto(upd), idempotent: true, reconciled: true });
+        }
+        const ageMs = Date.now() - new Date((action as any).updatedAt || (action as any).createdAt || Date.now()).getTime();
+        if (await getEmailSendAttemptStarted(action.id) && ageMs > 120_000) {
+          const meta = { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", tool: "GMAIL_SEND_EMAIL", reason: "stale_executing_attempt_without_receipt", reconciled: true, ageMs };
+          const msg = "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.";
+          await getDb().update(actions).set({ status: "outcome_unknown", updatedAt: new Date(), result: msg, error: null } as any).where(and(eq(actions.id, action.id), eq(actions.status, "executing")));
+          await recordAudit({ actionId: action.id, userId, event: "outcome_unknown", idempotencyKey, requestHash: action.hash, detail: { result: msg, ...meta } });
+          const [upd] = await getDb().select().from(actions).where(eq(actions.id, action.id)).limit(1);
+          if (upd) return res.json({ action: actionDto(upd), idempotent: true, reconciled: true });
+        }
+      }
       return res.json({ action: actionDto(action), idempotent: true });
     }
 
@@ -193,7 +216,7 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
       await getDb().update(actions).set({ status: "denied", decidedAt: now, updatedAt: now, result: "Denied by user." }).where(eq(actions.id, id));
       await recordAudit({ actionId: id, userId, event: "denied", idempotencyKey, requestHash: action.hash, detail: {} });
       await recordActivity(userId, { title: `Declined: ${action.title}`, detail: "You declined this action.", status: "denied", actionId: id });
-      if (action.kind === "workflow.approval") {
+      {
         const d = (action.data ?? {}) as any;
         if (d.workflowRunId && d.workflowStepId) {
           await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: false, actionId: id, reason: "Denied by user." });
@@ -223,15 +246,49 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
         .returning();
       if (!claimed.length) {
         const [fresh] = await getDb().select().from(actions).where(and(eq(actions.id, action.id), eq(actions.userId, userId))).limit(1);
-        if (fresh) return res.json({ action: actionDto(fresh), idempotent: true });
+        if (fresh) {
+          // Email send: worker is disabled; executing+attempt_started+no receipt means ambiguous/crashed attempt.
+          // Reconcile safely without resend.
+          if (fresh.kind === "email.send" && fresh.status === "executing") {
+            const { getEmailSendAttemptStarted, getEmailSendReceipt } = await import("../lib/executors.js");
+            const receipt = await getEmailSendReceipt(fresh.id);
+            if (receipt?.providerMessageId) {
+              const r = String((receipt as any).providerMessageId);
+              const meta = { ...(receipt as any), outcome: "accepted_by_provider", delivery: "unconfirmed", provider: "gmail", providerMessageId: r, duplicatePrevented: true, reconciled: true };
+              await getDb().update(actions).set({ status: "succeeded", updatedAt: new Date(), result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${r}.`, error: null } as any).where(and(eq(actions.id, fresh.id), eq(actions.status, "executing")));
+              await recordAudit({ actionId: fresh.id, userId, event: "execution.accepted_by_provider", idempotencyKey: idempotencyKey ? `${idempotencyKey}:reconciled_accepted` : null, requestHash: fresh.hash, detail: meta });
+              await recordAudit({ actionId: fresh.id, userId, event: "succeeded", idempotencyKey: idempotencyKey ? `${idempotencyKey}:reconciled_succeeded` : null, requestHash: fresh.hash, detail: { result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${r}.`, ...meta } });
+              const [upd] = await getDb().select().from(actions).where(eq(actions.id, fresh.id)).limit(1);
+              if (upd) return res.json({ action: actionDto(upd), idempotent: true, reconciled: true });
+            }
+            const ageMs = Date.now() - new Date((fresh as any).updatedAt || (fresh as any).createdAt || Date.now()).getTime();
+            if (await getEmailSendAttemptStarted(fresh.id) && ageMs > 120_000) {
+              const meta = { outcome: "outcome_unknown", delivery: "unconfirmed", provider: "gmail", tool: "GMAIL_SEND_EMAIL", reason: "stale_executing_attempt_without_receipt", reconciled: true, ageMs };
+              const msg = "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.";
+              await getDb().update(actions).set({ status: "outcome_unknown", updatedAt: new Date(), result: msg, error: null } as any).where(and(eq(actions.id, fresh.id), eq(actions.status, "executing")));
+              await recordAudit({ actionId: fresh.id, userId, event: "outcome_unknown", idempotencyKey: idempotencyKey ? `${idempotencyKey}:reconciled_unknown` : null, requestHash: fresh.hash, detail: { result: msg, ...meta } });
+              const [upd] = await getDb().select().from(actions).where(eq(actions.id, fresh.id)).limit(1);
+              if (upd) return res.json({ action: actionDto(upd), idempotent: true, reconciled: true });
+            }
+          }
+          return res.json({ action: actionDto(fresh), idempotent: true });
+        }
       } else {
         await recordAudit({ actionId: id, userId, event: "executing", idempotencyKey, requestHash: action.hash, detail: { jobId } });
         try {
-          const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+          const out = action.kind === "email.send"
+            ? await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId, { idempotencyKey: idempotencyKey || `action:${action.id}:execute` })
+            : await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId, { idempotencyKey: `action:${action.id}:execute` });
           status = out.status;
           result = out.result;
           execMeta = { ...(out.metadata || {}), jobId };
-          if (jobId) await completeJob(jobId, { status, result, ...execMeta });
+          if (action.kind === "email.send" && status === "succeeded" && (execMeta as any).providerMessageId) {
+            await recordAudit({ actionId: id, userId, event: "execution.accepted_by_provider", idempotencyKey: idempotencyKey ? `${idempotencyKey}:accepted` : `action:${id}:accepted_by_provider`, requestHash: action.hash, detail: { ...execMeta } });
+          }
+          if (jobId) {
+            if (status === "failed") await failJob(jobId, String(result), { retry: false, attempts: 1, maxAttempts: 1 });
+            else await completeJob(jobId, { status, result, ...execMeta });
+          }
         } catch (e: any) {
           // Never assume external side effect failed because result persistence/transport was uncertain.
           status = e?.retryable ? "outcome_unknown" : "failed";
@@ -245,11 +302,19 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
     await getDb().update(actions).set({ status, decidedAt: now, updatedAt: now, result, error: status === "failed" ? result : null }).where(eq(actions.id, id));
     await recordAudit({ actionId: id, userId, event: "approved", idempotencyKey, requestHash: action.hash, detail: { execution: status, ...execMeta } });
     await recordAudit({ actionId: id, userId, event: status, idempotencyKey: idempotencyKey ? `${idempotencyKey}:${status}` : null, requestHash: action.hash, detail: { result, ...execMeta } });
-    await recordActivity(userId, { title: `${status === "succeeded" ? "Approved" : status === "outcome_unknown" ? "Approved (needs setup)" : "Approval failed"}: ${action.title}`, detail: result, status, actionId: id, metadata: execMeta });
-    if (isWorkflowApproval && status === "succeeded") {
+    await recordActivity(userId, { title: `${status === "succeeded" ? "Approved" : status === "outcome_unknown" ? "Approved (needs review)" : "Approval failed"}: ${action.title}`, detail: result, status, actionId: id, metadata: execMeta });
+    {
       const d = (action.data ?? {}) as any;
       if (d.workflowRunId && d.workflowStepId) {
-        await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: true, actionId: id });
+        if (status === "succeeded") {
+          await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: true, actionId: id });
+        } else if (status === "failed") {
+          await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: false, actionId: id, reason: result });
+        }
+        else if (status === "outcome_unknown") {
+          // Resume so runner records explicit outcome_unknown evidence and fails/stops safely. Runner will not resend.
+          await resumeWorkflowRunAfterApproval({ userId, runId: String(d.workflowRunId), stepId: String(d.workflowStepId), approved: true, actionId: id });
+        }
       }
     }
     const [updated] = await getDb().select().from(actions).where(eq(actions.id, id)).limit(1);
@@ -259,7 +324,3 @@ async function decide(req: any, res: any, next: any, decision: "approve" | "deny
 
 actionsRouter.post("/:id/approve", requireAuth, (req, res, next) => decide(req, res, next, "approve"));
 actionsRouter.post("/:id/deny", requireAuth, (req, res, next) => decide(req, res, next, "deny"));
-
-
-
-

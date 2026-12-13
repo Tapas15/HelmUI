@@ -11,7 +11,20 @@ import { provenanceDto, withProvenance } from "../lib/provenance.js";
 
 export const playbooksRouter = Router();
 
-const stepKindSchema = z.enum(["desktop", "browser", "api", "script", "file", "condition", "approval"]);
+const stepKindSchema = z.enum(["desktop", "browser", "api", "script", "file", "condition", "approval", "email_send"]);
+const emailStepInputSchema = z.object({
+  to: z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]).optional(),
+  recipient: z.string().trim().min(1).optional(),
+  recipients: z.array(z.string().trim().min(1)).min(1).optional(),
+  cc: z.union([z.string().trim(), z.array(z.string().trim())]).optional(),
+  bcc: z.union([z.string().trim(), z.array(z.string().trim())]).optional(),
+  subject: z.string().trim().min(1).max(500).optional(),
+  body: z.string().max(20000).optional(),
+  text: z.string().max(20000).optional(),
+  draftId: z.string().trim().min(1).optional(),
+  mailDraftId: z.string().trim().min(1).optional(),
+}).passthrough();
+
 const stepSchema = z.object({
   id: z.string().trim().min(1).max(64).optional(),
   kind: stepKindSchema,
@@ -22,7 +35,17 @@ const stepSchema = z.object({
   errorPolicy: z.enum(["fail", "continue", "retry"]).optional().default("fail"),
   requiresApproval: z.boolean().optional().default(false),
   evidence: z.array(z.record(z.unknown())).optional().default([]),
-}).strict();
+}).strict().superRefine((step, ctx) => {
+  if (step.kind !== "email_send") return;
+  const input = emailStepInputSchema.parse(step.inputs || {});
+  const to = normalizeStringList(input.to ?? input.recipient ?? input.recipients);
+  const subject = String(input.subject || "").trim();
+  const body = String(input.body || input.text || "").trim();
+  const draftId = String(input.draftId || input.mailDraftId || "").trim();
+  if (!draftId && (!to.length || !subject || !body)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "email_send requires draftId or to+subject+body" });
+  }
+});
 
 const createPlaybookSchema = z.object({
   name: z.string().trim().min(1).max(240),
@@ -42,6 +65,12 @@ const createVersionSchema = z.object({
   status: z.enum(["draft", "published"]).optional().default("draft"),
   steps: z.array(stepSchema).min(1).max(100),
 }).strict();
+
+function normalizeStringList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((x) => String(x || "").trim()).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  return [];
+}
 
 function stepDto(s: any, i: number) {
   return {

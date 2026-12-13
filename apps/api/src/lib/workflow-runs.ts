@@ -1,6 +1,6 @@
 ﻿import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
-import { actionAudits, actions, activityEntries, playbookVersions, playbooks, workflowRunEvents, workflowRuns, workflowStepRuns } from "../db/schema.js";
+import { actionAudits, actions, activityEntries, playbookVersions, playbooks, workflowRunEvents, workflowRuns, workflowStepRuns , mailDrafts} from "../db/schema.js";
 import { newId } from "./ids.js";
 import { enqueueJob } from "./jobs.js";
 import { AppError } from "../middleware/errors.js";
@@ -18,6 +18,7 @@ type RunRow = typeof workflowRuns.$inferSelect;
 
 function nowIso(){ return new Date().toISOString(); }
 function asObj(v:any): Record<string,unknown> { return v && typeof v==="object" && !Array.isArray(v) ? v as any : {}; }
+function asString(v:any): string { return typeof v === "string" ? v : v == null ? "" : String(v); }
 function asArr(v:any): any[] { return Array.isArray(v) ? v : []; }
 function normalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalize);
@@ -269,12 +270,142 @@ async function createWorkflowApprovalAction(userId: string, run: RunRow, step: a
   return saved || row;
 }
 
-async function executeStep(run: RunRow, step: any, states: StepState[]): Promise<{ ok: boolean; output?: any; error?: string; waitingApprovalActionId?: string }>{
+type WorkflowStepResult = { ok: boolean; output?: any; error?: string; waitingApprovalActionId?: string };
+
+function actionExecutionEvidence(action: any, auditDetail?: any) {
+  const detail = asObj(auditDetail);
+  return {
+    actionId: action?.id || null,
+    status: action?.status || null,
+    outcome: asString(detail.outcome) || (action?.status === "succeeded" ? "accepted_by_provider" : action?.status === "outcome_unknown" ? "outcome_unknown" : action?.status === "failed" ? "failed" : action?.status === "denied" ? "denied" : null),
+    delivery: asString(detail.delivery) || (action?.status ? "unconfirmed" : null),
+    provider: asString(detail.provider) || (action?.kind === "email.send" ? "gmail" : null),
+    providerMessageId: asString(detail.providerMessageId) || null,
+    providerThreadId: asString(detail.providerThreadId) || null,
+    errorCode: asString(detail.errorCode) || null,
+    errorMessage: asString(detail.errorMessage) || action?.error || null,
+    idempotencyKey: asString(detail.idempotencyKey) || null,
+    duplicatePrevented: !!detail.duplicatePrevented,
+    tool: asString(detail.tool) || null,
+  };
+}
+
+async function latestEmailSendAuditDetail(actionId: string) {
+  const rows = await getDb().select().from(actionAudits)
+    .where(and(eq(actionAudits.actionId, actionId)))
+    .orderBy(desc(actionAudits.createdAt)).limit(20);
+  const preferred = rows.find((r) => r.event === "execution.accepted_by_provider")
+    || rows.find((r) => ["succeeded", "outcome_unknown", "failed", "denied", "expired", "cancelled"].includes(String(r.event)));
+  return asObj(preferred?.detail);
+}
+
+async function ensureWorkflowEmailSendAction(run: RunRow, step: any, states: StepState[]) {
+  const st = states.find((x) => x.id === step.id);
+  const existingActionId = String(asObj(st?.output).approvalActionId || "");
+  if (existingActionId) {
+    const [existing] = await getDb().select().from(actions).where(and(eq(actions.id, existingActionId), eq(actions.userId, run.userId))).limit(1);
+    if (existing) return existing;
+  }
+  const email = await resolveWorkflowEmailSendPayload(run, step, states);
+  const data = {
+    to: email.to,
+    cc: email.cc,
+    bcc: email.bcc,
+    subject: email.subject,
+    body: email.body,
+    workflowRunId: run.id,
+    workflowStepId: step.id,
+    playbookId: run.playbookId,
+    playbookVersion: run.playbookVersion,
+    stepTitle: step.title,
+    source: 'workflow.email_send',
+  };
+  const kind = "email.send";
+  const hash = computeActionHash(run.userId, kind, data as any);
+  const id = `action_wfr_${createHash("sha256").update(`${run.userId}:${run.id}:${step.id}:email_send`).digest("hex").slice(0, 24)}`;
+  const [existingById] = await getDb().select().from(actions).where(and(eq(actions.id, id), eq(actions.userId, run.userId))).limit(1);
+  if (existingById) return existingById;
+  const now = new Date();
+  const row = {
+    id,
+    userId: run.userId,
+    title: `Send email: ${email.subject || step.title}`,
+    kind,
+    data,
+    status: "awaiting_review" as const,
+    hash,
+    account: null,
+    result: null,
+    error: null,
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    decidedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await getDb().insert(actions).values(row as any).onConflictDoNothing();
+  await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: row.id, userId: run.userId, event: "created", idempotencyKey: `workflow-run:${run.id}:${step.id}:email-send-action`, requestHash: hash, detail: { source: "workflow_run", runId: run.id, stepId: step.id, kind } } as any).onConflictDoNothing();
+  await getDb().insert(activityEntries).values({ id: newId("act"), userId: run.userId, title: `Review requested: ${row.title}`, detail: `Workflow run ${run.id} is waiting for email approval.`, status: "awaiting_review", actionId: row.id, taskId: null, metadata: { source: "workflow_run", runId: run.id, stepId: step.id, kind } } as any);
+  const [saved] = await getDb().select().from(actions).where(eq(actions.id, id)).limit(1);
+  return saved || row;
+}
+
+function normalizeEmailList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((x) => String(x || "").trim()).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  return [];
+}
+
+async function resolveWorkflowEmailSendPayload(run: RunRow, step: any, states: StepState[]) {
+  const input = asObj(step.inputs);
+  const to = normalizeEmailList(input.to ?? input.recipient ?? input.recipients);
+  const cc = normalizeEmailList(input.cc);
+  const bcc = normalizeEmailList(input.bcc);
+  const subject = String(input.subject || "").trim();
+  const body = String(input.body || input.text || "").trim();
+  const draftId = String(input.draftId || input.mailDraftId || "").trim();
+  if (draftId) {
+    const [draft] = await getDb().select().from(mailDrafts).where(and(eq(mailDrafts.id, draftId), eq(mailDrafts.userId, run.userId))).limit(1);
+    if (draft) {
+      return {
+        to: to.length ? to : normalizeEmailList((draft as any).to ?? (draft as any).toJson ?? (draft as any).recipientsJson),
+        cc: cc.length ? cc : normalizeEmailList((draft as any).cc ?? (draft as any).ccJson),
+        bcc: bcc.length ? bcc : normalizeEmailList((draft as any).bcc ?? (draft as any).bccJson),
+        subject: subject || String((draft as any).subject || "").trim(),
+        body: body || String((draft as any).body || "").trim(),
+      };
+    }
+  }
+  if (!to.length || !subject || !body) {
+    throw new AppError({ code: "validation_error", message: "email_send requires draftId or to+subject+body", status: 400, retryable: false });
+  }
+  return { to, cc, bcc, subject, body };
+}
+
+async function executeStep(run: RunRow, step: any, states: StepState[]): Promise<WorkflowStepResult>{
   const input = asObj(step.inputs);
   const kind = String(step.kind);
   const st = states.find((x) => x.id === step.id);
   const approved = !!asObj(st?.output).approved;
   const sideEffectIdempotencyKey = String((st as any)?.idempotencyKey || `wfr:${run.id}:${step.id}`);
+  if (kind === "email_send") {
+    const action = await ensureWorkflowEmailSendAction(run, step, states);
+    const fresh = (await getDb().select().from(actions).where(and(eq(actions.id, action.id), eq(actions.userId, run.userId))).limit(1))[0] || action;
+    const auditDetail = await latestEmailSendAuditDetail(fresh.id);
+    const evidence = actionExecutionEvidence(fresh, auditDetail);
+    if (fresh.status === "succeeded") {
+      return { ok: true, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence, result: fresh.result || null } };
+    }
+    if (fresh.status === "awaiting_review" || fresh.status === "executing") {
+      return { ok: true, waitingApprovalActionId: fresh.id, output: { approvalActionId: fresh.id, actionId: fresh.id, status: fresh.status, emailSend: evidence } };
+    }
+    if (fresh.status === "outcome_unknown") {
+      return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence, result: fresh.result || null }, error: fresh.result || "Email send outcome unknown. No automatic resend was attempted." };
+    }
+    if (["failed", "denied", "cancelled", "expired"].includes(String(fresh.status))) {
+      return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence, result: fresh.result || null }, error: fresh.result || fresh.error || `Email action ${fresh.status}` };
+    }
+    return { ok: false, output: { approvalActionId: fresh.id, actionId: fresh.id, emailSend: evidence }, error: `Unsupported email action status: ${fresh.status}` };
+  }
   if ((kind === "approval" || step.requiresApproval) && !approved) {
     const action = await createWorkflowApprovalAction(run.userId, run, step);
     return { ok: true, waitingApprovalActionId: action.id, output: { approvalActionId: action.id, status: "awaiting_review" } };
@@ -461,10 +592,13 @@ export async function processWorkflowRun(runId: string, workerId: string) {
     if (waiting?.actionId) {
       const [act] = await db.select().from(actions).where(and(eq(actions.id, waiting.actionId), eq(actions.userId, runRow.userId))).limit(1);
       if (act?.status === "succeeded") {
-        const nextStates = mergeStepStates(states, waiting.id, { status: "succeeded", finishedAt: waiting.finishedAt || nowIso(), output: { ...(asObj(waiting.output)), approved: true, approvalActionId: act.id }, actionId: act.id });
+        const gateOnly = String(act.kind || "") === "workflow.approval" || String((waiting as any).kind || "") === "approval";
+        const nextStates = mergeStepStates(states, waiting.id, gateOnly
+          ? { status: "succeeded", finishedAt: waiting.finishedAt || nowIso(), output: { ...(asObj(waiting.output)), approved: true, approvalActionId: act.id }, actionId: act.id }
+          : { status: "pending", error: undefined, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: act.status }, actionId: act.id });
         await persistRun(runRow.id, runRow.userId, nextStates, { status: "queued", error: null, finishedAt: null, currentStepId: null });
-        await appendRunEvent(runRow.id, runRow.userId, "step.approved", { actionId: act.id, recovered: true }, waiting.id);
-        await appendRunEvent(runRow.id, runRow.userId, "run.resumed", { actionId: act.id, stepId: waiting.id, recovered: true });
+        await appendRunEvent(runRow.id, runRow.userId, "step.approved", { actionId: act.id, recovered: true, gateOnly }, waiting.id);
+        await appendRunEvent(runRow.id, runRow.userId, "run.resumed", { actionId: act.id, stepId: waiting.id, recovered: true, gateOnly });
         [runRow] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
         states = asArr(runRow?.stepStates) as StepState[];
       } else if (act && ["denied", "cancelled", "expired", "failed"].includes(act.status)) {
@@ -480,6 +614,53 @@ export async function processWorkflowRun(runId: string, workerId: string) {
           }
         } catch {}
         return { ok: false, status: "failed", error: `Approval ${act.status}` };
+      } else if (act && act.status === "outcome_unknown") {
+        const nextStates = mergeStepStates(states, waiting.id, { status: "failed", finishedAt: waiting.finishedAt || nowIso(), error: act.result || "Action outcome unknown", output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: act.status }, actionId: act.id });
+        await persistRun(runRow.id, runRow.userId, nextStates, { status: "failed", error: act.result || "Action outcome unknown", finishedAt: new Date(), currentStepId: waiting.id });
+        await appendRunEvent(runRow.id, runRow.userId, "step.failed", { actionId: act.id, reason: "outcome_unknown", recovered: true }, waiting.id);
+        await appendRunEvent(runRow.id, runRow.userId, "run.failed", { error: act.result || "Action outcome unknown", stepId: waiting.id, recovered: true });
+        try {
+          const parentAgentRunId = String((asObj((runRow as any).input) as any).parentAgentRunId || "");
+          if (parentAgentRunId) {
+            const { resumeAgentRunAfterWorkflow } = await import("./agent-runtime.js");
+            await resumeAgentRunAfterWorkflow({ userId: runRow.userId, agentRunId: parentAgentRunId, workflowRunId: runRow.id });
+          }
+        } catch {}
+        return { ok: false, status: "failed", error: act.result || "Action outcome unknown" };
+      } else if (act && act.status === "executing" && act.kind === "email.send") {
+        // Crash recovery: stale executing email.send with no receipt and an attempt marker => outcome_unknown (no resend).
+        const ageMs = Date.now() - new Date((act as any).updatedAt || (act as any).createdAt || Date.now()).getTime();
+        const { getEmailSendAttemptStarted, getEmailSendReceipt } = await import("../lib/executors.js");
+        const receipt = await getEmailSendReceipt(act.id);
+        if (receipt?.providerMessageId) {
+          await getDb().update(actions).set({ status: "succeeded", updatedAt: new Date(), result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${String((receipt as any).providerMessageId)}.`, error: null } as any).where(and(eq(actions.id, act.id), eq(actions.status, "executing")));
+          const [freshAct] = await db.select().from(actions).where(eq(actions.id, act.id)).limit(1);
+          if (freshAct?.status === "succeeded") {
+            const nextStates = mergeStepStates(states, waiting.id, { status: "pending", error: undefined, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: "succeeded" }, actionId: act.id });
+            await persistRun(runRow.id, runRow.userId, nextStates, { status: "queued", error: null, finishedAt: null, currentStepId: null });
+            await appendRunEvent(runRow.id, runRow.userId, "run.resumed", { actionId: act.id, stepId: waiting.id, recovered: true, reason: "receipt_found_for_stale_executing_email_send" });
+            [runRow] = await db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1);
+            states = asArr(runRow?.stepStates) as StepState[];
+            // continue loop by falling through to main loop
+          } else {
+            return { ok: true, skipped: true, status: "waiting_approval" };
+          }
+        } else if (ageMs > 120_000 && await getEmailSendAttemptStarted(act.id)) {
+          const msg = "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.";
+          await getDb().update(actions).set({ status: "outcome_unknown", updatedAt: new Date(), result: msg, error: null } as any).where(and(eq(actions.id, act.id), eq(actions.status, "executing")));
+          const [freshAct] = await db.select().from(actions).where(eq(actions.id, act.id)).limit(1);
+          const status = (freshAct?.status as string) || "outcome_unknown";
+          if (status === "outcome_unknown") {
+            const nextStates = mergeStepStates(states, waiting.id, { status: "failed", finishedAt: waiting.finishedAt || nowIso(), error: msg, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: "outcome_unknown" }, actionId: act.id });
+            await persistRun(runRow.id, runRow.userId, nextStates, { status: "failed", error: msg, finishedAt: new Date(), currentStepId: waiting.id });
+            await appendRunEvent(runRow.id, runRow.userId, "step.failed", { actionId: act.id, reason: "stale_executing_attempt_without_receipt", recovered: true }, waiting.id);
+            await appendRunEvent(runRow.id, runRow.userId, "run.failed", { error: msg, stepId: waiting.id, recovered: true });
+            return { ok: false, status: "failed", error: msg };
+          }
+          return { ok: true, skipped: true, status: "waiting_approval" };
+        } else {
+          return { ok: true, skipped: true, status: "waiting_approval" };
+        }
       } else {
         return { ok: true, skipped: true, status: "waiting_approval" };
       }
@@ -569,16 +750,23 @@ export async function resumeWorkflowRunAfterApproval(args: { userId: string; run
   const st = states.find((s) => s.id === args.stepId);
   if (!st) return run;
   if (st.status === "succeeded" || st.status === "failed") return run;
+  const [actionRow] = await getDb().select().from(actions).where(and(eq(actions.id, args.actionId), eq(actions.userId, args.userId))).limit(1);
+  const actionKind = String((actionRow as any)?.kind || "");
   if (args.approved) {
-    const nextStates = mergeStepStates(states, args.stepId, { status: "succeeded", finishedAt: nowIso(), actionId: args.actionId, output: { ...(asObj(st.output)), approved: true, approvalActionId: args.actionId } });
+    // Approval-gate steps complete on approval. Side-effect steps (e.g. email.send) must be re-evaluated by the runner
+    // so the step records real execution evidence/outcome and never assumes delivery.
+    const isGateOnly = actionKind === "workflow.approval" || String((st as any).kind || "") === "approval";
+    const nextStates = mergeStepStates(states, args.stepId, isGateOnly
+      ? { status: "succeeded", finishedAt: nowIso(), actionId: args.actionId, output: { ...(asObj(st.output)), approved: true, approvalActionId: args.actionId } }
+      : { status: "pending", actionId: args.actionId, error: undefined, output: { ...(asObj(st.output)), approvalActionId: args.actionId, actionStatus: actionRow?.status || "succeeded" } });
     await persistRun(run.id, run.userId, nextStates, { status: "queued", error: null, finishedAt: null, currentStepId: null });
-    await appendRunEvent(run.id, run.userId, "step.approved", { actionId: args.actionId }, args.stepId);
-    await appendRunEvent(run.id, run.userId, "run.resumed", { actionId: args.actionId, stepId: args.stepId });
+    await appendRunEvent(run.id, run.userId, "step.approved", { actionId: args.actionId, actionKind: actionKind || null, gateOnly: isGateOnly }, args.stepId);
+    await appendRunEvent(run.id, run.userId, "run.resumed", { actionId: args.actionId, stepId: args.stepId, gateOnly: isGateOnly });
     await enqueueJob({ userId: run.userId, kind: "workflow.run", payload: { runId: run.id }, idempotencyKey: `workflow-run:${run.id}:resume:${args.stepId}:${args.actionId}`, maxAttempts: 8 });
   } else {
     const nextStates = mergeStepStates(states, args.stepId, { status: "failed", finishedAt: nowIso(), actionId: args.actionId, error: args.reason || "Approval denied" });
     await persistRun(run.id, run.userId, nextStates, { status: "failed", error: args.reason || "Approval denied", finishedAt: new Date(), currentStepId: args.stepId });
-    await appendRunEvent(run.id, run.userId, "step.denied", { actionId: args.actionId, reason: args.reason || "Approval denied" }, args.stepId);
+    await appendRunEvent(run.id, run.userId, "step.denied", { actionId: args.actionId, reason: args.reason || "Approval denied", actionKind: actionKind || null }, args.stepId);
     await appendRunEvent(run.id, run.userId, "run.failed", { error: args.reason || "Approval denied", stepId: args.stepId });
   }
   const [updated] = await getDb().select().from(workflowRuns).where(eq(workflowRuns.id, run.id)).limit(1);
