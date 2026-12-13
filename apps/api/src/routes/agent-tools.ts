@@ -15,7 +15,7 @@ export const agentToolsRouter = Router();
 
 type ToolName =
   | "read_email" | "search_email" | "draft_email"
-  | "propose_event" | "create_goal" | "list_goals"
+  | "propose_event" | "send_email" | "create_goal" | "list_goals"
   | "list_tasks" | "open_screen" | "remember" | "track_website"
   | "skills_list" | "skill_view" | "procedure_skills_list" | "procedure_skill_view";
 
@@ -33,12 +33,13 @@ const schemas = {
   search_email: z.object({ q: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(50).optional().default(20) }).strict(),
   draft_email: z.object({ to: z.array(z.string().trim().min(1)).min(1), subject: z.string().trim().min(1).max(500), body: z.string().trim().min(1).max(10000), cc: z.array(z.string().trim().min(1)).optional().default([]), bcc: z.array(z.string().trim().min(1)).optional().default([]), threadId: z.string().optional() }).strict(),
   propose_event: z.object({ title: z.string().trim().min(1).max(500), start: z.string().trim().min(1), end: z.string().trim().min(1), timeZone: z.string().trim().min(1).max(100).optional().default("UTC"), description: z.string().trim().max(5000).optional().default(""), location: z.string().trim().max(500).optional().default(""), attendees: z.array(z.string().trim().min(1)).optional().default([]), calendarId: z.string().trim().optional().default("primary") }).strict(),
+  send_email: z.object({ to: z.array(z.string().trim().min(1)).min(1), subject: z.string().trim().min(1).max(500), body: z.string().trim().min(1).max(10000), cc: z.array(z.string().trim().min(1)).optional().default([]), bcc: z.array(z.string().trim().min(1)).optional().default([]), draftId: z.string().trim().max(64).optional() }).strict(),
   create_goal: z.object({ title: z.string().trim().min(1).max(500), description: z.string().trim().max(5000).optional().default(""), category: z.string().trim().min(1).max(120).optional().default("Personal"), milestones: z.array(z.string().trim().min(1).max(500)).max(20).optional().default([]) }).strict(),
   list_goals: z.object({ status: z.enum(["active", "paused", "completed"]).optional() }).strict().optional().default({}),
   list_tasks: z.object({ status: z.string().trim().optional(), limit: z.number().int().min(1).max(100).optional().default(50) }).strict().optional().default({}),
   open_screen: z.object({ screen: z.string().trim().min(1).max(100), params: z.record(z.unknown()).optional().default({}) }).strict(),
   remember: z.object({ key: z.string().trim().min(1).max(120), value: z.string().trim().min(1).max(5000) }).strict(),
-  track_website: z.object({ url: z.string().url(), instruction: z.string().trim().min(1).max(1000).optional() }).strict(),
+  track_website: z.object({ url: z.string().url(), instruction: z.string().trim().min(1).max(1000).optional(), notify: z.boolean().optional().default(false) }).strict(),
   skills_list: z.object({}).strict().optional().default({}),
   skill_view: z.object({ name: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{1,63}$/) }).strict(),
   procedure_skills_list: z.object({}).strict().optional().default({}),
@@ -103,6 +104,12 @@ const defs: ToolDef[] = [
       const action = await createReviewAction(userId, { title: `Calendar: ${body.title}`, kind: "calendar.create", data: { title: body.title, start: body.start, end: body.end, timeZone: body.timeZone, description: body.description, location: body.location, attendees: body.attendees, calendarId: body.calendarId } });
       return { action, note: "Approval required before calendar mutation executes." };
     } },
+  { name: "send_email", description: "Propose sending an email (creates approval-gated email.send action; no send before approval; delivery not confirmed).", risk: "high", requiresApproval: true, inputSchema: { type:"object", properties:{ to:{type:"array",items:{type:"string"}}, subject:{type:"string"}, body:{type:"string"}, cc:{type:"array",items:{type:"string"}}, bcc:{type:"array",items:{type:"string"}}, draftId:{type:"string"} }, required:["to","subject","body"] },
+    async execute({ userId, input }) {
+      const body = schemas.send_email.parse(input);
+      const action = await createReviewAction(userId, { title: `Send email: ${body.subject}`, kind: "email.send", data: { to: body.to, cc: body.cc || [], bcc: body.bcc || [], subject: body.subject, body: body.body, ...(body.draftId ? { draftId: body.draftId } : {}) } });
+      return { action, note: "Approval required before email is sent. Execution may return outcome_unknown; delivery is not confirmed." };
+    } },
   { name: "create_goal", description: "Create a goal.", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{ title:{type:"string"}, description:{type:"string"} }, required:["title"] },
     async execute({ userId, input }) {
       const body = schemas.create_goal.parse(input);
@@ -134,8 +141,19 @@ const defs: ToolDef[] = [
       await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Memory saved: ${body.key}`, detail: body.value.slice(0, 500), status: "info", actionId: null, taskId: null, metadata: { kind: "memory", key: body.key, value: body.value } } as any);
       return { memory: { key: body.key, saved: true }, note: "Stored as local memory/activity record (Step 11 minimal)." };
     } },
-  { name: "track_website", description: "Track website changes (worker/monitor not implemented).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ url:{type:"string"}, instruction:{type:"string"} }, required:["url"] },
-    async execute() { throw new AppError({ code: "not_implemented", message: "track_website requires Step 12 monitor/worker runtime; not implemented yet", status: 501, retryable: false }); } },
+  { name: "track_website", description: "Track a website by snapshotting current content hash (local monitor record; no background scheduler).", risk: "medium", requiresApproval: false, inputSchema: { type:"object", properties:{ url:{type:"string"}, instruction:{type:"string"}, notify:{type:"boolean"} }, required:["url"] },
+    async execute({ userId, input }) {
+      const body = schemas.track_website.parse(input);
+      const res = await fetch(body.url, { method: "GET", redirect: "follow", headers: { "user-agent": "HelmTrack/1.0" } });
+      if (!res.ok) throw new AppError({ code: "track_fetch_failed", message: `Failed to fetch URL (${res.status})`, status: 502, retryable: res.status >= 500 });
+      const text = (await res.text()).slice(0, 200000);
+      const hash = createHash("sha256").update(text).digest("hex");
+      const title = (text.match(/<title[^>]*>([^<]{1,200})<\/title>/i)?.[1] || body.url).trim();
+      const now = new Date();
+      const id = newId("track");
+      await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: `Tracking website: ${title.slice(0,120)}`, detail: body.instruction || body.url, status: "info", actionId: null, taskId: null, metadata: { kind: "website_track", trackId: id, url: body.url, instruction: body.instruction || null, hash, title, notify: !!body.notify, checkedAt: now.toISOString(), contentBytes: Buffer.byteLength(text, "utf8") } } as any);
+      return { tracked: { id, url: body.url, title, hash, checkedAt: now.toISOString(), notify: !!body.notify }, note: "Snapshot recorded. Re-run track_website to compare hashes; background scheduling is not enabled." };
+    } },
   { name: "skills_list", description: "List Safety-Sentinel-approved skills available to Helm (read-only).", risk: "low", requiresApproval: false, inputSchema: { type:"object", properties:{} },
     async execute({ input }) {
       schemas.skills_list.parse(input || {});

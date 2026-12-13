@@ -1,4 +1,9 @@
 ﻿import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
+import { exec as _exec } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+const exec = promisify(_exec);
 import { getDb } from "../db/client.js";
 import { actionAudits, actions, activityEntries, playbookVersions, playbooks, workflowRunEvents, workflowRuns, workflowStepRuns , mailDrafts} from "../db/schema.js";
 import { newId } from "./ids.js";
@@ -429,12 +434,56 @@ async function executeStep(run: RunRow, step: any, states: StepState[]): Promise
     return { ok: false, error: "API step missing inputs.tool/name (no fake replay)." };
   }
   if (kind === "script") {
-    const cmd = String(input.command || "").trim();
-    if (!cmd) return { ok: false, error: "Script step missing inputs.command (no fake replay)." };
-    return { ok: false, error: "Script execution not supported in deterministic runner (no fake replay)." };
+    const command = String(input.command || input.cmd || "").trim();
+    if (!command) return { ok: false, error: "Script step missing inputs.command." };
+    const timeout = Math.max(1000, Math.min(120000, Number(input.timeoutMs ?? 30000) || 30000));
+    const cwdRaw = String(input.cwd || "").trim();
+    const cwd = cwdRaw ? path.resolve(process.cwd(), cwdRaw) : process.cwd();
+    const root = path.resolve(process.cwd());
+    if (!cwd.startsWith(root)) return { ok: false, error: "Script cwd must be inside workspace." };
+    try {
+      const { stdout, stderr } = await exec(command, { cwd, timeout, windowsHide: true, maxBuffer: 1024 * 1024 });
+      return { ok: true, output: { command, cwd, exitCode: 0, stdout: String(stdout || "").slice(0, 20000), stderr: String(stderr || "").slice(0, 20000) } };
+    } catch (err: any) {
+      return { ok: false, error: err?.stderr?.toString?.().slice(0, 2000) || err?.message || String(err), output: { command, cwd, exitCode: typeof err?.code === "number" ? err.code : 1, stdout: String(err?.stdout || "").slice(0, 20000), stderr: String(err?.stderr || "").slice(0, 20000) } };
+    }
   }
   if (kind === "file") {
-    return { ok: false, error: "File step not supported in deterministic runner (no fake replay)." };
+    const op = String(input.operation || input.op || input.action || "read").trim().toLowerCase();
+    const rawPath = String(input.path || input.filePath || "").trim();
+    if (!rawPath) return { ok: false, error: "File step missing inputs.path." };
+    const full = path.resolve(process.cwd(), rawPath);
+    const root = path.resolve(process.cwd());
+    if (!full.startsWith(root)) return { ok: false, error: "File path must be inside workspace." };
+    try {
+      if (op === "read") {
+        const content = await fs.readFile(full, "utf8");
+        return { ok: true, output: { operation: "read", path: rawPath, content: content.slice(0, 50000), bytes: Buffer.byteLength(content, "utf8") } };
+      }
+      if (op === "write") {
+        const content = String(input.content ?? "");
+        await fs.mkdir(path.dirname(full), { recursive: true });
+        await fs.writeFile(full, content, "utf8");
+        return { ok: true, output: { operation: "write", path: rawPath, bytes: Buffer.byteLength(content, "utf8") } };
+      }
+      if (op === "append") {
+        const content = String(input.content ?? "");
+        await fs.mkdir(path.dirname(full), { recursive: true });
+        await fs.appendFile(full, content, "utf8");
+        return { ok: true, output: { operation: "append", path: rawPath, bytesAppended: Buffer.byteLength(content, "utf8") } };
+      }
+      if (op === "exists") {
+        try { await fs.access(full); return { ok: true, output: { operation: "exists", path: rawPath, exists: true } }; }
+        catch { return { ok: true, output: { operation: "exists", path: rawPath, exists: false } }; }
+      }
+      if (op === "mkdir") {
+        await fs.mkdir(full, { recursive: true });
+        return { ok: true, output: { operation: "mkdir", path: rawPath, created: true } };
+      }
+      return { ok: false, error: `File operation '${op}' not supported.` };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || String(err) };
+    }
   }
   if (kind === "browser") {
     const runInput = asObj((run as any).input);
