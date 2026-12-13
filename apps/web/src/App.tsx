@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Voice & Communication Assistance', icon: MessagesSquare },
+  { id: 're-properties', label: 'Computer & Application Control', icon: Laptop },
+  { id: 're-deals', label: 'Web & Digital Service Navigation', icon: Monitor },
+  { id: 're-marketing', label: 'Document Reading & Writing Support', icon: FileStack },
+  { id: 're-calendar', label: 'Daily Tasks & Routines', icon: CalendarCheck2 },
+  { id: 're-team', label: 'Education & Employment Access', icon: BriefcaseBusiness },
+  { id: 're-documents', label: 'Appointments & Service Coordination', icon: ClipboardList },
+  { id: 're-reports', label: 'Assistive Tech & Feedback', icon: BadgeCheck },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,110 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Accessible overview and priorities for your digital assistance workspace." items={[
+    'Preferred communication and access settings',
+    'Tasks needing computer or app assistance',
+    'Documents to read, explain, or draft',
+    'Appointments and service coordination',
+    'Accessibility barriers and feedback to track',
+    'AI-generated assistance insights',
+    'Actions requiring your confirmation',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Voice & Communication Assistance" body="Communicate and compose messages using preferred accessible formats." items={[
+    'Voice, text, or dictation requests',
+    'Speech-to-text and text-to-speech support',
+    'Message, email, and document drafts',
+    'Editing and accessibility assistance',
+    'Preferred-format review before sending',
+    'Approval before sending or publishing',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Computer & Application Control" body="Control computer and app actions with explicit permissions and confirmation." items={[
+    'Voice command interpretation',
+    'Active application and interface context',
+    'Permitted interaction sequences',
+    'Keyboard, pointer, and UI actions',
+    'Result verification and clear confirmation',
+    'Safe stop/correct/take-over options',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Web & Digital Service Navigation" body="Navigate websites and apps with accessible step-by-step support." items={[
+    'Target website or application navigation',
+    'Buttons, menus, forms, and elements',
+    'Goal-to-action translation',
+    'Supported keyboard/pointer/accessibility actions',
+    'Resulting state confirmation',
+    'Accessible result descriptions',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Document Reading & Writing Support" body="Read, explain, and work with documents in accessible formats." items={[
+    'Document and image text extraction (OCR)',
+    'Headings, tables, and key information',
+    'Read-aloud or text-based access',
+    'Simplified explanations on request',
+    'Form field guidance and completion',
+    'Source references where available',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Daily Tasks & Routines" body="Manage reminders and daily digital tasks in your preferred way." items={[
+    'Daily tasks and reminder requests',
+    'Preferred notification methods',
+    'Personal task schedule',
+    'Supported digital task assistance',
+    'Completion and outstanding action tracking',
+    'Daily task summaries on request',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Education & Employment Access" body="Access education and employment tasks with accessibility support." items={[
+    'Education or employment assistance requests',
+    'Required documents and information',
+    'Accessibility requirements and accommodations',
+    'Accessible forms and communication',
+    'Deadlines and follow-up tracking',
+    'Approval before external submissions',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Appointments & Service Coordination" body="Coordinate appointments and services with accessibility needs in mind." items={[
+    'Appointment or service requests',
+    'Providers and service information',
+    'Accessibility-related requirements',
+    'Verified option comparisons',
+    'Confirmation before booking',
+    'Appointments and follow-up records',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Assistive Tech & Feedback" body="Integrate assistive tools and track accessibility barriers." items={[
+    'Supported assistive technologies',
+    'Device and app capability checks',
+    'Permitted integration operations',
+    'Unsupported-action fallbacks',
+    'Accessibility barrier reports',
+    'Feedback tracking and resolution status',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable accessibility workflows with explicit permission and confirmation." items={[
+    'Accessibility onboarding — preferences, permissions, setup',
+    'Voice-based computer control — interpret and execute safely',
+    'Accessible web & application navigation — navigate and confirm',
+    'Document reading & understanding — extract, read, explain',
+    'Writing & communication assistance — draft, review, approve',
+    'Form filling & digital service access — complete and confirm',
+    'Pointer, keyboard & GUI assistance — act and verify state',
+    'Education & employment accessibility — apply and track',
+    'Appointment & service coordination — compare and book',
+    'Assistive technology integration — connect and operate',
+    'Personal routine & task assistance — remind and assist',
+    'Accessibility feedback & improvement — report and track',
   ]} />;
 }
 
@@ -174,7 +179,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Disability Assistance & Digital Accessibility' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +187,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Disability Assistance & Digital Accessibility Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Access digital services, apps, and everyday tasks in your preferred way. AI assists with explicit permissions and confirmations.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +221,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and accessible digital assistance in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Accessible digital assistance priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Voice & Communication Assistance', subtitle: 'Voice, messages, and drafts.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Computer & Application Control', subtitle: 'Permitted computer and app actions.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Web & Digital Service Navigation', subtitle: 'Accessible web and app navigation.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Document Reading & Writing Support', subtitle: 'Read, explain, and complete documents.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Accessible workflows with confirmations.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Daily Tasks & Routines', subtitle: 'Reminders and daily task support.', Screen: ReCalendarScreen },
+  're-team': { title: 'Education & Employment Access', subtitle: 'Accessible education and work tasks.', Screen: ReTeamScreen },
+  're-documents': { title: 'Appointments & Service Coordination', subtitle: 'Bookings and service coordination.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Assistive Tech & Feedback', subtitle: 'Assistive tools and accessibility feedback.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
