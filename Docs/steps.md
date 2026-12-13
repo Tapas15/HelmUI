@@ -891,4 +891,74 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 px --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false PASS (exit 0). payload_api/workflow_step7/agent_workflow_harness.mjs 14/14 PASS (waiting_workflow, workflow completion, agent resume/complete, wait+resume events, step-run persistence, cancel propagation, duplicate workflow delivery safe).
 - [x] User approved closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
 
+## Workflow Unified Builder + Execution Workspace (docs gate only — NOT STARTED, 2026-12-12)
+
+> **Status:** Documentation gate only. No code/schema/migration/route/test/state-changing work started. Phase 1 audit reported; this section defines the approved next implementation slices. Do not implement until the selected slice is explicitly aligned and its gate is recorded in `Docs/approve.md`.
+> **Do not disturb:** Approved Workflow Steps 0–7 and Plan_Backend Steps 0–12 remain unchanged. Reuse existing DB+worker, React Flow builder, Playbook registry, Workflow Run engine, autonomous agent runtime, approval policy, recording APIs. No LangGraph/Temporal/new orchestration engine/new Playbook DB/duplicate registries. Do not execute React Flow nodes inside agent event visualization. No fabricated live events. `Docs/Plan_Backend.md` remains read-only.
+
+### Locked product decisions (2026-12-12)
+- Auto-record is **OFF by default** (explicit user opt-in required per session/scope; no silent background recording).
+- Ordinary Chat messages must **not** automatically create Playbooks.
+- Explicit reusable workflow requests generate **draft** Playbooks (saved before execution).
+- Ordinary autonomous task requests can execute independently (no Playbook creation required).
+- A successful execution does **not** automatically mean the outcome is verified.
+- Only **verified and activated** Playbook versions are eligible for automatic reuse.
+- Agent execution and Playbook execution remain **separate engines**.
+- Both are visible in the **same Autonomous execution workspace**.
+- Agent and Workflow Run identities and event histories remain **distinct but linked** when necessary.
+- Prior human-approval requirements apply to every execution, including automatic reuse.
+- Improvements create a **new version**; never silently modify the active/published version.
+
+### Shared contracts (apply to all slices)
+- **Playbook origin/provenance (metadata-first, additive):** `origin` = `manual|autonomous_chat|recording|run_save|api|unknown`; source refs as available (`sourceRecordingId`, `sourceWorkflowRunId`, `sourceAgentRunId`, `sourceChatThreadId`, `sourceMessageId`, `createdBy`). Prefer existing `metadata` JSON; add DB columns/indexes only if Phase 1 implementation proves metadata insufficient.
+- **Run linkage:** workflow runs and agent runs keep separate IDs/tables/events. Link via persisted refs (`workflow_runs.input.metadata.agentRunId` / equivalent and `agent_runs.metadata.workflowRunId` or event payload) when agent invokes/awaits playbook. No merged event stream.
+- **Lifecycle states (Playbook version):** `draft` -> `validated` -> `executed` (evidence) -> `outcome_verified`/`outcome_failed` -> `activated` (eligible for auto-reuse). `failed`/`blocked` runs do not activate; verification requires explicit outcome evidence, not only step success.
+- **Auto-reuse guard:** resolver may auto-select only an `activated` + `outcome_verified` version matching policy/inputs; otherwise fall back to draft/manual review or autonomous execution (no silent reuse of unverified versions).
+
+### Implementation sequence (small, gated)
+1. **WU-S1 Shared Playbook provenance** (data contract + API/read model + UI labels; no behavior change to execution engines).
+2. **WU-S2 Unified execution workspace read model** (single workspace lists/filters/detail for agent runs + workflow runs + links; no new engine).
+3. **WU-S3 Live Playbook node-status visualization** (map persisted workflow run/step events to saved React Flow nodes; live refresh; no fake completion).
+4. **WU-S4 Autonomous Chat -> Playbook generation** (reusable-request classifier/guard; plan->shared graph->validate->create draft playbook+v1 before execution; ordinary chat excluded).
+5. **WU-S5 Recording integration** (default OFF, draft provenance/source refs, Saved Playbooks visibility, edit/run path unchanged, no auto-publish).
+6. **WU-S6 Verification and automatic reuse lifecycle** (outcome verification evidence, activate/rollback/version rules, auto-reuse eligibility enforcement).
+
+Each slice requires: explicit user alignment for that slice, docs gate present (this section + test/approve entries), then implementation + static checks + targeted smoke/harness/manual evidence + sign-off before next slice.
+
+### WU-S1 — Shared Playbook provenance (PLANNED)
+- [ ] Add normalized origin/provenance contract to playbook/version/run DTOs (metadata-first): origin + source refs + created timestamp/user.
+- [ ] Ensure manual builder, run-save, recording draft, and future autonomous-chat generation write provenance consistently.
+- [ ] Playbooks list/detail/versions expose origin/provenance for UI filters and audit (owner-scoped).
+- [ ] No execution behavior change; no duplicate Playbook record.
+
+### WU-S2 — Unified execution workspace read model (PLANNED)
+- [ ] Unified workspace data model: agent runs, workflow runs, recording-derived runs, autonomous-generated playbook runs, and linked agent<->workflow runs.
+- [ ] APIs/read DTOs expose distinct identities (`agentRunId`, `workflowRunId`), status, origin/source, timestamps, linked counterpart IDs, and playbook/version refs.
+- [ ] UI workspace supports selection/filtering and detail inspection for current/historical runs; refresh/restart restores from persisted backend state.
+- [ ] Start controls: start autonomous agent run; select/run saved Playbook. No merged event history.
+
+### WU-S3 — Live Playbook node-status visualization (PLANNED)
+- [ ] Load actual saved React Flow graph for selected playbook/version/run.
+- [ ] Map persisted workflow run/step events/states to graph nodes by step/node ID; render pending/running/succeeded/failed/skipped/approval-required.
+- [ ] Show current step, progress, actual inputs/outputs/errors/approval state from persisted evidence; polling/subscription refresh only.
+- [ ] Editing graph never mutates active run or historical evidence; read-only run overlay.
+
+### WU-S4 — Autonomous Chat -> Playbook generation (PLANNED)
+- [ ] Detect explicit reusable workflow requests only; ordinary chat/non-reusable questions do not create Playbooks.
+- [ ] Generation path: chat intent -> existing agent/planning path -> structured plan -> shared graph format -> validate -> create Playbook + initial draft version (saved before execution) with `origin=autonomous_chat` + source chat refs.
+- [ ] Draft appears in Saved Playbooks, opens/editable in existing React Flow builder; execution uses existing Workflow Run engine.
+- [ ] Duplicate-creation guard (same normalized request/playbook fingerprint) prompts reuse/open existing draft instead of creating duplicates.
+
+### WU-S5 — Recording integration (PLANNED)
+- [ ] Auto-record OFF by default; explicit opt-in/start only.
+- [ ] Recording produces draft Playbook in shared graph format with source recording/session refs preserved; no auto-publish.
+- [ ] Draft visible in Saved Playbooks, editable in builder, runnable via existing Workflow Run engine (fresh run).
+- [ ] Recording-generated runs carry provenance and appear in unified workspace filters.
+
+### WU-S6 — Verification and automatic reuse lifecycle (PLANNED)
+- [ ] Record outcome verification evidence per run (separate from step completion); failed/unverified outcomes cannot activate reuse eligibility.
+- [ ] Activation/rollback controls are explicit and versioned; only verified+activated versions eligible for automatic reuse.
+- [ ] Chat/run resolver: may auto-reuse eligible version for matching reusable requests; ordinary autonomous tasks may run independently.
+- [ ] Every execution (including auto-reused) enforces existing approval/policy checks and creates fresh run records with linked provenance.
+
 

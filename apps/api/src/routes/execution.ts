@@ -1,12 +1,13 @@
 import { Router } from "express";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { getDb } from "../db/client.js";
+import { playbooks, workflowRuns } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/errors.js";
 import { routeExecution, listExecutionRoutes } from "../lib/execution-router.js";
 import { listOwnedAgentRuns } from "../lib/agent-runtime.js";
-import { getDb } from "../db/client.js";
-import { workflowRuns } from "../db/schema.js";
-import { desc, eq } from "drizzle-orm";
+import { runDto } from "../lib/workflow-runs.js";
 
 export const executionRouter = Router();
 
@@ -30,13 +31,41 @@ executionRouter.post("/route", requireAuth, validateBody(routeSchema), async (re
   } catch (err) { next(err); }
 });
 
+function asObj(v: unknown): Record<string, unknown> { return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; }
+function str(v: unknown): string | null { return typeof v === "string" && v.trim() ? v.trim() : null; }
+
 executionRouter.get("/runs", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.id;
-    const [agentRuns, wfRuns] = await Promise.all([
+    const [agentRuns, wfRows, pbRows] = await Promise.all([
       listOwnedAgentRuns(userId, 50),
       getDb().select().from(workflowRuns).where(eq(workflowRuns.userId, userId)).orderBy(desc(workflowRuns.createdAt)).limit(50),
+      getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200),
     ]);
-    res.json({ agentRuns, workflowRuns: wfRuns, routes: await listExecutionRoutes(userId, 50) });
+    const pbName = new Map(pbRows.map((p) => [p.id, p.name]));
+    const workflowRunsDto = wfRows.map((r) => {
+      const dto = runDto(r);
+      const input = asObj(r.input);
+      const meta = asObj(input.metadata);
+      return {
+        ...dto,
+        playbookName: pbName.get(r.playbookId) || r.playbookId,
+        source: str(meta.source) || str(input.source) || r.trigger || "manual",
+        linkedAgentRunId: str(input.parentAgentRunId) || str(meta.parentAgentRunId),
+      };
+    });
+    const agentRunsDto = (agentRuns as any[]).map((r: any) => {
+      const meta = asObj(r?.metadata);
+      return {
+        ...r,
+        linkedWorkflowRunId: str(meta.waitingWorkflowRunId) || str(meta.lastWorkflowRunId),
+        source: str(meta.source) || str(r?.source) || "manual",
+      };
+    });
+    const items = [
+      ...agentRunsDto.map((r: any) => ({ kind: "agent_run" as const, id: r.id, status: r.status, source: r.source, createdAt: r.createdAt, updatedAt: r.updatedAt, linkedWorkflowRunId: r.linkedWorkflowRunId || null, title: r.objective, provenance: r.provenance || null, agentRun: r })),
+      ...workflowRunsDto.map((r: any) => ({ kind: "workflow_run" as const, id: r.id, status: r.status, source: r.source, createdAt: r.createdAt, updatedAt: r.updatedAt, linkedAgentRunId: r.linkedAgentRunId || null, playbookId: r.playbookId, playbookVersion: r.playbookVersion, playbookName: r.playbookName, title: r.playbookName, provenance: r.provenance || null, workflowRun: r })),
+    ].sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+    res.json({ items, agentRuns: agentRunsDto, workflowRuns: workflowRunsDto, routes: await listExecutionRoutes(userId, 50) });
   } catch (err) { next(err); }
 });

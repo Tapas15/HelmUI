@@ -142,7 +142,7 @@ export function Provider({ children }: { children: ReactNode }) {
 
   const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
         setThemeState(me.preferences?.theme === 'muse' ? 'paper' : (me.preferences?.theme || 'paper'));
-        setAutoWorkflowRecordingState(false);
+        setAutoWorkflowRecordingState((me.preferences as any)?.autoWorkflowRecording === true);
     setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
@@ -266,9 +266,11 @@ export function Provider({ children }: { children: ReactNode }) {
     setThemeState(t);
     void api.patch('/v1/me/preferences', { theme: t }).catch((err) => { notify('Failed to save theme preference.'); console.error(err); });
   };
-  const setAutoWorkflowRecording = async (_v: boolean) => {
-    setAutoWorkflowRecordingState(false);
-    try { await api.patch('/v1/me/preferences', { autoWorkflowRecording: false }); } catch { /* keep off */ }
+  const setAutoWorkflowRecording = async (v: boolean) => {
+    const next = v === true;
+    setAutoWorkflowRecordingState(next);
+    try { await api.patch('/v1/me/preferences', { autoWorkflowRecording: next }); }
+    catch { setAutoWorkflowRecordingState(!next); notify('Failed to save auto-record setting.'); }
   };
 
   useEffect(() => save('helm:workspace', workspace), [workspace]);

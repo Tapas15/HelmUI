@@ -10,6 +10,7 @@ import { workerFetch } from "./browser-worker.js";
 import { kdeControl } from "./kde-control.js";
 import { createHash } from "node:crypto";
 import { computeActionHash, isActionExpired } from "./approval-policy.js";
+import { withProvenance, provenanceDto } from "./provenance.js";
 
 export type WorkflowRunStatus = "queued"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled";
 type StepState = { id:string; kind:string; title:string; status:"pending"|"running"|"succeeded"|"failed"|"blocked"|"waiting_approval"|"cancelled"|"skipped"; attempt:number; input?:any; tool?:string|null; action?:string|null; idempotencyKey?:string|null; startedAt?:string; finishedAt?:string; output?:any; error?:string; actionId?:string; evidence?:any[] };
@@ -124,8 +125,14 @@ async function syncStepRunRows(run: { id: string; userId: string }, states: Step
   }
 }
 
+function str(v: unknown): string | null { return typeof v === "string" && v.trim() ? v.trim() : null; }
+
 export function runDto(row: RunRow, stepRuns?: ReturnType<typeof stepRunDto>[]) {
-  return { id: row.id, playbookId: row.playbookId, playbookVersion: row.playbookVersion, status: row.status, trigger: row.trigger, input: row.input ?? {}, stepStates: asArr(row.stepStates), stepRuns: stepRuns ?? undefined, currentStepId: row.currentStepId ?? null, result: row.result ?? null, error: row.error ?? null, idempotencyKey: row.idempotencyKey ?? null, startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  const input = row.input ?? {};
+  const meta = asObj((input as any).metadata);
+  const prov = provenanceDto({ ...meta, ...asObj((input as any).provenance) });
+  const linkedAgentRunId = str((input as any).parentAgentRunId) || str(meta.parentAgentRunId);
+  return { id: row.id, playbookId: row.playbookId, playbookVersion: row.playbookVersion, status: row.status, trigger: row.trigger, input, provenance: prov, linkedAgentRunId, stepStates: asArr(row.stepStates), stepRuns: stepRuns ?? undefined, currentStepId: row.currentStepId ?? null, result: row.result ?? null, error: row.error ?? null, idempotencyKey: row.idempotencyKey ?? null, startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 export function eventDto(row: typeof workflowRunEvents.$inferSelect) {
   return { id: row.id, runId: row.runId, seq: row.seq, event: row.event, stepId: row.stepId ?? null, data: row.data ?? {}, createdAt: row.createdAt.toISOString() };
@@ -170,7 +177,20 @@ export async function startWorkflowRun(args: { userId: string; playbookId: strin
   const now = new Date();
   const runId = newId("wfr");
   const stepStates: StepState[] = steps.map((s:any) => ({ id:s.id, kind:s.kind, title:s.title, status:"pending", attempt:0, input:s.inputs ?? {}, tool:s.inputs?.tool ?? s.inputs?.name ?? null, action:s.inputs?.action ?? null, idempotencyKey:`wfr:${runId}:${s.id}`, output:null, evidence:[] }));
-  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: args.input ?? {}, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
+  const verMeta = asObj((ver as any).metadata);
+  const pbMeta = asObj((pb as any).metadata);
+  const runProv = withProvenance(asObj(args.input), {
+    origin: String(verMeta.origin || pbMeta.origin || "manual"),
+    sourceRecordingId: (verMeta.sourceRecordingId ?? pbMeta.sourceRecordingId ?? null) as any,
+    sourceWorkflowRunId: (verMeta.sourceWorkflowRunId ?? pbMeta.sourceWorkflowRunId ?? null) as any,
+    sourceAgentRunId: (verMeta.sourceAgentRunId ?? pbMeta.sourceAgentRunId ?? (asObj(args.input).parentAgentRunId as any) ?? null) as any,
+    sourceChatThreadId: (verMeta.sourceChatThreadId ?? pbMeta.sourceChatThreadId ?? null) as any,
+    sourceMessageId: (verMeta.sourceMessageId ?? pbMeta.sourceMessageId ?? null) as any,
+    sourcePlaybookId: pb.id,
+    sourceVersion: versionNum,
+    createdBy: args.userId,
+  });
+  const row = { id: runId, userId: args.userId, playbookId: pb.id, playbookVersion: versionNum, status: "queued" as const, trigger: "manual", input: { ...(args.input ?? {}), provenance: runProv }, stepStates, currentStepId: null, result: null, error: null, requestedBy: args.userId, idempotencyKey: idem, startedAt: null, finishedAt: null, createdAt: now, updatedAt: now };
   await db.insert(workflowRuns).values(row as any);
   await syncStepRunRows({ id: runId, userId: args.userId }, stepStates);
   await appendRunEvent(runId, args.userId, "run.queued", { playbookId: pb.id, version: versionNum, stepCount: steps.length });
@@ -214,8 +234,8 @@ async function maybeAutoSaveRunAsDraftPlaybook(run: RunRow) {
   const playbookId = newId("pb");
   const name = `${ver.name || pb.name} (auto draft)`.slice(0, 240);
   const description = ver.description || pb.description || `Auto-saved from successful run ${run.id}`;
-  await db.insert(playbooks).values({ id: playbookId, userId: run.userId, name, description, status: "active", latestVersion: 1, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now, updatedAt: now } as any);
-  await db.insert(playbookVersions).values({ id: newId("pbv"), playbookId, userId: run.userId, version: 1, name, description, status: "draft" as const, steps, metadata: { sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, createdAt: now } as any);
+  await db.insert(playbooks).values({ id: playbookId, userId: run.userId, name, description, status: "active", latestVersion: 1, metadata: withProvenance({ sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, { origin: "run_save", createdBy: run.userId, sourceWorkflowRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version }), createdAt: now, updatedAt: now } as any);
+  await db.insert(playbookVersions).values({ id: newId("pbv"), playbookId, userId: run.userId, version: 1, name, description, status: "draft" as const, steps, metadata: withProvenance({ sourceRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version, savedFromRun: true, autoSavedFromRun: true }, { origin: "run_save", createdBy: run.userId, sourceWorkflowRunId: run.id, sourcePlaybookId: pb.id, sourceVersion: ver.version }), createdAt: now } as any);
   cacheDel(playbookCacheKey(run.userId));
   await appendRunEvent(run.id, run.userId, "run.auto_saved_playbook", { playbookId, sourcePlaybookId: pb.id, sourceVersion: ver.version });
   return playbookId;

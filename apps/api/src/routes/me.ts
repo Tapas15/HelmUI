@@ -30,7 +30,7 @@ meRouter.patch("/preferences", requireAuth, validateBody(preferencesPatchSchema)
       await getDb().update(userPreferences).set(next).where(eq(userPreferences.userId, userId));
     }
     const preferences = await getOrCreatePreferences(userId);
-    res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: false } });
+    res.json({ preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true } });
   } catch (err) {
     next(err);
   }

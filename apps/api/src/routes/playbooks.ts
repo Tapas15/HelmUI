@@ -7,6 +7,7 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { cacheDel, cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
+import { provenanceDto, withProvenance } from "../lib/provenance.js";
 
 export const playbooksRouter = Router();
 
@@ -59,6 +60,7 @@ function stepDto(s: any, i: number) {
 
 function versionDto(row: typeof playbookVersions.$inferSelect) {
   const steps = Array.isArray(row.steps) ? row.steps : [];
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {};
   return {
     id: row.id,
     playbookId: row.playbookId,
@@ -67,19 +69,22 @@ function versionDto(row: typeof playbookVersions.$inferSelect) {
     description: row.description || "",
     status: row.status,
     steps: steps.map((s, i) => stepDto(s, i)),
-    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
+    metadata,
+    provenance: provenanceDto(metadata),
     createdAt: row.createdAt.toISOString(),
   };
 }
 
 function playbookDto(row: typeof playbooks.$inferSelect, latest?: typeof playbookVersions.$inferSelect | null) {
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {};
   return {
     id: row.id,
     name: row.name,
     description: row.description || "",
     status: row.status,
     latestVersion: row.latestVersion,
-    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
+    metadata,
+    provenance: provenanceDto(metadata),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     latest: latest ? versionDto(latest) : null,
@@ -116,10 +121,12 @@ playbooksRouter.post("/", requireAuth, validateBody(createPlaybookSchema), async
     const id = newId("pb");
     const steps = body.steps.map((s, i) => stepDto({ ...s, id: s.id || newId("pbs") }, i));
     const versionNum = steps.length ? 1 : 0;
-    await getDb().insert(playbooks).values({ id, userId, name: body.name, description: body.description || "", status: "active", latestVersion: versionNum, metadata: {}, createdAt: now, updatedAt: now });
+    const pbMeta = withProvenance({}, { origin: "manual", createdBy: userId });
+    const verMeta = withProvenance({}, { origin: "manual", createdBy: userId });
+    await getDb().insert(playbooks).values({ id, userId, name: body.name, description: body.description || "", status: "active", latestVersion: versionNum, metadata: pbMeta, createdAt: now, updatedAt: now });
     let ver: typeof playbookVersions.$inferSelect | null = null;
     if (steps.length) {
-      const v = { id: newId("pbv"), playbookId: id, userId, version: 1, name: body.name, description: body.description || "", status: "draft" as const, steps, metadata: {}, createdAt: now };
+      const v = { id: newId("pbv"), playbookId: id, userId, version: 1, name: body.name, description: body.description || "", status: "draft" as const, steps, metadata: verMeta, createdAt: now };
       await getDb().insert(playbookVersions).values(v);
       ver = v as any;
     }
@@ -186,7 +193,9 @@ playbooksRouter.post("/:id/versions", requireAuth, validateBody(createVersionSch
     const now = new Date();
     const version = pb.latestVersion + 1;
     const steps = body.steps.map((s, i) => stepDto({ ...s, id: s.id || newId("pbs") }, i));
-    const row = { id: newId("pbv"), playbookId: pb.id, userId, version, name: body.name || pb.name, description: body.description ?? pb.description ?? "", status: body.status || "draft", steps, metadata: {}, createdAt: now };
+    const pbMeta = withProvenance(pb.metadata, { origin: (pb.metadata as any)?.origin || "manual", createdBy: (pb.metadata as any)?.createdBy || userId });
+    const verMeta = withProvenance({}, { origin: (pbMeta as any).origin || "manual", createdBy: userId, sourcePlaybookId: pb.id, sourceVersion: pb.latestVersion || null });
+    const row = { id: newId("pbv"), playbookId: pb.id, userId, version, name: body.name || pb.name, description: body.description ?? pb.description ?? "", status: body.status || "draft", steps, metadata: verMeta, createdAt: now };
     await getDb().insert(playbookVersions).values(row as any);
     await getDb().update(playbooks).set({ latestVersion: version, updatedAt: now, name: body.name || pb.name, description: body.description ?? pb.description }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
     cacheDel(playbookCacheKey(userId));
