@@ -7,7 +7,7 @@ import { api, type AgentRunCycleDto, type AgentRunDto, type AgentRunEventDto, ty
 import { Btn, Card, Empty, ErrorNotice, Field } from './ui';
 import { useStore } from './store';
 
-const kinds: PlaybookStepDto['kind'][] = ['desktop','browser','api','script','file','condition','approval'];
+const kinds: PlaybookStepDto['kind'][] = ['desktop','browser','api','email_send','script','file','condition','approval'];
 const KIND_INFO: Record<string, {label:string; does:string; needs:string; actions:{value:string; label:string; hint:string}[]}> = {
   browser: { label:'Browser', does:'Runs a real browser step (open page, click, type, screenshot).', needs:'Needs a browser session (Run session) + action + inputs.', actions:[
     {value:'navigate',label:'navigate',hint:'Open URL (url)'},
@@ -55,6 +55,9 @@ const KIND_INFO: Record<string, {label:string; does:string; needs:string; action
   ]},
   approval: { label:'Approval', does:'Pauses run and waits for human Approve/Deny.', needs:'Needs reason. Resume happens after approval.', actions:[
     {value:'manual_approval',label:'manual_approval',hint:'Ask human to approve before continuing'},
+  ]},
+  email_send: { label:'Email send (approval-gated)', does:'Creates an email.send action and waits for approval. Approved send is executed by action executor (not worker) with provider evidence; ambiguous outcomes stop as outcome_unknown (no resend).', needs:'Needs to+subject+body (or draftId). Runs in backend workflow worker.', actions:[
+    {value:'send_email',label:'send_email',hint:'Inputs: to, subject, body (or draftId). No send before approval.'},
   ]},
   script: { label:'Script (not runnable yet)', does:'Planned script step.', needs:'Not executable yet (runner rejects no-fake-replay). Use API/Desktop for now.', actions:[] },
   file: { label:'File (not runnable yet)', does:'Planned file step.', needs:'Not executable yet (runner rejects no-fake-replay). Use API for now.', actions:[] },
