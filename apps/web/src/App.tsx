@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Shipment & Order Management', icon: ClipboardList },
+  { id: 're-properties', label: 'Dispatch & Scheduling', icon: CalendarCheck2 },
+  { id: 're-deals', label: 'Fleet & Vehicle Management', icon: Laptop },
+  { id: 're-marketing', label: 'Driver Coordination', icon: Users },
+  { id: 're-calendar', label: 'Delivery Verification', icon: BadgeCheck },
+  { id: 're-team', label: 'Freight & Invoice Management', icon: FileStack },
+  { id: 're-documents', label: 'Fuel & Maintenance', icon: BriefcaseBusiness },
+  { id: 're-reports', label: 'Logistics Reporting', icon: ChartColumnIncreasing },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,106 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Operational overview and priorities for your logistics and fleet operations workspace." items={[
+    'Pending shipments and dispatch actions',
+    'Active deliveries and tracking delays',
+    'Driver and vehicle availability',
+    'Proof of delivery and invoice exceptions',
+    'Fuel, expense, and maintenance items',
+    'AI-generated logistics insights',
+    'Tasks requiring manager approval',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Shipment & Order Management" body="Register and manage shipments with required details and approvals." items={[
+    'Shipment requests and delivery details',
+    'Sender, receiver, and goods information',
+    'Required transport documents',
+    'Missing information checks',
+    'Shipment priority and registration status',
+    'Dispatch approval tracking',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Dispatch & Scheduling" body="Plan dispatch using available vehicles, drivers, and delivery requirements." items={[
+    'Pending shipments for dispatch',
+    'Vehicle and driver availability',
+    'Capacity and delivery requirement checks',
+    'Dispatch plan preparation',
+    'Authorised approval requests',
+    'Driver notifications and dispatch records',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Fleet & Vehicle Management" body="Track vehicles, service history, and fleet readiness." items={[
+    'Vehicle records and assignments',
+    'Service and maintenance history',
+    'Scheduled service dates',
+    'Overdue maintenance alerts',
+    'Maintenance requests and approvals',
+    'Vehicle status updates after service',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Driver Coordination" body="Coordinate drivers, assignments, and communication." items={[
+    'Driver availability and assignments',
+    'Dispatch instructions and notifications',
+    'Trip and delivery responsibilities',
+    'Driver updates and issue reporting',
+    'Communication history',
+    'Follow-ups requiring action',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Delivery Verification" body="Verify proof of delivery and resolve missing or inconsistent records." items={[
+    'Proof of delivery records',
+    'Shipment reference and receiver checks',
+    'Delivery detail comparison',
+    'Missing signatures or evidence flags',
+    'Incomplete or inconsistent record alerts',
+    'Verified delivery status updates',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Freight & Invoice Management" body="Verify freight invoices against agreements and shipment records." items={[
+    'Freight invoices and route details',
+    'Approved freight agreement checks',
+    'Rate and additional charge verification',
+    'Supporting document review',
+    'Duplicate or unusual invoice flags',
+    'Discrepancy reports and payment approval',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Fuel & Maintenance" body="Reconcile fuel/expenses and manage maintenance records." items={[
+    'Fuel and expense records',
+    'Trip matching and receipt checks',
+    'Duplicate or missing entry detection',
+    'Expense policy comparisons',
+    'Unusual difference highlights',
+    'Maintenance scheduling and completion',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Logistics Reporting" body="Monitor delivery performance, costs, and fleet activity." items={[
+    'Shipment and delivery records',
+    'Vehicle and driver activity',
+    'Configured delivery metrics',
+    'Delays and repeated delivery issues',
+    'Operational cost comparisons',
+    'Performance reports and improvement actions',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable logistics workflows that execute real work with approvals and control." items={[
+    'Shipment registration — capture details, docs, and dispatch approval',
+    'Dispatch coordination — match resources and notify drivers',
+    'Shipment tracking & customer updates — detect delays and notify',
+    'Proof of delivery verification — validate evidence and update status',
+    'Freight invoice verification — check rates and flag discrepancies',
+    'Fuel & expense reconciliation — match trips and prepare reports',
+    'Vehicle maintenance management — schedule service and track completion',
+    'Logistics performance reporting — measure performance and actions',
   ]} />;
 }
 
@@ -174,7 +175,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Logistics & Fleet Operations' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +183,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Logistics & Fleet Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage shipments, dispatch, fleet, drivers, deliveries, and logistics costs. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +217,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and logistics/fleet operations in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Logistics and fleet priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Shipment & Order Management', subtitle: 'Shipments, documents, and priorities.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Dispatch & Scheduling', subtitle: 'Dispatch plans and assignments.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Fleet & Vehicle Management', subtitle: 'Vehicles, service, and readiness.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Driver Coordination', subtitle: 'Driver assignments and updates.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Logistics workflows with approvals and control.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Delivery Verification', subtitle: 'POD checks and delivery status.', Screen: ReCalendarScreen },
+  're-team': { title: 'Freight & Invoice Management', subtitle: 'Freight invoices and discrepancies.', Screen: ReTeamScreen },
+  're-documents': { title: 'Fuel & Maintenance', subtitle: 'Fuel, expenses, and maintenance.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Logistics Reporting', subtitle: 'Performance, delays, and costs.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
