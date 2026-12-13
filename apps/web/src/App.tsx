@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Recruitment & Hiring', icon: BriefcaseBusiness },
+  { id: 're-properties', label: 'Candidate Management', icon: Users },
+  { id: 're-deals', label: 'Employee Onboarding', icon: ClipboardList },
+  { id: 're-marketing', label: 'Employee Records', icon: FileStack },
+  { id: 're-calendar', label: 'Attendance & Leave', icon: CalendarCheck2 },
+  { id: 're-team', label: 'Payroll Administration', icon: ChartColumnIncreasing },
+  { id: 're-documents', label: 'Performance Management', icon: Trophy },
+  { id: 're-reports', label: 'HR Compliance & Reporting', icon: BookHeart },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,106 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Business overview and priorities for your HR and workforce operations workspace." items={[
+    'Open roles and recruitment pipeline',
+    'Candidates awaiting review or interviews',
+    'Onboarding tasks and missing documents',
+    'Attendance and leave exceptions',
+    'Payroll inputs pending verification',
+    'AI-generated HR insights',
+    'Tasks requiring HR or manager approval',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Recruitment & Hiring" body="Manage role requirements and hiring activity across connected channels." items={[
+    'Job requirements and open positions',
+    'Applications from connected channels',
+    'Candidate screening and shortlists',
+    'Missing candidate information',
+    'Recruiter review and approvals',
+    'Hiring pipeline status',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Candidate Management" body="Track candidates, evaluations, and interview progress in one place." items={[
+    'Candidate profiles and experience',
+    'Qualification matching against requirements',
+    'Shortlists with supporting evidence',
+    'Interview scheduling and feedback',
+    'Candidate communication status',
+    'Recruiter decisions and next steps',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Employee Onboarding" body="Coordinate onboarding tasks, documents, and approvals for new hires." items={[
+    'Accepted offers and onboarding records',
+    'Required document collection',
+    'Document completeness verification',
+    'Employment and onboarding paperwork',
+    'Assigned onboarding tasks',
+    'Onboarding completion tracking',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Employee Records" body="Maintain employee documents and records with traceable updates." items={[
+    'Employee profiles and document records',
+    'Document extraction and categorization',
+    'Missing or expired document alerts',
+    'Renewal tracking and reminders',
+    'Document retrieval on request',
+    'Employee document reports',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Attendance & Leave" body="Review attendance, leave requests, and exceptions with policy checks." items={[
+    'Attendance and leave records',
+    'Missing entries and inconsistencies',
+    'Leave policy comparison',
+    'Attendance exceptions',
+    'Leave and attendance summaries',
+    'Manager or HR approvals',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Payroll Administration" body="Prepare and verify payroll inputs before export or processing." items={[
+    'Approved attendance and payroll inputs',
+    'Salary, allowances, and deductions',
+    'Configured payroll rule checks',
+    'Missing or inconsistent value detection',
+    'Expected payroll input calculations',
+    'Exception reports and payroll approval',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Performance Management" body="Prepare performance reviews with evidence and manager verification." items={[
+    'Employee goals and review periods',
+    'Approved performance records',
+    'Manager feedback collection',
+    'Progress against configured goals',
+    'Incomplete review identification',
+    'Review summaries and completion tracking',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="HR Compliance & Reporting" body="Track HR compliance tasks and generate operational reports." items={[
+    'Compliance deadlines and requirements',
+    'Policy and documentation checks',
+    'Pending approvals and actions',
+    'Monthly attendance and HR reports',
+    'Payroll and onboarding status reports',
+    'Audit-ready HR summaries',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable HR workflows that execute real work with approvals and control." items={[
+    'Recruitment & candidate screening — collect, compare, shortlist, approve',
+    'Interview coordination — schedule, invite, confirm, and track feedback',
+    'Employee onboarding — collect documents, assign tasks, track completion',
+    'Employee document management — extract, store, flag missing/expired',
+    'Attendance & leave administration — reconcile records and approvals',
+    'Payroll input verification — validate inputs and prepare exceptions',
+    'Performance review preparation — gather evidence and review summaries',
+    'Employee exit management — checklist, approvals, and final records',
   ]} />;
 }
 
@@ -174,7 +175,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'HR & Workforce Operations' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +183,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>HR & Workforce Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage recruitment, onboarding, workforce records, payroll inputs, and HR compliance. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +217,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and HR/workforce operations in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'HR operations overview and priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Recruitment & Hiring', subtitle: 'Open roles, applications, and shortlists.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Candidate Management', subtitle: 'Candidates, interviews, and decisions.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Employee Onboarding', subtitle: 'Onboarding tasks, documents, and approvals.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Employee Records', subtitle: 'Employee files, documents, and renewals.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'HR workflows with approvals and control.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Attendance & Leave', subtitle: 'Attendance, leave, and exceptions.', Screen: ReCalendarScreen },
+  're-team': { title: 'Payroll Administration', subtitle: 'Payroll inputs, checks, and approvals.', Screen: ReTeamScreen },
+  're-documents': { title: 'Performance Management', subtitle: 'Reviews, goals, and feedback.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'HR Compliance & Reporting', subtitle: 'Compliance status and HR reports.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
