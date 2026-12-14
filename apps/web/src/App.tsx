@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Policy Management', icon: FileStack },
+  { id: 're-properties', label: 'Customer & Insured Records', icon: Users },
+  { id: 're-deals', label: 'Claim Registration', icon: ClipboardList },
+  { id: 're-marketing', label: 'Claim Document Collection', icon: Book },
+  { id: 're-calendar', label: 'Claim Verification', icon: BadgeCheck },
+  { id: 're-team', label: 'Coverage & Policy Checks', icon: FileSearch },
+  { id: 're-documents', label: 'Settlement Preparation', icon: BriefcaseBusiness },
+  { id: 're-reports', label: 'Renewals & Reporting', icon: ChartColumnIncreasing },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,106 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
+  return <SectionPanel title="Overview" body="Business overview and priorities for your insurance claims and administration workspace." items={[
+    'New policy onboarding requests',
+    'Claims awaiting registration or review',
+    'Missing claim documents and evidence',
+    'Coverage checks and verification tasks',
+    'Settlement drafts pending authorised decision',
+    'AI-generated claims and policy insights',
     'Tasks requiring your attention',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Policy Management" body="Onboard and manage policies with required documents and checks." items={[
+    'New policy requests and insured details',
+    'Required document collection',
+    'Missing information identification',
+    'Configured policy requirement checks',
+    'Policy records and review status',
+    'Onboarding completion tracking',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Customer & Insured Records" body="Maintain customer and insured records with traceable details." items={[
+    'Policyholder and insured contact details',
+    'Associated policies and claims',
+    'Submitted documents and correspondence',
+    'Record completeness checks',
+    'Customer follow-up history',
+    'Authorised updates and activity trail',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Claim Registration" body="Register claims and track required information from intake to review." items={[
+    'Claim notifications and incident details',
+    'Associated policy retrieval',
+    'Claim record creation',
+    'Document checklist generation',
+    'Missing information requests',
+    'Assignment and claim status tracking',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Claim Document Collection" body="Collect, categorize, and match evidence to each claim." items={[
+    'Submitted claim documents and evidence',
+    'Extracted relevant details',
+    'Invoices, reports, receipts, and support files',
+    'Completeness and duplicate checks',
+    'Document-to-claim matching',
+    'Evidence packages for review',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Claim Verification" body="Verify claim details, expenses, and supporting evidence." items={[
+    'Invoice and expense record checks',
+    'Amount, date, and service detail extraction',
+    'Duplicate and inconsistency detection',
+    'Configured limit and calculation checks',
+    'Unusual or unsupported expense flags',
+    'Discrepancy reports for approval',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Coverage & Policy Checks" body="Compare incidents against policy coverage with traceable references." items={[
+    'Policy and claim detail retrieval',
+    'Coverage provisions, exclusions, and limits',
+    'Incident-to-coverage comparison',
+    'Missing information and conflict highlights',
+    'Policy references and supporting passages',
+    'Verification reports for claims review',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Settlement Preparation" body="Prepare evidence-backed settlement drafts for authorised decisions." items={[
+    'Verified claim information and calculations',
+    'Applicable policy terms and evidence',
+    'Settlement calculation drafts',
+    'Deductions and unresolved issue highlights',
+    'Settlement summaries for review',
+    'Final approved outcome records',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Renewals & Reporting" body="Track renewals and produce operational claims reports." items={[
+    'Upcoming policy renewal dates',
+    'Renewal summaries and missing documents',
+    'Customer notification drafts',
+    'Renewal status tracking',
+    'Pending-claim summaries',
+    'Operational claims and renewal reports',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable insurance workflows that execute real work with approvals and control." items={[
+    'Policy onboarding — collect docs, verify details, request review',
+    'Claim registration — capture incident, create claim, assign review',
+    'Claim document collection — extract, match, and package evidence',
+    'Policy coverage verification — compare incident to coverage terms',
+    'Claim invoice & expense verification — check amounts and flag issues',
+    'Claim status & follow-up — track actions and send approved updates',
+    'Settlement preparation — draft calculations for authorised decision',
+    'Renewal management — prepare renewals and track customer responses',
   ]} />;
 }
 
@@ -174,7 +175,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Insurance Claims & Administration' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +183,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Insurance Claims & Administration Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage policies, claims, evidence, verification, and renewals. AI prepares and verifies work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +217,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and insurance claims operations in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Insurance claims and administration priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Policy Management', subtitle: 'Policy onboarding, records, and reviews.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Customer & Insured Records', subtitle: 'Customer details, policies, and history.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Claim Registration', subtitle: 'Claim intake, assignment, and status.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Claim Document Collection', subtitle: 'Evidence, documents, and completeness.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Insurance workflows with approvals and control.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Claim Verification', subtitle: 'Expense checks, limits, and discrepancies.', Screen: ReCalendarScreen },
+  're-team': { title: 'Coverage & Policy Checks', subtitle: 'Coverage terms, exclusions, and evidence.', Screen: ReTeamScreen },
+  're-documents': { title: 'Settlement Preparation', subtitle: 'Settlement drafts and authorised decisions.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Renewals & Reporting', subtitle: 'Renewals, follow-ups, and reports.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
