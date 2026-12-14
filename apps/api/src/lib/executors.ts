@@ -39,20 +39,37 @@ function pickThreadId(obj: unknown): string | null {
   return null;
 }
 
-async function composioExecuteRaw(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null): Promise<{ ok: boolean; status: number; data: any }> {
+export const EMAIL_SEND_PROVIDER_TIMEOUT_MS = 30_000;
+export const EMAIL_SEND_EXECUTION_LEASE_MS = 120_000;
+export const EMAIL_SEND_LEASE_HEARTBEAT_MS = 15_000;
+
+async function composioExecuteRaw(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null, opts?: { timeoutMs?: number }): Promise<{ ok: boolean; status: number; data: any }> {
   const key = env.COMPOSIO_API_KEY?.trim();
   if (!key) throw new AppError({ code: "composio_not_configured", message: "COMPOSIO_API_KEY is not configured", status: 503, retryable: false });
   const base = env.COMPOSIO_BASE_URL.replace(/\/$/, "");
   const body: Record<string, unknown> = { user_id: userId, arguments: args };
   if (connectedAccountId) body.connected_account_id = connectedAccountId;
-  const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": key },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 800) }; }
-  return { ok: res.ok, status: res.status, data };
+  const timeoutMs = Math.max(1_000, Number(opts?.timeoutMs ?? EMAIL_SEND_PROVIDER_TIMEOUT_MS) || EMAIL_SEND_PROVIDER_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`provider_timeout_after_${timeoutMs}ms`)), timeoutMs);
+  try {
+    const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 800) }; }
+    return { ok: res.ok, status: res.status, data };
+  } catch (e: any) {
+    if (e?.name === "AbortError" || String(e?.message || e).includes("provider_timeout_after_")) {
+      throw new AppError({ code: "provider_timeout", message: `Provider request timed out after ${timeoutMs}ms`, status: 504, retryable: false, details: { timeoutMs, tool } });
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function composioExecute(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null) {
@@ -236,7 +253,7 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
   (args as any).idempotency_key = idempotencyKey;
 
   try {
-    const out = await composioExecuteRaw(userId, "GMAIL_SEND_EMAIL", args);
+    const out = await composioExecuteRaw(userId, "GMAIL_SEND_EMAIL", args, undefined, { timeoutMs: EMAIL_SEND_PROVIDER_TIMEOUT_MS });
     const payload = out.data;
     if (!out.ok) {
       const msg = payload?.error?.message || payload?.message || `Composio tool execution failed (${out.status})`;
