@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Emergency & Safety', icon: BadgeCheck },
+  { id: 're-properties', label: 'Health & Medication', icon: Bell },
+  { id: 're-deals', label: 'Family & Communication', icon: Users },
+  { id: 're-marketing', label: 'Daily Assistance', icon: ClipboardList },
+  { id: 're-calendar', label: 'Appointments & Records', icon: Book },
+  { id: 're-team', label: 'Home & Services', icon: BriefcaseBusiness },
+  { id: 're-documents', label: 'Companion & Social', icon: MessagesSquare },
+  { id: 're-reports', label: 'Elderly Independent Living', icon: BookHeart },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,114 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Daily overview and priorities for your person & family workspace." items={[
+    "Today's check-ins, reminders, and important alerts",
+    'Family messages and coordination tasks',
+    'Health, medication, and appointment follow-ups',
+    'Household, transport, and service requests',
+    'Documents, bills, and renewals needing attention',
+    'AI-generated assistance insights',
+    'Tasks requiring your confirmation or family approval',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Emergency & Safety" body="Emergency and safety workflows with pre-authorised rules and escalation." items={[
+    'Emergency SOS & family notification',
+    'Fall detection & emergency assistance (sensor-supported)',
+    'Daily safety check-in and escalation protocol',
+    'Emergency contact and doctor calling',
+    'Authorised location/info sharing only when permitted',
+    'Incident and communication history',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Health & Medication" body="Medication, health routines, and follow-up support (not diagnosis)." items={[
+    'Medication reminders and confirmation tracking',
+    'Missed/unconfirmed reminder follow-up',
+    'Health routine reminders and self-reported responses',
+    'Weekly health routine summaries',
+    'Caregiver notifications when permitted',
+    'Professional consultation coordination when needed',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Family & Communication" body="Coordinate calls, messages, and family updates with consent." items={[
+    'Family voice and video calling',
+    'Family messages with read-back/confirmation when appropriate',
+    'Family event and visit coordination',
+    'Family daily updates (approved info only)',
+    'Authorised contact and permission checks',
+    'Communication outcomes and history',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="Daily Assistance" body="Handle everyday tasks like shopping, transport, bills, and services." items={[
+    'Grocery and essential shopping',
+    'Transportation and travel assistance',
+    'Household service booking',
+    'Bills and payment reminders',
+    'Explicit authorisation before payments/bookings',
+    'Delivery, trip, and service tracking',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Appointments & Records" body="Manage appointments and personal health/document information." items={[
+    'Doctor appointment scheduling and reminders',
+    'Calendar updates and transport coordination',
+    'Health information and medical records',
+    'Document retrieval and simple summaries',
+    'Share records only with authorised recipients',
+    'Expiry/renewal reminders for important documents',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Home & Services" body="Coordinate household services and connected home routines." items={[
+    'Household service provider options and booking',
+    'Service completion and outstanding actions',
+    'Connected devices and home routines (when available)',
+    'Preferred providers and saved contacts',
+    'Family notifications when requested',
+    'Activity history for home/service tasks',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Companion & Social" body="Voice-first companionship and social connection with privacy controls." items={[
+    'Personal voice companion conversations',
+    'Reading news/books/messages aloud',
+    'Daily routine and activity management',
+    'Social connection and community activity coordination',
+    'Preferences and relevant context remembered (permitted)',
+    'Daily activity summaries on request',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Elderly Independent Living" body="Specialized elderly support profile (merged): voice-first assistance, safety, and coordination." items={[
+    'Personal onboarding — preferences, authorised contacts, permissions',
+    'Daily safety check-ins — scheduled contact, response recording, escalation',
+    'Emergency SOS & assistance — pre-authorised protocol, notify family/services',
+    'Medication & health routine reminders — remind, confirm, follow up',
+    'Medical appointment coordination — find, confirm, book, notify',
+    'Health information & document management — organise, retrieve, authorised sharing',
+    'Family communication & coordination — confirm before sending/calling',
+    'Household & essential service management — compare, approve, track',
+    'Transport & mobility assistance — options, confirm booking, share status',
+    'Social connection & daily companion — conversation, reminders, summaries',
+    'Suspicious communication & fraud assistance — warning signs, verify, record',
+    'Boundary — assistance/coordination only; no diagnosis; explicit permissions for emergencies/payments/sharing',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable person & family workflows with consent, approvals, and safety controls." items={[
+    'Emergency SOS & family notification — pre-authorised escalation',
+    'Fall detection & emergency assistance — sensor-triggered protocol',
+    'Daily safety check-in — scheduled voice check and escalation',
+    'Medication reminder & tracking — remind, confirm, notify if missed',
+    'Doctor appointment scheduling — check, confirm, book, remind',
+    'Family voice/video calling & messaging — confirm and record',
+    'Grocery, transport, household services — approve before booking/payment',
+    'Bills & payment reminders — explicit authorisation before payment',
+    'Document retrieval & fraud protection — authorised access and warnings',
+    'Elderly independent living profile — voice-first companion and coordination',
   ]} />;
 }
 
@@ -174,7 +183,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Person & Family' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +191,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Person & Family Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage family coordination, daily routines, safety, health reminders, and personal assistance. AI assists with consent and approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +225,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and family support in one place (includes elderly independent living profile).', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Daily family and personal priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Emergency & Safety', subtitle: 'SOS, check-ins, and escalation.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Health & Medication', subtitle: 'Reminders, routines, and follow-up.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Family & Communication', subtitle: 'Calls, messages, and coordination.', Screen: ReDealsScreen },
+  're-marketing': { title: 'Daily Assistance', subtitle: 'Shopping, transport, bills, services.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Person & family workflows with controls.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Appointments & Records', subtitle: 'Appointments and documents.', Screen: ReCalendarScreen },
+  're-team': { title: 'Home & Services', subtitle: 'Household services and home routines.', Screen: ReTeamScreen },
+  're-documents': { title: 'Companion & Social', subtitle: 'Companionship and daily routines.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Elderly Independent Living', subtitle: 'Merged elderly support profile.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
