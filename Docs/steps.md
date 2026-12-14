@@ -986,3 +986,39 @@ Each slice requires: explicit user alignment for that slice, docs gate present (
 - [x] Code-level recovery/refresh hardening: reused existing SSE/poll, added selection restore (localStorage), terminal SSE close, workspace refresh during active polling. Manual UI evidence still pending.
 
 
+
+
+## Document Intelligence workstream (docs gate only — NOT STARTED, 2026-12-14)
+
+> Gate: C0 design accepted + B1 contract finalized as docs; **no implementation authorized by this docs-prep task**. Read `Docs/implement.md` (locked). No code/schema/migration/route/test/runtime-config changes before explicit B1/B2 implementation authorization. Preserve Slice 1/2 and existing agent/workflow/AEX/job architecture. No pgvector/embeddings/fixed-size chunking/new queue/new vector DB.
+
+### Roadmap (approved direction; staged gates)
+1. B1/B2 — PaddleOCR-VL service contract/integration + worker OCR processing (this gate).
+2. C1 — Hierarchical document index + PostgreSQL FTS.
+3. C2 — Exact identifier + keyword retrieval APIs with evidence refs.
+4. C3 — Agent tools + bounded hierarchical document navigation.
+5. D — Persisted execution traceability + SSE correlation.
+6. E — CopilotKit activity cards + AEX execution visualization.
+7. F — Integration/regression/browser/performance verification.
+
+### B1/B2 — PaddleOCR-VL integration (DOCS PREPARED)
+- [x] B1/B2-DOC-01 B1/B2 scope/plan doc prepared: `Docs/document_intelligence_b1_b2_plan.md` (contract, auth/HMAC artifact transfer, OCR-vs-markdown idempotency split, async/restart reconciliation, routing, worker integration, acceptance/failure cases, tests/evidence, deploy/env/GPU deps). No code changes.
+- [ ] B1/B2-A01 Alignment: explicit user authorization to implement B1/B2 only (after docs review).
+- [ ] B1 contract frozen for implementation: `helm-ocr-v1` async-first endpoints/schemas, Bearer service auth + internal artifact HMAC, separate OCR-result/Markdown-render idempotency, restart-safe reconciliation (`ocrSubmissionId`/`remoteJobId`), unknown-submit no-blind-resubmit.
+- [ ] B2 scope fixed: existing `document.process` worker path; scanned/image OCR + mixed-PDF per-page routing; digital/TXT/MD/JSON unchanged; durable OCR submission record (additive); no Node OCR inference; no new queue.
+- [ ] B2 evidence plan fixed: contract/unit + mock OCR integration + restart/reconcile + artifact-token negative tests + real OCR only when endpoint/GPU available (else NOT VERIFIED) + Step 10/Slice 2 regressions.
+- [ ] C1-C3/D/E/F not started.
+
+## Current execution snapshot (2026-12-14)
+
+- Digital Document MVP (backend, reduced scope): COMPLETE for current scope. Evidence: API typecheck/build PASS; Slice 2 smoke PASS; Step 10 regression 17/17 PASS; migrations applied; E2E script `payload_api/docproc/test_e2e_digital.mjs` PASS on clean built API (digital PDF/TXT/MD/JSON processed, scanned PDF clear unsupported status `scanned_pdf_not_supported_slice_2`, agent evidence search found/not-found with source refs/hash, answer composed with source ref, follow-up `email.send` action created `awaiting_review` with no execution/send/delivery audit events, original PDF SHA256 unchanged). OCR/advanced doc intelligence deferred (NOT VERIFIED).
+- Email Management MVP: GAP ANALYSIS RECORDED (not started). Reuse existing Gmail connect/sync/read/draft/approval-gated send/task infra. Planned minimal gaps: drafts list/reopen/update UI+API parity, triage UI/agent tool, create-task-from-email (mailId/threadId/subject), bounded agent tools for chat-only workflow (list_mail/triage_email/create_task as needed), chat-driven E2E smoke (no real send). No implementation started before file-target confirmation.
+- Unrelated local Docs files cleanup requested by user (local-only). Preserve all unrelated code/worktree changes.
+## Email MVP final verification attempt - 2026-12-14 22:10:59 +05:30
+- Phase 2 fix-forward completed: pps/web/src/Details.tsx EmailSheet supports draft reopen/edit (title/kicker Edit draft, Update draft uses existing saveDraft PATCH path, draftId included in email.send review payload). Vite parse error in pps/web/src/Screens.tsx corrected.
+- Commands/results: pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/web build PASS; 
+ode --check payload_api/email/test_email_management_e2e.mjs PASS.
+- Browser automation/click-through: NOT RUN/NOT VERIFIED (no project Playwright config found; only HTTP 200 from existing Vite dev on 5173). UI blocked for live Helm flow because 8787 is unrelated openmuse-standalone and local Helm DB/API unavailable.
+- Created payload_api/email/test_email_management_e2e.mjs (no real send). NOT EXECUTED.
+- Step 7 (python payload_api/step7/test_step7.py) NOT EXECUTED. Blocker: postgresql-x64-17 stopped; PG log reports interrupted recovery + PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 listener; Helm API temp start failed DB ECONNREFUSED. No DB/service/config changes made.
+- Approval path trace: draftId carried UI->action data/agent tool schema; executor approval path remains sole send owner but does not consume draftId/mutate draft status. Direct send endpoint still 409 approval_required. No real send.

@@ -9,7 +9,7 @@ import { startWorkflowRun } from "./workflow-runs.js";
 
 type RunStatus = "queued"|"planning"|"running"|"waiting_approval"|"waiting_input"|"waiting_workflow"|"blocked"|"retrying"|"completed"|"failed"|"cancelled";
 
-const SAFE_TOOLS = new Set(["list_tasks","list_goals","search_email","read_email","open_screen","remember","skills_list","skill_view"]);
+const SAFE_TOOLS = new Set(["list_tasks","list_goals","search_email","read_email","list_mail","list_drafts","get_draft","search_document_evidence","open_screen","remember","skills_list","skill_view"]);
 const HYBRID_TOOLS = new Set(["invoke_playbook","get_workflow_run"]);
 
 function now() { return new Date(); }

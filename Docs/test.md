@@ -536,3 +536,58 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | AEX-S4-05 | Approval pause/resume | Approval node/state pauses then resumes visibly; same workflow run continues | PENDING runtime | Not executed. |
 | AEX-S4-06 | Non-destructive smoke | Existing step13/14/16 smokes pass (or equivalent non-destructive checks) | PENDING | No API server running for smoke scripts. |
 
+
+
+## Document Intelligence workstream (docs gate only — NOT STARTED, 2026-12-14)
+
+> No implementation/tests executed for B1/B2 in this docs-prep task. Real OCR runtime verification must not be claimed without real service/GPU evidence.
+
+### B1/B2 — PaddleOCR-VL integration (DOCS PREPARED)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| B1B2-DOC-01 | Docs gate prepared | B1/B2 scope/contract/acceptance/test plan documented; no code/schema/migration/route/test/runtime-config changes | PASS (docs-only) | 2026-12-14: created `Docs/document_intelligence_b1_b2_plan.md`; updated `Docs/steps.md`/`Docs/test.md`/`Docs/approve.md` with B1/B2 gate entries. No implementation started. |
+| B1B2-A01 | Alignment/authorization | Explicit user authorization to implement B1/B2 only | PENDING | Requires user review/approval of docs. |
+| B1B2-01 | Static checks | `pnpm --filter @helm/api typecheck/build` PASS (web if touched) | PLANNED |  |
+| B1B2-02 | Contract/unit | OCR schema validation, HMAC mint/verify/expiry/tamper, OCR-result vs Markdown-render idempotency split, routing decisions | PLANNED |  |
+| B1B2-03 | Mock OCR integration | Async submit/status/by-submission/result + artifact pull + persisted Markdown/pages/source refs | PLANNED |  |
+| B1B2-04 | Restart/reconcile safety | Unknown-submit timeout/restart reconciles by `ocrSubmissionId`; no blind duplicate remote submission | PLANNED |  |
+| B1B2-05 | Security negatives | Invalid/expired/mismatched artifact token/hash/scope rejected; no public permanent URL | PLANNED |  |
+| B1B2-06 | Digital/mixed routing | Digital PDF/TXT/MD/JSON bypass OCR; mixed PDF records per-page routing/coverage; originals unchanged | PLANNED |  |
+| B1B2-07 | Real OCR runtime (conditional) | Scanned PDF/image processed by real PaddleOCR-VL service; result+markdown persisted | NOT VERIFIED / PLANNED | Requires real OCR service/GPU endpoint + secrets; no claim without execution. |
+| B1B2-08 | Regression | Step 10 + Slice 2 docproc/extractor smokes remain PASS | PLANNED |  |
+
+## Email Management MVP (chat-controllable) - Phase 1 evidence (2026-12-14)
+
+Scope: Phase 1 agent tools/parity only. No real email send. Digital Document MVP unchanged.
+
+- [x] pnpm --filter @helm/api typecheck PASS (apps/api, tsc --noEmit).
+- [x] pnpm --filter @helm/api build PASS (apps/api, tsc -p tsconfig.json).
+- [x] Temp built API smoke (http://127.0.0.1:8789, 
+ode --env-file=.env dist/index.js, dev-session) PASS:
+  - [x] Tool manifest registered: list_mail, list_drafts, get_draft, update_draft, 	riage_email, create_task + existing search_email/read_email/draft_email/send_email.
+  - [x] list_drafts callable/bounded (status=completed, drafts array/count returned).
+  - [x] get_draft callable (owner-scoped draft returned by id).
+  - [x] update_draft callable (subject/body updated; note states send still requires approved email.send).
+  - [x] list_mail callable/bounded (mail array/count returned).
+  - [x] 	riage_email not-found/owner-scope path returned 404 
+ot_found for unknown id.
+  - [x] create_task callable; task created running with mailId/threadId/subject context.
+  - [x] Existing search_email still works (completed).
+  - [x] Existing draft_email still works (draft created).
+  - [x] Existing send_email still approval-gated (ction.status=awaiting_review, kind=email.send); no provider send.
+- [x] Owner-isolation DB check (tsx, apps/api): draft inserted for usr_owner_a; query as owner returned true, query as different user returned false. (Cross-user dev-session API check not provable because local /v1/auth/dev-session returns same dev user id; handlers are userId-scoped.)
+- [ ] Pending Phase 2+: web UI drafts/triage/create-task-from-email, chat-to-agent-tool E2E script, Step 7 regression rerun, final docs evidence.
+## Email MVP Phase 2 (draft reopen/edit) - 2026-12-14 21:58:05 +05:30
+- Fixed pps/web/src/Screens.tsx drafts-tab syntax error (malformed template expression) that broke Vite compile; current file parses.
+- Completed EmailSheet draft reopen/edit in pps/web/src/Details.tsx only: title shows Edit draft when draft has id; save uses existing saveDraft(...) (store PATCHes /v1/mail/drafts/:id when id present, refreshes drafts) so editing updates existing draft; review action includes draftId in email.send payload and still opens approval review (no auto-send).
+- Reused existing draft PATCH/save flow; no duplicate endpoints/state.
+- Checks: pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/web build PASS.
+- Static/runtime sanity: Vite dev server listening on 127.0.0.1:5173 (existing process) returned HTTP 200 for /.
+- BLOCKED/NOT RUN: Existing Email Management E2E test not found (payload_api/email/test_email_management_e2e.mjs absent; no *email*e2e* under payload_api/). Step 7 regression not run because local Postgres localhost:5432 unavailable (postgresql-x64-17 stopped; API start failed with ECONNREFUSED on DB). Port 8787 occupied by unrelated openmuse-standalone process. No real email send attempted.
+## Email MVP Final Verification (code-level complete; runtime/E2E blocked) - 2026-12-14 22:10:15 +05:30
+- Browser verification: NOT VERIFIED by browser automation/click-through. Evidence limited to existing Vite dev server on 127.0.0.1:5173 returning HTTP 200 for / and pnpm --filter @helm/web typecheck/build PASS. Vite proxies /v1 and /api/copilotkit to 127.0.0.1:8787; port 8787 is occupied by unrelated openmuse-standalone process (PID 18584, not Helm API) returning 401/404, causing /api/copilotkit runtime_info 403/401 error in UI. Helm API could not be started for browser flow because Postgres is unavailable.
+- Email E2E: Created focused script payload_api/email/test_email_management_e2e.mjs (Node/fetch, follows payload_api/docproc/test_e2e_digital.mjs convention; no real send; checks sync/list/search/read/triage/create-task/draft create-reopen-update-same-direct-send-block/action-awaiting-review/no-side-effect-audits). Syntax check PASS (
+ode --check). Execution NOT RUN (blocked: no Helm API + DB).
+- Step 7 regression: NOT RUN. Blocker: postgresql-x64-17 service Stopped (Automatic). Latest PG log C:\Program Files\PostgreSQL\17\data\log\postgresql-2026-12-10_204449.log shows database system was interrupted; last known up at 2025-12-19 20:04:45 IST, utomatic recovery in progress, then PANIC: replication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status -D "C:\Program Files\PostgreSQL\17\data" => 
+o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
+- Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.

@@ -23,7 +23,7 @@ type Ctx = {
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
   acceptIdea: (id: string) => Promise<void>; dismissIdea: (id: string) => Promise<void>; refreshIdeas: () => Promise<void>;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
-  saveDraft: (draft: EmailDraft & { id?: string }) => void; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
+  saveDraft: (draft: EmailDraft & { id?: string }) => void; triageMail: (id: string, patch: { unread?: boolean; label?: string }) => Promise<any>; createTaskFromEmail: (mail: any) => Promise<any>; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; uploadChatFile: (file: File) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
   delegateTask: (input: { title?: string; prompt: string; kind: AgentTask['kind']; goalId?: string; milestoneId?: string }) => Promise<AgentTask>;
   deleteTask: (id: string) => Promise<void>;
@@ -140,10 +140,10 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
 
-  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = []) => {
+  const applyShell = (me: MePayload, threadDtos: ThreadDto[], notifDtos: NotificationDto[], actions: ActionDto[] = [], tasks: TaskDto[] = [], activity: ActivityDto[] = [], mail: MailDto[] = [], events: CalendarEventDto[] = [], files: FileDto[] = [], ideas: IdeaDto[] = [], drafts: any[] = []) => {
         setThemeState(me.preferences?.theme === 'muse' ? 'paper' : (me.preferences?.theme || 'paper'));
         setAutoWorkflowRecordingState((me.preferences as any)?.autoWorkflowRecording === true);
-    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
+    setWorkspace(w => ({ ...w, profile: { name: me.user.name, email: me.user.email }, preferences: (me.preferences || {}) as any, actions: actions.map(actionFromDto), activity: activity.map(activityFromDto), mail: mail.map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), drafts: (drafts||[]).map((d:any)=>({ id:d.id, to:d.to||[], cc:d.cc||[], bcc:d.bcc||[], subject:d.subject||'', body:d.body||'', attachmentIds:d.attachmentIds||[], threadId:d.threadId||null, status:d.status||'draft', updatedAt:d.updatedAt, createdAt:d.createdAt })), events: events.map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })), files: files.map(fileFromDto) }));
     setAgent(a => ({
       ...a,
       identity: { ...a.identity, ...me.identity },
@@ -223,7 +223,7 @@ export function Provider({ children }: { children: ReactNode }) {
         }
       }
       setAuthRequired(false);
-      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes] = await Promise.all([
+      const [threadsRes, notifsRes, actionsRes, tasksRes, activityRes, mailRes, calRes, filesRes, ideasRes, draftsRes] = await Promise.all([
         api.get<{ threads: ThreadDto[] }>('/v1/threads?includeArchived=true'),
         api.get<{ notifications: NotificationDto[] }>('/v1/notifications'),
         api.get<{ actions: ActionDto[] }>('/v1/actions').catch(() => ({ actions: [] as ActionDto[] })),
@@ -233,8 +233,9 @@ export function Provider({ children }: { children: ReactNode }) {
         api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })),
         api.get<{ files: FileDto[] }>('/v1/files').catch(() => ({ files: [] as FileDto[] })),
         api.get<{ ideas: IdeaDto[] }>('/v1/ideas?status=active').catch(() => ({ ideas: [] as IdeaDto[] })),
+        api.get<{ drafts: any[] }>('/v1/mail/drafts/list').catch(() => ({ drafts: [] as any[] })),
       ]);
-      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || []);
+      applyShell(me, threadsRes.threads || [], notifsRes.notifications || [], actionsRes.actions || [], tasksRes.tasks || [], activityRes.activity || [], mailRes.mail || [], calRes.events || [], filesRes.files || [], ideasRes.ideas || [], draftsRes.drafts || []);
       backendUnavailableRef.current = false;
       setShellError(undefined);
       const active = (threadsRes.threads || []).find(t => t.id === threadId) ? threadId : ((threadsRes.threads || []).find(t => t.isMain)?.id || (threadsRes.threads || [])[0]?.id || 'main');
@@ -299,21 +300,18 @@ export function Provider({ children }: { children: ReactNode }) {
   }
 
   async function sendMessageViaBackend(tid: string, trimmed: string, attachmentFileIds: string[] = []) {
-    let prompt = trimmed;
-    if (attachmentFileIds.length) {
-      const uploaded: UploadFileDto[] = [];
-      for (const fid of attachmentFileIds) {
-        const f = wsRef.current.files.find((x: any) => x.id === fid);
-        if (!f) continue;
-        try {
-          const res = await api.post<{ file: UploadFileDto }>('/v1/files/upload', { name: f.name, mimeType: f.mimeType, size: f.size, url: f.url });
-          uploaded.push(res.file);
-        } catch (err) { console.error(err); }
-      }
-      if (uploaded.length) {
-        prompt += `\n\nAttached files: ${uploaded.map(f => `${f.name} (${f.id})`).join(', ')}`;
-      }
+    const refs: string[] = [];
+    const seen = new Set<string>();
+    for (const fid of attachmentFileIds || []) {
+      if (typeof fid !== 'string' || !fid.trim()) throw new Error('Invalid attachment reference.');
+      if (seen.has(fid)) continue;
+      seen.add(fid);
+      const f = wsRef.current.files.find((x: any) => x.id === fid);
+      if (!f) throw new Error(`Attached file not found (${fid}). Refresh Files and try again.`);
+      refs.push(`${f.name} (${f.id})`);
     }
+    let prompt = trimmed;
+    if (refs.length) prompt += `\n\nAttached files: ${refs.join(', ')}`;
     const localUser: ChatMessage = { id: uid('u-local'), role: 'user', text: trimmed };
     const assistantId = uid('a-local');
     setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length || m.role === 'user'), localUser, { id: assistantId, role: 'assistant', text: '' }] })));
@@ -358,8 +356,7 @@ export function Provider({ children }: { children: ReactNode }) {
       if (!stopped) console.error(e);
     } finally {
       setAiBusy(false);
-      abortRef.current = null;
-      activeRunRef.current = null;
+      if (abortRef.current === controller) abortRef.current = null;
     }
   }
 
@@ -428,7 +425,14 @@ export function Provider({ children }: { children: ReactNode }) {
     const trimmed = text.trim(); if (!trimmed) return;
     const tid = threadId;
     autoNameThread(tid, trimmed);
-    if (shellReady && !shellError) { void sendMessageViaBackend(tid, trimmed, attachmentFileIds); return; }
+    if (shellReady && !shellError) {
+      void sendMessageViaBackend(tid, trimmed, attachmentFileIds).catch((e: any) => {
+        console.error(e);
+        notify(e?.message || 'Failed to send message with attachments.');
+      });
+      return;
+    }
+    if (attachmentFileIds?.length) { notify('Attachments require the connected workspace.'); return; }
     const user: ChatMessage = { id: uid('u'), role: 'user', text: trimmed };
     if (providerRef.current) { const p = providerRef.current; setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages.filter(m => m.text || m.cards?.length), user] }))); void runAi(tid, p, trimmed); return; }
     appendMessage(tid, user);
@@ -637,8 +641,30 @@ export function Provider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    saveDraft: (draft) => { void (async () => { try { await api.post('/v1/mail/drafts', { to: draft.to || [], cc: draft.cc || [], bcc: draft.bcc || [], subject: draft.subject || '', body: draft.body || '', attachmentIds: draft.attachmentIds || [], threadId: draft.threadId }); notify('Draft saved.'); } catch (e:any) { console.error(e); notify(`Draft save failed: ${e?.message || 'error'}`); } })(); },
-    syncMail: async () => { try { const r = await api.post<any>('/v1/mail/sync', {}); const mailRes = await api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })); setWorkspace(w => ({ ...w, mail: (mailRes.mail||[]).map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })) })); notify(`Mail synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Mail sync failed'); notify(`Mail sync failed: ${msg}`); } },
+    saveDraft: (draft) => { void (async () => { try {
+      const payload = { to: draft.to || [], cc: draft.cc || [], bcc: draft.bcc || [], subject: draft.subject || '', body: draft.body || '', attachmentIds: draft.attachmentIds || [], threadId: draft.threadId };
+      if (draft.id) await api.patch(`/v1/mail/drafts/${encodeURIComponent(draft.id)}`, payload);
+      else await api.post('/v1/mail/drafts', payload);
+      const draftsRes = await api.get<{ drafts: any[] }>('/v1/mail/drafts/list').catch(() => ({ drafts: [] as any[] }));
+      setWorkspace(w => ({ ...w, drafts: (draftsRes.drafts || []).map((d:any)=>({ id:d.id, to:d.to||[], cc:d.cc||[], bcc:d.bcc||[], subject:d.subject||'', body:d.body||'', attachmentIds:d.attachmentIds||[], threadId:d.threadId||null, status:d.status||'draft', updatedAt:d.updatedAt, createdAt:d.createdAt })) }));
+      notify(draft.id ? 'Draft updated.' : 'Draft saved.');
+    } catch (e:any) { console.error(e); notify(`Draft save failed: ${e?.message || 'error'}`); } })(); },
+    triageMail: async (id: string, patch: { unread?: boolean; label?: string }) => {
+      const res = await api.patch<{ mail: any }>(`/v1/mail/${encodeURIComponent(id)}`, patch);
+      const m = res.mail;
+      setWorkspace(w => ({ ...w, mail: w.mail.map(x => x.id===id ? ({ ...x, unread: !!m.unread, label: m.label || x.label }) : x) }));
+      notify('Email updated.');
+      return m;
+    },
+    createTaskFromEmail: async (mail: any) => {
+      const title = `Follow up: ${mail.subject || mail.id}`.slice(0, 120);
+      const res = await api.post<{ task: any }>('/v1/tasks', { title, prompt: `Follow up on email "${mail.subject}" from ${mail.sender || mail.from} (mailId: ${mail.id}, threadId: ${mail.threadId || mail.id}).`, kind: 'agent' });
+      const t = res.task;
+      if (t) setAgent(a => ({ ...a, tasks: [taskFromDto(t as any), ...a.tasks.filter(x=>x.id!==t.id)] } as any));
+      notify('Follow-up task created.');
+      return t;
+    },
+    syncMail: async () => { try { const r = await api.post<any>('/v1/mail/sync', {}); const [mailRes, draftsRes] = await Promise.all([api.get<{ mail: MailDto[] }>('/v1/mail').catch(() => ({ mail: [] as MailDto[] })), api.get<{ drafts: any[] }>('/v1/mail/drafts/list').catch(()=>({drafts:[] as any[]}))]); setWorkspace(w => ({ ...w, mail: (mailRes.mail||[]).map((m:any)=>({ id:m.id, threadId:m.threadId||m.id, from:m.from, sender:m.sender, to:m.to||[], subject:m.subject, body:m.body||'', date:m.date, unread:!!m.unread, label:m.label||'inbox', attachments:(m.attachments||[]).map((a:any)=>typeof a==='string'?a:(a?.id||a?.name||'attachment')) })), drafts: (draftsRes.drafts||[]).map((d:any)=>({ id:d.id, to:d.to||[], cc:d.cc||[], bcc:d.bcc||[], subject:d.subject||'', body:d.body||'', attachmentIds:d.attachmentIds||[], threadId:d.threadId||null, status:d.status||'draft', updatedAt:d.updatedAt, createdAt:d.createdAt })) })); notify(`Mail synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Mail sync failed'); notify(`Mail sync failed: ${msg}`); } },
     syncCalendar: async () => { try { const r = await api.post<any>('/v1/calendar/sync', {}); const calRes = await api.get<{ events: CalendarEventDto[] }>('/v1/calendar/events').catch(() => ({ events: [] as CalendarEventDto[] })); setWorkspace(w => ({ ...w, events: (calRes.events||[]).map((e:any)=>({ id:e.id, calendarId:e.calendarId||'primary', title:e.title, start:e.start, end:e.end, allDay:!!e.allDay, timeZone:e.timeZone||'UTC', location:e.location||'', description:e.description||'', attendees:e.attendees||[] })) })); notify(`Calendar synced (${r?.count ?? 0}).`); } catch (e:any) { const msg = e instanceof ApiClientError ? `${e.code}: ${e.message}` : (e?.message || 'Calendar sync failed'); notify(`Calendar sync failed: ${msg}`); } },
     importAttachment: async (mail, attachmentId) => {
       const name = attachmentId === 'f1' ? 'Permission-Slip.pdf' : `Attachment-${attachmentId}.pdf`;
@@ -677,6 +703,31 @@ export function Provider({ children }: { children: ReactNode }) {
       const file = fileFromDto(res.file);
       setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
       return file;
+    },
+    uploadChatFile: async (file: File) => {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onerror = () => reject(new Error('Failed to read file'));
+        r.onload = () => {
+          const raw = String(r.result || '');
+          const b64 = raw.includes(',') ? raw.split(',').pop() || '' : raw;
+          if (!b64) reject(new Error('Failed to read file bytes'));
+          else resolve(b64);
+        };
+        r.readAsDataURL(file);
+      });
+      const res = await api.post<{ file: FileDto }>('/v1/files/upload', {
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        contentBase64,
+        source: 'chat_upload',
+        folder: 'Chat uploads',
+        metadata: { localName: file.name },
+      });
+      const f = fileFromDto(res.file);
+      setWorkspace(w => ({ ...w, files: [f, ...w.files.filter(x => x.id !== f.id)] }));
+      return f;
     },
     deleteFile: async (id: string) => {
       await api.delete<{ ok: boolean }>(`/v1/files/${encodeURIComponent(id)}`);

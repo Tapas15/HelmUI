@@ -9,6 +9,7 @@ const dateOnly = (offset: number) => { const d = new Date(today); d.setDate(d.ge
 export const initialWorkspace: Workspace = {
   mode: 'sample',
   profile: { name: 'Tapas', email: 'tapas@example.com' },
+  drafts: [],
   mail: [
     { id:'m1', threadId:'t1', from:'maya@lincolnms.edu', sender:'Maya Chen', to:['tapas@example.com'], subject:'Aquarium trip permission slip', body:'Hi Tapas,\n\nPlease review and sign the attached permission slip for next Fridays aquarium trip. Let me know if you have any questions.\n\nBest,\nMaya', date: isoDay(0,8,42), unread:true, label:'inbox', attachments:['f1'] },
     { id:'m2', threadId:'t2', from:'alex@acme.co', sender:'Alex Rivera', to:['tapas@example.com'], subject:'Q2 planning notes', body:'Sharing the draft agenda for Q2 planning. Can you review before Thursday?', date: isoDay(-1,15,12), unread:false, label:'inbox', attachments:[] },

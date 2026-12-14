@@ -148,10 +148,23 @@ mailRouter.patch("/:id", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+function draftDto(d: typeof mailDrafts.$inferSelect) {
+  return { id: d.id, to: d.toJson || [], cc: d.ccJson || [], bcc: d.bccJson || [], subject: d.subject || "", body: d.body || "", attachmentIds: d.attachmentIds || [], threadId: d.threadId || null, status: d.status, updatedAt: d.updatedAt.toISOString(), createdAt: d.createdAt.toISOString() };
+}
+
 mailRouter.get("/drafts/list", requireAuth, async (req, res, next) => {
   try {
     const rows = await getDb().select().from(mailDrafts).where(eq(mailDrafts.userId, req.user!.id)).orderBy(desc(mailDrafts.updatedAt)).limit(100);
-    res.json({ drafts: rows.map((d) => ({ id: d.id, to: d.toJson, cc: d.ccJson, bcc: d.bccJson, subject: d.subject, body: d.body, attachmentIds: d.attachmentIds, threadId: d.threadId, status: d.status, updatedAt: d.updatedAt.toISOString(), createdAt: d.createdAt.toISOString() })) });
+    res.json({ drafts: rows.map(draftDto) });
+  } catch (err) { next(err); }
+});
+
+mailRouter.get("/drafts/:id", requireAuth, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const [row] = await getDb().select().from(mailDrafts).where(and(eq(mailDrafts.id, id), eq(mailDrafts.userId, req.user!.id))).limit(1);
+    if (!row) throw new AppError({ code: "not_found", message: "Draft not found", status: 404, retryable: false });
+    res.json({ draft: draftDto(row) });
   } catch (err) { next(err); }
 });
 

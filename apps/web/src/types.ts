@@ -23,8 +23,10 @@ export interface ActionProposal {
 }
 export interface ActivityEntry { id: string; title: string; detail: string; date: string; status: string; actionId?: string; }
 export interface Connection { id: string; name: string; status: 'connected' | 'disconnected' | 'sample' | 'unconfigured' | 'unavailable'; account?: string; capabilities: string[]; }
+export interface MailDraftItem { id: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachmentIds?: string[]; threadId?: string | null; status?: string; updatedAt?: string; createdAt?: string; }
+
 export interface Workspace {
-  mode: WorkspaceMode; profile: { name: string; email: string }; preferences?: Record<string, unknown>; mail: Mail[]; events: CalendarEvent[]; files: Artifact[]; browsers: BrowserSession[]; actions: ActionProposal[]; activity: ActivityEntry[]; connections: Connection[];
+  mode: WorkspaceMode; profile: { name: string; email: string }; preferences?: Record<string, unknown>; mail: Mail[]; drafts: MailDraftItem[]; events: CalendarEvent[]; files: Artifact[]; browsers: BrowserSession[]; actions: ActionProposal[]; activity: ActivityEntry[]; connections: Connection[];
   runtime: { provider: 'sample' | 'model' | 'openbot'; configured: boolean; openbotConfigured: boolean; richThreads?: boolean; threads?: 'intelligence' | 'local' };
 }
 export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_input' | 'scheduled' | 'paused' | 'succeeded' | 'failed' | 'cancelled';

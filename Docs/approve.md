@@ -542,3 +542,31 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | AEX-S4-A01 | Final regression/manual acceptance evidence | PASS (code/static) / PARTIAL runtime | 2026-12-13: web typecheck PASS. Implemented SSE/poll reuse + selection restore/preserve + terminal SSE close. Live manual/chat/recording runs, approval pause/resume, refresh/restart, and agent-graph UI regression NOT executed (API 8787 not running). |
 | AEX-S4-P01 | Final user sign-off | PENDING | Requires live verification when API/UI running. |
 
+
+
+## Document Intelligence workstream (B1/B2 docs gate only — 2026-12-14)
+
+> B1/B2 docs prepared only. No implementation authorized. Real OCR runtime verification not claimed.
+
+| ID | Slice / gate | Result | Evidence |
+|---|---|---|---|---|
+| DI-C0-A01 | C0 hierarchical vectorless design reviewed | PASS (user-reviewed in chat 2026-12-14) | C0 clarifications accepted: multi-doc, table/cell refs, exact-id before LLM, versioned indexes preserved, bounded navigation, source hash/refs on evidence, keyword-vs-hierarchical measurement. No code. |
+| DI-B1-DOC-01 | B1 contract finalized (docs) | PASS (docs-only) | Finalized `helm-ocr-v1` contract recorded in `Docs/document_intelligence_b1_b2_plan.md` (async-first, HMAC artifact transfer, OCR-result vs Markdown-render idempotency split, restart-safe reconciliation, no blind resubmit). |
+| DI-B1B2-DOC-01 | B1/B2 implementation plan/gates prepared | PASS (docs-only) | `Docs/document_intelligence_b1_b2_plan.md` + steps/test/approve entries added. No code/schema/migration/route/test/runtime-config changes. |
+| DI-B1B2-A01 | Explicit authorization to implement B1/B2 only | PENDING | User must review docs and explicitly authorize B1/B2 implementation. |
+| DI-B1B2-A02 | B1/B2 implementation evidence | PENDING | Requires authorized implementation + static/contract/mock/restart/security/regression evidence; real OCR marked NOT VERIFIED unless real service/GPU exercised. |
+| DI-B1B2-P01 | B1/B2 sign-off | PENDING | After evidence review. |
+
+## Email Management MVP (chat-controllable) - Phase 1 gate (2026-12-14)
+
+- [x] Roadmap/checklist added in `Docs/implement.md` (no rule changes, no `Plan_Backend.md` change).
+- [x] Phase 1 scope only: mail/draft/task agent-tool parity + draft GET endpoint + agent runtime safe-tool allowlist. No new DB/queue/engine/agent runtime.
+- [x] `send_email` remains approval-gated (awaiting_review action only; no provider send in tests).
+- [x] No real email sent. No destructive git commands. Digital Document MVP unchanged.
+- [ ] Phase 2 pending: web UI (draft list/reopen/update, triage controls, create-task-from-email), chat-to-agent-tool E2E, Step 7 regression rerun, final sign-off.
+## Email MVP Final Verification (2026-12-14) - NOT SIGNED OFF
+- Code-level Phase 2 complete: draft reopen/edit in EmailSheet (update same draft via existing PATCH/save path, draftId included in email.send review action, approval review required; no auto-send). Web typecheck/build PASS. Vite parse error fixed.
+- Browser verification: NOT VERIFIED by automation/click-through. Only evidence: Vite dev (127.0.0.1:5173) HTTP 200. UI runtime blocked because 8787 is unrelated openmuse-standalone (401/404) and local Helm API/DB unavailable.
+- Email E2E: payload_api/email/test_email_management_e2e.mjs created (no real send) but NOT RUN (no safe Helm API+DB). Step 7 NOT RUN.
+- DB blocker (diagnosed, no changes): postgresql-x64-17 stopped; PG log shows interrupted recovery then PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status no server running; no 5432 listener. Do not start/modify DB config speculatively.
+- Approval/draftId trace: draftId carried in action data/review + agent tool; executor does not consume draftId or mutate draft state; approval remains mandatory and direct send remains blocked.
