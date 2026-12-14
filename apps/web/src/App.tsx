@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
+import { BadgeCheck, Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileSearch, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Mail, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
 import { useDevice } from './device';
@@ -34,15 +34,15 @@ const personalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
 
 const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[] = [
   { id: 're-overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 're-leads', label: 'Leads & Clients', icon: Users },
-  { id: 're-properties', label: 'Properties', icon: Building2 },
-  { id: 're-deals', label: 'Deals & Sales', icon: Handshake },
-  { id: 're-marketing', label: 'Marketing', icon: Megaphone },
+  { id: 're-leads', label: 'Project & Milestone Management', icon: CalendarCheck2 },
+  { id: 're-properties', label: 'Site Operations', icon: Building2 },
+  { id: 're-deals', label: 'Contractor & Workforce Coordination', icon: Users },
+  { id: 're-marketing', label: 'BOQ & Quantity Management', icon: FileStack },
+  { id: 're-calendar', label: 'Procurement & Materials', icon: ClipboardList },
+  { id: 're-team', label: 'Invoice & Work Verification', icon: BadgeCheck },
+  { id: 're-documents', label: 'Project Documents', icon: Book },
+  { id: 're-reports', label: 'Cost & Progress Reporting', icon: ChartColumnIncreasing },
   { id: 're-workflows', label: 'Workflows', icon: Workflow },
-  { id: 're-calendar', label: 'Calendar & Visits', icon: CalendarCheck2 },
-  { id: 're-team', label: 'Team & Partners', icon: BriefcaseBusiness },
-  { id: 're-documents', label: 'Documents', icon: FileStack },
-  { id: 're-reports', label: 'Reports & Finance', icon: ChartColumnIncreasing },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
@@ -66,105 +66,106 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
 }
 
 function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
+  return <SectionPanel title="Overview" body="Business overview and priorities for your construction and project operations workspace." items={[
+    'Active projects and milestone status',
+    'Site updates and inspection issues',
+    'Contractor commitments and overdue items',
+    'Material requests and procurement actions',
+    'Invoices and work verification pending approval',
+    'AI-generated project insights',
+    'Tasks requiring project manager attention',
   ]} />;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
+  return <SectionPanel title="Project & Milestone Management" body="Track projects, milestones, deadlines, and responsibilities." items={[
+    'Project records, scope, and contract details',
+    'Milestones and contractual deadlines',
+    'Project checklists and assignments',
+    'Progress against planned milestones',
+    'Delays and incomplete activities',
+    'Project manager approvals and follow-up',
   ]} />;
 }
 function RePropertiesScreen() {
-  return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
-    'Property inventory and listings',
-    'Location, pricing, size and amenities',
-    'Owner and agent information',
-    'Property photographs and documents',
-    'Availability and listing status',
-    'Buyer-property matching',
+  return <SectionPanel title="Site Operations" body="Coordinate site activity, inspections, and issue resolution." items={[
+    'Authorised site reports and photographs',
+    'Inspection observations and issues',
+    'Issue severity and project area categorization',
+    'Responsible person assignments',
+    'Corrective action deadlines',
+    'Resolution evidence and completion reports',
   ]} />;
 }
 function ReDealsScreen() {
-  return <SectionPanel title="Deals & Sales" body="Track opportunities from negotiation to close." items={[
-    'Deal pipeline',
-    'Buyer and seller negotiations',
-    'Offer preparation',
-    'Deal status tracking',
-    'Commission calculations',
-    'Transaction follow-ups',
+  return <SectionPanel title="Contractor & Workforce Coordination" body="Manage contractors, subcontractors, and work commitments." items={[
+    'Contractor records and documents',
+    'Assigned project responsibilities',
+    'Work commitments and milestone tracking',
+    'Overdue submissions and incomplete work',
+    'Contractor performance summaries',
+    'Project manager review requests',
   ]} />;
 }
 function ReMarketingScreen() {
-  return <SectionPanel title="Marketing" body="Create and manage property marketing with approval before publishing." items={[
-    'Property listing descriptions',
-    'Social media content',
-    'Marketing campaigns',
-    'Email and WhatsApp message drafts',
-    'Lead-generation campaigns',
-    'Campaign performance',
-  ]} />;
-}
-function ReWorkflowsScreen() {
-  return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
-    'New lead handling — capture, qualify and organize leads',
-    'Buyer-property matching — find suitable properties',
-    'Property listing — prepare content and publish after approval',
-    'Follow-up automation — prepare and schedule follow-ups',
-    'Property visit — coordinate availability and appointments',
-    'Market research — collect and summarize market information',
-    'Deal documentation — prepare document checklists and drafts',
-    'Weekly business report — compile activity and sales performance',
+  return <SectionPanel title="BOQ & Quantity Management" body="Verify quantities against approved BOQ and work records." items={[
+    'Approved Bill of Quantities',
+    'Item descriptions, units, and quantities',
+    'Contractor measurements and completion records',
+    'Reported vs approved quantity comparison',
+    'Excess, missing, or inconsistent quantities',
+    'Quantity discrepancy reports with references',
   ]} />;
 }
 function ReCalendarScreen() {
-  return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
-    'Property viewing appointments',
-    'Client meetings',
-    'Follow-up reminders',
-    'Agent availability',
-    'Appointment confirmations',
+  return <SectionPanel title="Procurement & Materials" body="Coordinate material requirements, suppliers, and deliveries." items={[
+    'Material requirements and stock checks',
+    'Supplier quotations and comparisons',
+    'Purchase request preparation',
+    'Approval and delivery tracking',
+    'Receipt verification',
+    'Project material record updates',
   ]} />;
 }
 function ReTeamScreen() {
-  return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
-    'Agents and employees',
-    'Property owners',
-    'Developers and brokers',
-    'Assigned responsibilities',
-    'Collaboration and approvals',
-    'Role-based access',
+  return <SectionPanel title="Invoice & Work Verification" body="Verify contractor invoices against approved work and rates." items={[
+    'Contractor invoices and work orders',
+    'Approved measurements and completion records',
+    'Claimed vs verified quantity checks',
+    'Configured rate and calculation checks',
+    'Unsupported charge and discrepancy flags',
+    'Authorised payment approval requests',
   ]} />;
 }
 function ReDocumentsScreen() {
-  return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
-    'Property documents',
-    'Agreements and contracts',
-    'Client documents',
-    'Marketing assets',
-    'Document extraction and summaries',
-    'Expiry and missing-document alerts',
+  return <SectionPanel title="Project Documents" body="Keep project drawings, contracts, and evidence organized." items={[
+    'Drawings, agreements, and project documents',
+    'Site photos and inspection evidence',
+    'BOQ and measurement records',
+    'Supplier and contractor documents',
+    'Document references and page links',
+    'Missing document alerts',
   ]} />;
 }
 function ReReportsScreen() {
-  return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
-    'Lead conversion',
-    'Sales pipeline',
-    'Revenue and commission',
-    'Marketing expenditure',
-    'Agent performance',
-    'Business expenses',
+  return <SectionPanel title="Cost & Progress Reporting" body="Compare planned vs actual cost and progress across projects." items={[
+    'Project budgets and approved expenses',
+    'Purchase, contractor, and invoice records',
+    'Planned vs recorded cost comparison',
+    'Planned vs reported progress comparison',
+    'Cost and schedule variances',
+    'Performance reports and corrective actions',
+  ]} />;
+}
+function ReWorkflowsScreen() {
+  return <SectionPanel title="Workflows" body="Reusable construction workflows that execute real work with approvals and control." items={[
+    'Project onboarding — collect records, milestones, and assignments',
+    'Project progress tracking — compare updates to planned milestones',
+    'BOQ & quantity verification — validate measurements and flag gaps',
+    'Contractor & subcontractor management — track commitments and reviews',
+    'Material & procurement coordination — request, approve, track delivery',
+    'Work completion & invoice verification — verify claims before payment',
+    'Site inspection & issue management — log issues and track closure',
+    'Project cost & progress reporting — report variances and actions',
   ]} />;
 }
 
@@ -174,7 +175,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
   return <div className="stack" style={{ gap: 16 }}>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
+      {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Construction & Project Operations' }] as const).map(m => {
         const selected = mode === m.id;
         return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
           {m.label}
@@ -182,8 +183,8 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
       })}
     </div>
     {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
+      <div style={{ fontWeight: 700 }}>Construction & Project Operations Workspace</div>
+      <div className="small" style={{ marginTop: 4 }}>Manage projects, site operations, contractors, procurement, and project costs. AI executes work across connected apps with your approvals.</div>
     </Card>}
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {tabs.map(t => {
@@ -216,22 +217,22 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and construction/project operations in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
   library: { title: 'Library', subtitle: 'Documents, files and saved artifacts.', Screen: FilesScreen },
   memory: { title: 'Identity', subtitle: 'Identity, personality and what your agent remembers.', Screen: MemoryScreen },
-  're-overview': { title: 'Overview', subtitle: 'Business overview and priorities.', Screen: ReOverviewScreen },
-  're-leads': { title: 'Leads & Clients', subtitle: 'Buyers, sellers and prospects.', Screen: ReLeadsScreen },
-  're-properties': { title: 'Properties', subtitle: 'Listings and inventory.', Screen: RePropertiesScreen },
-  're-deals': { title: 'Deals & Sales', subtitle: 'Opportunities and transactions.', Screen: ReDealsScreen },
-  're-marketing': { title: 'Marketing', subtitle: 'Campaigns and lead generation.', Screen: ReMarketingScreen },
-  're-workflows': { title: 'Workflows', subtitle: 'Automated business processes with approvals.', Screen: ReWorkflowsScreen },
-  're-calendar': { title: 'Calendar & Visits', subtitle: 'Meetings and property visits.', Screen: ReCalendarScreen },
-  're-team': { title: 'Team & Partners', subtitle: 'Agents, owners and collaborators.', Screen: ReTeamScreen },
-  're-documents': { title: 'Documents', subtitle: 'Contracts and property files.', Screen: ReDocumentsScreen },
-  're-reports': { title: 'Reports & Finance', subtitle: 'Revenue, pipeline and performance.', Screen: ReReportsScreen },
+  're-overview': { title: 'Overview', subtitle: 'Construction and project operations priorities.', Screen: ReOverviewScreen },
+  're-leads': { title: 'Project & Milestone Management', subtitle: 'Projects, milestones, and deadlines.', Screen: ReLeadsScreen },
+  're-properties': { title: 'Site Operations', subtitle: 'Site reports, inspections, and issues.', Screen: RePropertiesScreen },
+  're-deals': { title: 'Contractor & Workforce Coordination', subtitle: 'Contractors, assignments, and performance.', Screen: ReDealsScreen },
+  're-marketing': { title: 'BOQ & Quantity Management', subtitle: 'BOQ checks and quantity verification.', Screen: ReMarketingScreen },
+  're-workflows': { title: 'Workflows', subtitle: 'Construction workflows with approvals and control.', Screen: ReWorkflowsScreen },
+  're-calendar': { title: 'Procurement & Materials', subtitle: 'Materials, suppliers, and deliveries.', Screen: ReCalendarScreen },
+  're-team': { title: 'Invoice & Work Verification', subtitle: 'Invoice checks and payment approvals.', Screen: ReTeamScreen },
+  're-documents': { title: 'Project Documents', subtitle: 'Drawings, records, and evidence.', Screen: ReDocumentsScreen },
+  're-reports': { title: 'Cost & Progress Reporting', subtitle: 'Cost, progress, and variances.', Screen: ReReportsScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
