@@ -245,8 +245,8 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
     recipient_email: to.join(","),
     subject,
     body,
-    cc: cc.join(","),
-    bcc: bcc.join(","),
+    ...(cc.length ? { cc } : {}),
+    ...(bcc.length ? { bcc } : {}),
     is_html: /<\w+/.test(body),
   };
   // Best-effort metadata only; provider idempotency support is unknown and not relied on.

@@ -4,6 +4,7 @@ import { activityEntries, calendarEventsCache, connections, mailMessages } from 
 import { newId } from "../lib/ids.js";
 import { env } from "../config/env.js";
 import { composioConfigured, providerAuthConfigId } from "./connectors.js";
+import { AppError } from "../middleware/errors.js";
 
 async function composioExecute(userId: string, provider: "google-gmail" | "google-calendar", tool: string, args: Record<string, unknown>) {
   const key = env.COMPOSIO_API_KEY?.trim();
@@ -17,14 +18,26 @@ async function composioExecute(userId: string, provider: "google-gmail" | "googl
   const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key }, body: JSON.stringify(body) });
   const text = await res.text();
   let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 500) }; }
-  if (!res.ok || data?.successful === false || data?.error) throw new Error(data?.error?.message || data?.message || `Composio ${tool} failed (${res.status})`);
+  if (!res.ok || data?.successful === false || data?.error) {
+    const msg = data?.error?.message || data?.message || `Composio ${tool} failed (${res.status})`;
+    const slug = String(data?.error?.slug || data?.code || "");
+    if (slug === "TOOL_AUTH_BadConnectedAccountState" || slug === "ActionExecute_ConnectedAccountExpired" || ((res.status === 422 || res.status === 410) && /not in an active state|expired|inactive/i.test(String(msg)))) {
+      throw new AppError({
+        code: "connection_not_active",
+        message: `Gmail connection is not active (OAuth pending/expired/not completed). Reconnect Gmail and retry sync. ${msg}`,
+        status: 409,
+        retryable: true,
+        details: { provider, tool, status: res.status, slug: data?.error?.slug ?? data?.code ?? null, connectedAccountId: conn?.externalAccountId ?? null },
+      });
+    }
+    throw new Error(msg);
+  }
   return data;
 }
 
 export async function syncMailForUser(userId: string) {
   if (!composioConfigured() || !providerAuthConfigId("google-gmail")) throw new Error("Gmail connector is not configured");
-  let result: any;
-  try { result = await composioExecute(userId, "google-gmail", "GMAIL_FETCH_EMAILS", { max_results: 20 }); } catch { result = await composioExecute(userId, "google-gmail", "GMAIL_LIST_EMAILS", { max_results: 20 }); }
+  const result: any = await composioExecute(userId, "google-gmail", "GMAIL_FETCH_EMAILS", { max_results: 20 });
   const items = Array.isArray(result?.data?.messages) ? result.data.messages : Array.isArray(result?.data?.items) ? result.data.items : Array.isArray(result?.data) ? result.data : Array.isArray(result?.messages) ? result.messages : [];
   let count = 0;
   for (const m of items) {
