@@ -7,6 +7,29 @@
 > **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work.
 > **Workflow correction source (follow):** `Docs/workflow_correctoin.md`. Apply its workflow-architecture corrections only within existing workflow Steps 13-16 (no rebuild, no new steps). Keep React Flow as definition/view only; DB+worker deterministic runner executes; approvals pause/resume same run; no duplicate side effects.
 
+## Branch development model (Developement)
+- `Developement` is for independent core software development, independent of domain branches.
+- Domain branches (independent, can be developed separately):
+  - `Domain-Plan-01-Tax-Auditing-Workspace`
+  - `Domain-Plan-02-Education-Students-Workspace`
+  - `Domain-Plan-03-Job-Seekers-Career-Management-Workspace`
+  - `Domain-Plan-04-Person-Family-Workspace`
+  - `Domain-Plan-05-Personal-Finance-Administration-Workspace`
+  - `Domain-Plan-06-Real-Estate-AI-Operations-Workspace`
+  - `Domain-Plan-07-Small-Businesses-Professionals-Workspace`
+  - `Domain-Plan-08-Legal-Contract-Operations`
+  - `Domain-Plan-09-HR-Workforce-Operations`
+  - `Domain-Plan-10-Procurement-Supply-Chain-Operations`
+  - `Domain-Plan-11-Insurance-Claims-Administration`
+  - `Domain-Plan-12-Construction-Project-Operations`
+  - `Domain-Plan-13-Healthcare-Administration`
+  - `Domain-Plan-14-Logistics-Fleet-Operations`
+  - `Domain-Plan-15-Disability-Assistance-Digital-Accessibility`
+- `Developement` may push updates to domain branches fully or individually as needed.
+- Updates pushed from `Developement` are incremental additions to improve domain branches; they must not replace or change existing domain-branch work.
+- All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
+
+
 ## âœ… Step 4 - Ideas (Plan_Backend.md Â§4) â€” signed off (2026-12-06)
 - âœ… Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
 
