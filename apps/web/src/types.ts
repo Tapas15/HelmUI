@@ -1,7 +1,7 @@
 ﻿export type Section = 'chat' | 'activity' | 'workflow' | 'onesphere' | 'ideas' | 'goals' | 'library' | 'tasks' | 'memory' | 're-overview' | 're-leads' | 're-properties' | 're-deals' | 're-marketing' | 're-workflows' | 're-calendar' | 're-team' | 're-documents' | 're-reports' | 'computer' | 'apps' | 'mail' | 'calendar' | 'files' | 'connections' | 'today';
 export type WorkspaceMode = 'sample' | 'live';
 export interface Mail {
-  id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; date: string; unread: boolean; label: string; attachments: string[];
+  id: string; threadId: string; from: string; sender: string; to: string[]; subject: string; body: string; snippet?: string; date: string; unread: boolean; label: string; attachments: string[];
 }
 export interface CalendarEvent {
   id: string; calendarId: string; title: string; start: string; end: string; allDay: boolean; timeZone: string; location: string; description: string; attendees: string[];

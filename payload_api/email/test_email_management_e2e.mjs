@@ -27,9 +27,10 @@ function cookieFrom(setCookie) { const m = String(setCookie || "").match(/helm_s
   const mails = Array.isArray(list.json?.mail) ? list.json.mail : [];
   step("mail list", list.status === 200 && Array.isArray(list.json?.mail), { status: list.status, count: mails.length });
 
-  const search = await api("/v1/agent/tools/search_email/execute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input: { query: "the", limit: 5 } }) }, cookie);
-  const searchOut = search.json?.result?.output;
-  step("search_email tool", search.status === 200 && Array.isArray(searchOut?.messages), { status: search.status, count: (searchOut?.messages || []).length });
+  const search = await api("/v1/agent/tools/search_email/execute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input: { q: "the", limit: 5 } }) }, cookie);
+  const searchOut = search.json?.result?.output ?? search.json?.output;
+  const searchHits = Array.isArray(searchOut?.mail) ? searchOut.mail : Array.isArray(searchOut?.results) ? searchOut.results : Array.isArray(searchOut?.messages) ? searchOut.messages : [];
+  step("search_email tool", search.status === 200 && searchHits.length > 0, { status: search.status, count: searchHits.length });
 
   if (mails.length > 0) {
     const id = mails[0].id;
@@ -38,8 +39,10 @@ function cookieFrom(setCookie) { const m = String(setCookie || "").match(/helm_s
     const triage = await api(`/v1/mail/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ unread: !read.json?.mail?.unread, label: "inbox" }) }, cookie);
     step("triage mail patch", triage.status === 200 && typeof triage.json?.mail?.unread === "boolean", { status: triage.status, unread: triage.json?.mail?.unread });
     const task = await api("/v1/agent/tools/create_task/execute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input: { title: `Follow up: ${mails[0].subject || id}`, prompt: "Follow up", mailId: id } }) }, cookie);
-    const taskId = task.json?.result?.output?.task?.id;
-    step("create task from email", task.status === 200 && !!taskId, { status: task.status, taskId, mailId: task.json?.result?.output?.task?.mailId });
+    const taskOut = task.json?.result?.output ?? task.json?.output;
+    const runStatus = task.json?.result?.status ?? task.json?.status;
+    const taskId = taskOut?.task?.id;
+    step("create task from email", task.status === 200 && !!taskId && (runStatus === "completed" || runStatus === "running"), { status: task.status, taskId, runStatus, mailId: taskOut?.task?.mailId });
   } else {
     step("read mail (skipped - no mail)", true, { skipped: true });
     step("triage mail patch (skipped - no mail)", true, { skipped: true });

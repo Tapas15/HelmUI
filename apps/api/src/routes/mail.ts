@@ -66,15 +66,31 @@ async function composioExecute(userId: string, tool: string, args: Record<string
   return data;
 }
 
+function textValue(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (v == null) return "";
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(textValue).filter(Boolean).join(" ").trim();
+  if (typeof v === "object") {
+    const o = v as any;
+    for (const k of ["text", "body", "plain", "content", "message", "snippet", "preview", "value", "raw"]) {
+      const s = textValue(o[k]);
+      if (s && s !== "[object Object]") return s;
+    }
+    return "";
+  }
+  return "";
+}
+
 function mapGmailMessage(userId: string, m: any) {
   const id = String(m?.id || m?.messageId || m?.message_id || newId("mail"));
-  const fromRaw = String(m?.from || m?.sender || "");
+  const fromRaw = textValue(m?.from || m?.sender);
   const fromMatch = fromRaw.match(/^(.*)<([^>]+)>/);
-  const fromName = (m?.senderName || (fromMatch ? fromMatch[1].trim().replace(/^"|"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim();
-  const fromEmail = (m?.fromEmail || (fromMatch ? fromMatch[2].trim() : fromRaw)).trim();
-  const subject = String(m?.subject || "(no subject)");
-  const snippet = String(m?.snippet || m?.preview || "").slice(0, 500);
-  const bodyText = String(m?.body || m?.bodyText || m?.text || snippet);
+  const fromName = (textValue(m?.senderName) || (fromMatch ? fromMatch[1].trim().replace(/^"|"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim();
+  const fromEmail = (textValue(m?.fromEmail) || (fromMatch ? fromMatch[2].trim() : fromRaw)).trim();
+  const subject = textValue(m?.subject) || "(no subject)";
+  const snippet = (textValue(m?.snippet || m?.preview) || "").slice(0, 500);
+  const bodyText = textValue(m?.body || m?.bodyText || m?.text) || snippet;
   const received = m?.date || m?.internalDate || m?.timestamp;
   const receivedAt = received ? new Date(received) : new Date();
   return {

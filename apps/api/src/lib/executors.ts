@@ -14,7 +14,12 @@ export type ActionExecutionResult = {
 };
 
 function asString(v: unknown) { return typeof v === "string" ? v : ""; }
-function asStringArray(v: unknown) { return Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : (typeof v === "string" && v ? [v] : []); }
+function asStringArray(v: unknown) {
+  const raw = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
+  const out = raw.flatMap((x) => String(x).split(/[,;\n]/)).map((s) => s.trim()).filter(Boolean);
+  return [...new Set(out)];
+}
+function invalidEmail(v: string) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 function asObj(v: unknown): Record<string, unknown> { return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; }
 
 function pickProviderId(obj: unknown): string | null {
@@ -223,6 +228,10 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
   const bcc = asStringArray(d.bcc);
   if (!to.length || !subject) {
     return { status: "failed", result: "Email action missing required fields (to, subject).", metadata: { outcome: "failed", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "validation" } };
+  }
+  const bad = [...to, ...cc, ...bcc].filter(invalidEmail);
+  if (bad.length) {
+    return { status: "failed", result: `Email send blocked: invalid email address (${bad.join(", ")}).`, metadata: { outcome: "failed", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "invalid_email", invalid: bad.slice(0, 10) } };
   }
 
   // Atomic ownership marker before provider call. If another attempt already exists, never resend.

@@ -5,7 +5,7 @@ import { useStore } from './store';
 import { api, type ActionAuditDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { TaskDetail, NotificationsSheet } from './AgentScreens';
-import { fmtDate, fmtTime, statusLabel } from './utils';
+import { cleanText, fmtDate, fmtTime, statusLabel } from './utils';
 import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
@@ -72,11 +72,26 @@ function MailSheet() {
   const { detail, close, open, importAttachment, triageMail, createTaskFromEmail, notify } = useStore() as any;
   if (detail?.type !== 'mail') return null;
   const m = detail.mail;
-  return <Sheet title={m.subject} subtitle="1 message in this conversation" onClose={close}>
+  const subject = cleanText(m.subject) || '(No subject)';
+  const body = cleanText(m.body) || cleanText((m as any).snippet) || 'No message body available.';
+  return <Sheet title={subject} subtitle="1 message in this conversation" onClose={close}>
     <div className="stack">
-      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {(m.to||[]).join(', ')}</div><div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{(m.attachments||[]).map((a:any) => <div key={String(a)} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,String(a)); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
+      <Card>
+        <div className="between" style={{alignItems:'flex-start',gap:12}}>
+          <div style={{minWidth:0}}>
+            <div style={{fontWeight:600}}>{m.sender || m.from || 'Unknown sender'}</div>
+            <div className="small">{m.from || ''}</div>
+            <div className="small">To: {(m.to||[]).join(', ') || '—'}</div>
+            <div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div>
+          </div>
+          <div className="small" style={{textAlign:'right',flexShrink:0}}>{fmtDate(m.date)} - {fmtTime(m.date)}</div>
+        </div>
+        <div className="divider"/>
+        <div style={{whiteSpace:'pre-wrap',lineHeight:1.75,fontSize:14,color:'var(--text)'}}>{body}</div>
+        {(m.attachments||[]).map((a:any) => <div key={String(a)} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,String(a)); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}
+      </Card>
       <div className="row" style={{flexWrap:'wrap',gap:8}}>
-        <Btn primary icon={Mail} onClick={()=>open({type:'email', draft:{ to:[m.from], subject: m.subject.startsWith('Re:')?m.subject:`Re: ${m.subject}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }})}>Write a reply</Btn>
+        <Btn primary icon={Mail} onClick={()=>{ const subj = String(m.subject||''); open({type:'email', draft:{ to:m.from?[m.from]:[], subject: subj.startsWith('Re:')?subj:`Re: ${subj || '(no subject)'}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }}); }}>Write a reply</Btn>
         <Btn icon={Check} onClick={async ()=>{ try { await triageMail(m.id, { unread: !m.unread }); m.unread=!m.unread; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.unread ? 'Mark read' : 'Mark unread'}</Btn>
         <Btn icon={Folder} onClick={async ()=>{ try { const next=m.label==='archive'?'inbox':'archive'; await triageMail(m.id, { label: next }); m.label=next; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.label==='archive' ? 'Move to inbox' : 'Archive'}</Btn>
         <Btn icon={Plus} onClick={async ()=>{ try { const t = await createTaskFromEmail(m); open({type:'task', taskId: t.id }); } catch(e:any){ notify(`Task creation failed: ${e?.message||e}`); } }}>Create follow-up task</Btn>
