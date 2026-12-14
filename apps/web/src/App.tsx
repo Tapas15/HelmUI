@@ -42,11 +42,12 @@ const professionalTabs: { id: Section; label: string; icon: typeof Lightbulb }[]
   { id: 'ed-scholarships', label: 'Scholarships & Admissions', icon: GraduationCap },
   { id: 'ed-communication', label: 'Communication & Meetings', icon: MessagesSquare },
   { id: 'ed-progress', label: 'Progress Tracking', icon: ChartColumnIncreasing },
+  { id: 'ed-accessibility', label: 'Accessible Education', icon: BookHeart },
   { id: 'memory', label: 'Identity', icon: Brain },
 ];
 
 const personalSectionIds = new Set<Section>(['ideas', 'goals', 'tasks', 'library', 'memory']);
-const professionalSectionIds = new Set<Section>(['ed-overview', 'ed-study', 'ed-assignments', 'ed-research', 'ed-exams', 'ed-documents', 'ed-scholarships', 'ed-communication', 'ed-progress']);
+const professionalSectionIds = new Set<Section>(['ed-overview', 'ed-study', 'ed-assignments', 'ed-research', 'ed-exams', 'ed-documents', 'ed-scholarships', 'ed-communication', 'ed-progress', 'ed-accessibility']);
 const onesphereSectionIds = new Set<Section>(['onesphere', ...personalSectionIds, ...professionalSectionIds]);
 
 function SectionPanel({ title, body, items }: { title: string; body: string; items: string[] }) {
@@ -165,7 +166,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
   workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
-  onesphere: { title: 'OneSphere', subtitle: 'Personal and education work in one place.', Screen: () => null },
+  onesphere: { title: 'OneSphere', subtitle: 'Personal and education work in one place (includes accessible education).', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
   tasks: { title: 'Tasks', subtitle: 'Tasks, progress, and related work.', Screen: TasksScreen },
@@ -180,6 +181,7 @@ const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: 
   'ed-scholarships': { title: 'Scholarships & Admissions', subtitle: 'Opportunities and applications.', Screen: EdScholarshipsScreen },
   'ed-communication': { title: 'Communication & Meetings', subtitle: 'Academic email and follow-ups.', Screen: EdCommunicationScreen },
   'ed-progress': { title: 'Progress Tracking', subtitle: 'Course progress and reports.', Screen: EdProgressScreen },
+  'ed-accessibility': { title: 'Accessible Education', subtitle: 'Accessibility and inclusive learning support.', Screen: EdAccessibilityScreen },
   apps: { title: 'Apps', subtitle: 'Connections, capabilities and what your agent remembers.', Screen: AppsScreen },
   computer: { title: 'Computer', subtitle: 'Live desktop and session history.', Screen: ComputerScreen },
   mail: { title: 'Mail', subtitle: 'The conversations behind your work.', Screen: MailScreen },
