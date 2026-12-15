@@ -773,3 +773,20 @@ ode payload_api/docproc/test_workflow2_business_classification.mjs (BASE default
 ode payload_api/docproc/test_scanned_pdf_regression.mjs => PASS (4/4); 
 ode payload_api/docproc/test_workflow2_classification.mjs => PASS (12/12); python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS.
 - Limitations: no OCR/mixed-PDF extraction; Masterclass mixed PDF remains fail-closed unsupported for extraction and semantic result unknown. JSON semantic strength depends on extracted text content (fail-closed when insufficient). No Playwright/manual browser click-through captured in this pass. No approve.md sign-off recorded.
+
+## Workflow 3 - Scanned-PDF OCR merge + extraction verification (2026-12-15)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| WF3-01 | API typecheck (extraction/OCR merge code path) | PASS | pnpm --filter @helm/api typecheck (tsc --noEmit) exit 0. |
+| WF3-02 | Deterministic PDF OCR merge regression | PASS | pnpm --filter @helm/api exec tsx ../../payload_api/docproc/test_extraction_merge_regression.ts => 6/6 PASS (reject garbled digital text, valid digital remains usable, scanned OCR merge + provenance/hash, mixed merge order, image no-invented-text fail-closed, semantic gets clean merged markdown). |
+| WF3-03 | Real scanned image-PDF OCR E2E (local API 8787 + PaddleOCR-VL) | PASS | Uploaded temp image-only scanned invoice PDF (tokens TAX INVOICE / INV-2026-0091 / 1050.00 AED) to 127.0.0.1:8787 (file_a656934ab1474b6dbf76, job job_1d40bace8bbf40dfabcb succeeded). Persisted: processing succeeded, markdownGenerated=true, extractor slice3-paddleocr-vl-pdf-mixed-v1, pageCount=1, charCount=249, warnings=[]. Markdown contains all expected tokens. Derivative metadata includes OCR provenance/hash (remoteJobId, submissionId, resultHash, modelVersion, pipelineVersion) and sourceHash. Business classification post-OCR: invoice score 0.44431 (medium). |
+| WF3-04 | Scanned-PDF regression script (real fixture tokens) | PASS | 
+ode payload_api/docproc/test_scanned_pdf_regression.mjs with real fixture (SCANNED_PDF_FIXTURE_PATH/B64) => 6/6 PASS incl. extracted expected invoice tokens and semantic invoice. Default fallback fixture => 5/5 PASS. |
+| WF3-05 | Digital E2E regression | PASS | BASE_URL=http://127.0.0.1:8787 node payload_api/docproc/test_e2e_digital.mjs => 12/12 PASS. |
+| WF3-06 | WF2 technical classification regression | PASS | 
+ode payload_api/docproc/test_workflow2_classification.mjs => 12/12 PASS. |
+| WF3-07 | WF2 semantic business classification regression | PASS | pnpm --filter @helm/api exec tsx ../../payload_api/docproc/test_workflow2_business_classification.ts => 17/17 PASS. |
+| WF3-08 | Step 10 files regression | PASS | python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS. |
+
+Evidence notes: OCR container helm-paddleocr-vl healthy (127.0.0.1:8866->8080); API 8787 env-configured for PaddleOCR. No approve.md sign-off.

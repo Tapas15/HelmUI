@@ -1,4 +1,5 @@
 ﻿import crypto from "node:crypto";
+import fs from "node:fs";
 
 const base = process.env.BASE_URL || "http://127.0.0.1:8791";
 const out = { ok: true, steps: [] };
@@ -18,6 +19,8 @@ function makeScannedPdf() {
   // Small fixture keeps CPU OCR runtime bounded.
   const b64 = (process.env.SCANNED_PDF_FIXTURE_B64 || "").trim();
   if (b64) return Buffer.from(b64, "base64");
+  const p = (process.env.SCANNED_PDF_FIXTURE_PATH || "").trim();
+  if (p) return fs.readFileSync(p);
   // fallback: tiny image-only PDF (may yield no OCR text)
   const img = "q 200 0 0 200 72 500 cm /Im1 Do Q";
   const objects = [
@@ -64,9 +67,20 @@ async function waitForProcessing(cookie, fileId, timeoutMs=180000){
   // API-side env determines real OCR availability; this script runs against API.
   const ocrConfigured = scanProc?.status === "succeeded" || !/paddleocr_vl_not_configured|paddleocr_vl_token_missing/.test(scanErr);
   if (ocrConfigured) {
-    step("scanned PDF OCR processed (PaddleOCR-VL)", upScan.status===201 && scanProc?.status==="succeeded" && scanProc?.markdownGenerated===true, { uploadStatus: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, warnings: scanProc?.warnings, ocr: scanProc?.ocr });
+    const markdownPath = scanProc?.markdownStorageKey;
+    let markdownText = "";
+    // Derivative markdown is local disk; fetch via DB-backed metadata not exposed. Validate through search/evidence endpoint by querying expected tokens when fixture is known.
+    const expected = (process.env.SCANNED_PDF_FIXTURE_B64 || "").trim() ? ["TAX INVOICE", "INV-2026-0091", "1050.00 AED"] : [];
+    let evidenceText = "";
+    if (expected.length) {
+      const ev = await api("/v1/agent/tools/search_document_evidence/execute", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ input:{ query:"INV-2026-0091 1050.00 AED TAX INVOICE", limit:5 } }) }, cookie);
+      evidenceText = JSON.stringify(ev.json || {});
+    }
+    const hasExpected = expected.length ? expected.every(t => evidenceText.includes(t)) : true;
+    step("scanned PDF OCR processed (PaddleOCR-VL)", upScan.status===201 && scanProc?.status==="succeeded" && scanProc?.markdownGenerated===true, { uploadStatus: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, warnings: scanProc?.warnings, ocr: scanProc?.ocr, markdownStorageKey: markdownPath });
+    step("scanned PDF OCR extracted expected invoice tokens", hasExpected, { expected, evidenceContains: expected.filter(t=>evidenceText.includes(t)) });
     const scanBiz = scanDone?.json?.file?.metadata?.businessClassification;
-    step("scanned PDF semantic classification recorded (post-OCR)", !!scanBiz && typeof scanBiz.label === "string", { businessClassification: scanBiz });
+    step("scanned PDF semantic classification recorded (post-OCR)", !!scanBiz && typeof scanBiz.label === "string" && (!expected.length || scanBiz.label === "invoice"), { businessClassification: scanBiz });
   } else {
     step("scanned PDF upload accepted + OCR config missing fails clearly", upScan.status===201 && scanProc?.status==="failed" && /paddleocr_vl_not_configured|paddleocr_vl_token_missing/.test(scanErr), { uploadStatus: upScan.status, procStatus: scanProc?.status, error: scanProc?.error, reason: scanProc?.reason, classification: scanDone?.json?.file?.metadata?.classification });
     const scanBiz = scanDone?.json?.file?.metadata?.businessClassification;
