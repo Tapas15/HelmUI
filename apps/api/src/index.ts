@@ -5,11 +5,15 @@ import { logger } from "./lib/logger.js";
 import { closeDb } from "./db/client.js";
 import { ensureDevSeed } from "./db/bootstrap.js";
 import { runWorkerOnce } from "./lib/worker.js";
+import { DATA_PURGE_INTERVAL_MS, DATA_PURGE_ON_STARTUP, DATA_RETENTION_DAYS, purgeExpiredGeneratedData } from "./lib/data-retention.js";
 
 async function main() {
   if (env.DATABASE_URL) {
     await ensureDevSeed();
     logger.info("database seed ensured");
+    if (DATA_PURGE_ON_STARTUP) {
+      void purgeExpiredGeneratedData().catch((err) => logger.error({ err }, "startup data retention purge failed"));
+    }
   } else {
     logger.warn("DATABASE_URL not configured; Step 1 DB-backed endpoints will fail");
   }
@@ -29,6 +33,7 @@ async function main() {
   const workerId = `api-worker_${process.pid}`;
   const inlineWorker = process.env.INLINE_WORKER ? process.env.INLINE_WORKER !== "false" : env.NODE_ENV !== "production";
   let workerTimer: NodeJS.Timeout | null = null;
+  let retentionTimer: NodeJS.Timeout | null = null;
   const tickWorker = async () => {
     try {
       const r = await runWorkerOnce(workerId);
@@ -42,6 +47,12 @@ async function main() {
     void tickWorker();
     logger.info({ workerId }, "inline worker enabled");
   }
+  if (env.DATABASE_URL) {
+    retentionTimer = setInterval(() => {
+      void purgeExpiredGeneratedData().catch((err) => logger.error({ err }, "scheduled data retention purge failed"));
+    }, DATA_PURGE_INTERVAL_MS);
+    logger.info({ retentionDays: DATA_RETENTION_DAYS, intervalMs: DATA_PURGE_INTERVAL_MS, startupPurge: DATA_PURGE_ON_STARTUP }, "data retention enabled");
+  }
 
   server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, `[helm-api] listening on http://localhost:${env.PORT}`);
@@ -50,6 +61,7 @@ async function main() {
   const shutdown = async () => {
     logger.info("shutting down");
     if (workerTimer) clearInterval(workerTimer);
+    if (retentionTimer) clearInterval(retentionTimer);
     server.close();
     await closeDb().catch((err) => logger.error({ err }, "error closing db"));
     process.exit(0);

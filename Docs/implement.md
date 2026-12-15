@@ -7,6 +7,29 @@
 > **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work.
 > **Workflow correction source (follow):** `Docs/workflow_correctoin.md`. Apply its workflow-architecture corrections only within existing workflow Steps 13-16 (no rebuild, no new steps). Keep React Flow as definition/view only; DB+worker deterministic runner executes; approvals pause/resume same run; no duplicate side effects.
 
+## Branch development model (Developement)
+- `Developement` is for independent core software development, independent of domain branches.
+- Domain branches (independent, can be developed separately):
+  - `Domain-Plan-01-Tax-Auditing-Workspace`
+  - `Domain-Plan-02-Education-Students-Workspace`
+  - `Domain-Plan-03-Job-Seekers-Career-Management-Workspace`
+  - `Domain-Plan-04-Person-Family-Workspace`
+  - `Domain-Plan-05-Personal-Finance-Administration-Workspace`
+  - `Domain-Plan-06-Real-Estate-AI-Operations-Workspace`
+  - `Domain-Plan-07-Small-Businesses-Professionals-Workspace`
+  - `Domain-Plan-08-Legal-Contract-Operations`
+  - `Domain-Plan-09-HR-Workforce-Operations`
+  - `Domain-Plan-10-Procurement-Supply-Chain-Operations`
+  - `Domain-Plan-11-Insurance-Claims-Administration`
+  - `Domain-Plan-12-Construction-Project-Operations`
+  - `Domain-Plan-13-Healthcare-Administration`
+  - `Domain-Plan-14-Logistics-Fleet-Operations`
+  - `Domain-Plan-15-Disability-Assistance-Digital-Accessibility`
+- `Developement` may push updates to domain branches fully or individually as needed.
+- Updates pushed from `Developement` are incremental additions to improve domain branches; they must not replace or change existing domain-branch work.
+- All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
+
+
 ## âœ… Step 4 - Ideas (Plan_Backend.md Â§4) â€” signed off (2026-12-06)
 - âœ… Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
 
@@ -241,6 +264,158 @@
 - [x] Duplicate external side effects prevented/reconciled. (idempotency keys + Step 1/7 duplicate-delivery harness evidence; real external side-effect chaos gap accepted)
 - [x] Task cancellation stops further actions. (Step 2/7 cancel propagation PASS)
 
+## Workflow next steps (unified builder + execution workspace) — PLANNED / NOT STARTED (gate required)
+
+> Source: user request (2026-12-12, this session). Do not implement before Phase 1 audit + step docs/gates per `implement.md`. Preserve existing DB+worker, React Flow builder, Playbook registry, Workflow Run engine, autonomous agent runtime, approvals, recording APIs. No LangGraph/Temporal/new orchestration engine/new Playbook DB/duplicate registries. Do not execute React Flow nodes inside agent event visualization. No fabricated live events. Auto-record OFF by default; no auto-publish.
+
+- [x] **WU-S1 Shared Playbook provenance (2026-12-12, complete / signed off):** user aligned “implement WU-S1 only”. Added metadata-first provenance helper (`apps/api/src/lib/provenance.ts`) and normalized `provenance` DTO fields for playbooks/versions/workflow runs; manual create/version save stamps `origin=manual`; recording draft stamps `origin=recording` + recording/session refs; run-save/auto-run-save stamps `origin=run_save` + source run/playbook/version refs. Web Saved Playbooks list shows origin label. No engine behavior change, no schema/migration. Evidence: API tsc/build PASS, web typecheck PASS, provenance sanity script PASS. Physical sign-off: WU-S1-P01 PASS (user).
+- [x] **WU-S2 Unified execution workspace read model (2026-12-12, complete / user sign-off recorded):** user aligned “implement WU-S2 only” after WU-S1 sign-off. Added additive unified read model in `GET /v1/execution/runs` (`items[]` with distinct agent/workflow kinds, IDs, status, source, linked refs, playbook refs) while keeping existing `agentRuns/workflowRuns/routes` fields; workflow run DTO now exposes `linkedAgentRunId`; agent run DTO exposes `linkedWorkflowRunId`/`source`. Web Playbooks/Autonomous workspace shows unified run list/filter, linked-run navigation, refresh/detail, and start controls (agent run + selected Playbook run) using persisted endpoints; agent/workflow event streams remain separate. No new engine, no migrations, no WU-S3 node-status mapping. Evidence: API tsc PASS, web typecheck PASS, API build PASS; read-only `/v1/execution/runs` shape check PASS; Step 13 10/10 PASS; Step 14 32/32 PASS; Step 16 14/14 PASS. Physical UI sign-off: WU-S2-P01 PASS (user reported completion; specific checks not enumerated).
+- [x] **WU-S3 Live Playbook node-status visualization (2026-12-12, complete / user sign-off recorded):** user authorized "start WU-S3". Playbooks UI now overlays persisted workflow run state onto the real saved React Flow graph (node border/color + status/current marker) using `activeRun.stepRuns/stepStates` by step/node ID; timeline shows progress/current step and exposes step output/error/approval action evidence; selecting a run loads that run version graph; active run detail polls while non-terminal and existing SSE refresh remains. Editing graph still only saves playbook definition/version (no run-evidence mutation path added). No backend/schema/migration changes. Evidence: web typecheck PASS, API typecheck/build PASS, web build PASS, Step 13 smoke 10/10 PASS, Step 14 smoke 32/32 PASS, Step 16 smoke 14/14 PASS. Physical UI sign-off: WU-S3-P01 PASS (user reported "verified all good" for graph node-status mapping, live refresh/replay, persisted evidence after refresh, historical run evidence unchanged after edits).
+- [x] **WU-S4 Autonomous Chat -> Playbook generation (2026-12-12, complete / user sign-off recorded):** user authorized "sign off and go next WU-S4". Added deterministic chat-v1 fast path (`apps/api/src/routes/chat-v1.ts`) for explicit reusable workflow requests only (e.g. "create/make/build/generate/save ... workflow/playbook for/to/that ..."); it generates validated draft steps, saves Playbook + v1 draft before execution with `origin=autonomous_chat` + source chat refs, returns Playbooks/open/run actions, and blocks duplicates for same normalized request. Ordinary chat does not create playbooks. No auto-publish, no new engine. Evidence: API tsc/build PASS. Temp-API smoke (built dist, port 8799): ordinary chat created 0 playbooks; explicit request created draft playbook v1 (`api,list_tasks`,`api,list_goals`,`approval`) with autonomous_chat provenance; duplicate returned "already exists"; draft runnable via existing run engine (run queued). Step 16 regression 14/14 PASS on main API. Physical sign-off: WU-S4-P01 PASS (user-reported; agent did not observe specific checks).
+- [x] **WU-S5 Recording integration (2026-12-12, code complete / sign-off pending):** user authorized "go ahead" after WU-S4 sign-off. Changes: auto-record default OFF (`schema` default false, `isAutoWorkflowRecordingEnabled` reads pref default false, web store respects saved pref/toggle instead of forcing off, `/v1/me` preferences return actual pref). Recording remains explicit start/stop endpoints; manual draft generation stamps recording provenance on playbook+version (`origin=recording`, `sourceRecordingId`, createdBy). Auto-record finalize draft metadata also includes recording provenance fields. Workflow runs copy playbook/version provenance into run input so run DTO/workspace shows recording provenance; `/v1/execution/runs` items include provenance. No auto-publish, no new engine, no WU-S6. Evidence: API tsc PASS, web typecheck PASS, temp API smoke PASS (default pref false; explicit recording start/stop/draft -> draft playbook v1 `origin=recording` + sourceRecordingId; run via existing engine queued with recording provenance visible in workspace item/run DTO). Pending: WU-S5-P01 physical sign-off.
+
+## AEX — Unified Agent and Workflow Execution Visualization (planned, gated)
+
+> **Status (2026-12-13):** AEX-S1 COMPLETE (docs/planning only). No application source code, schema/migration, API behavior, worker/job, or test-file changes made. Existing Agent Execution Graph remains unchanged. **Only AEX-S2 is currently authorized for implementation** (after explicit "implement AEX-S2 only" alignment). AEX-S3..AEX-S7 are planned but NOT authorized.
+
+### 1. Objective
+Every Playbook execution must be visible inside the existing `Autonomous execution (read-only)` interface, regardless of whether the Playbook was created through:
+1. Manual React Flow Builder.
+2. Autonomous Chat.
+3. Desktop/Browser Recording.
+
+### 2. Non-negotiable architecture rules
+- Agent Runtime and Workflow Run Engine remain separate.
+- Agent Run IDs, cycles and events remain separate from Workflow Run IDs, step runs and events.
+- The UI selects which persisted execution to display. It must not merge execution identities or event histories.
+- The existing event-derived Agent Execution Graph must remain unchanged in appearance, behavior, data source, controls and read-only functionality.
+- Preserve its existing `Execution graph (from events)` label and `agentGraph` rendering path.
+- Do not replace React Flow, Temporal or either execution engine.
+- Do not introduce duplicate event infrastructure.
+- Do not fabricate progress, events, evidence or outcomes.
+- Workflow execution must load the exact saved Playbook version associated with the selected run using `playbookId` and `playbookVersion`.
+- Map persisted workflow step states/events to the correct saved node/step IDs.
+- Unmapped steps must appear in a separate `Unmapped execution events` section.
+- Historical runs must retain their original graph even after a Playbook is edited.
+
+### 3. Complete implementation roadmap
+
+**AEX-S1 — Architecture investigation and planning**  
+Status: COMPLETE.
+- Existing architecture inspected.
+- Agent and Workflow execution paths identified.
+- Safe implementation approach documented.
+- No source-code changes.
+
+**AEX-S2 — Execution selection and state foundation**  
+Status: COMPLETE (code, 2026-12-13) — AEX-S3 NOT authorized.
+- Added Agent Run / Workflow Run selection inside existing Autonomous execution interface (default Agent Run).
+- Preserved existing `agentGraph` useMemo + `Execution graph (from events)` rendering path unchanged; agent mode still renders same event-derived graph.
+- Added separate selected execution kind/ID state (`execKind`, `selectedWorkflowRunId`) without merging agent/workflow IDs/events.
+- Workflow Run selection loads persisted workflow run via existing `/v1/workflow-runs/:id` + existing workspace/run loaders; shows read-only workflow run details/step states placeholder (no workflow graph render yet).
+- Preserved history/navigation/linked-run refs (workspace selection, linked agent<->workflow buttons).
+- No backend, DB, schema, engine, polling/SSE infrastructure changes.
+- Evidence: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. No live UI/API physical verification (API 8787 not running).
+
+**AEX-S3 — Workflow Execution Canvas**  
+Status: COMPLETE (code, 2026-12-13) — AEX-S4 NOT authorized.
+- Workflow Run selection in Autonomous execution card renders saved Playbook version graph (`/v1/playbooks/:id/graph?version=`) for the exact run `playbookId + playbookVersion` (not latest).
+- Nodes/edges come from saved graph; step states overlaid by exact `stepId` match from persisted `stepRuns||stepStates`.
+- Read-only node selection shows step input/output/error/approval action/timestamps/evidence where present.
+- Unmapped persisted step runs/events are listed in separate "Unmapped execution events/steps" section (not attached to wrong node).
+- Missing graph/version/errors handled with explicit UI message; no fabricated nodes/status/output.
+- Agent graph path (`agentGraph` / Execution graph from events) unchanged. No backend/schema/engine/polling infrastructure changes.
+- Evidence: web `tsc --noEmit` PASS. No live UI/API run (API 8787 not running).
+- Load the selected Workflow Run.
+- Retrieve its exact saved Playbook version.
+- Render the original saved React Flow nodes and edges.
+- Preserve original dependencies and execution order.
+- Map actual persisted step states to the correct nodes.
+- Display Pending, Running, Waiting Approval, Succeeded, Failed, Skipped and other actual supported statuses.
+- Display actual inputs, outputs, errors, approval information, evidence and timestamps.
+- Display unmapped execution events separately.
+- Keep the canvas read-only.
+
+**AEX-S4 — Live execution and historical recovery**  
+Status: COMPLETE (code/static, 2026-12-13) — AEX-S5 NOT authorized.
+- Reused existing workflow SSE (`watchRun` -> `/v1/workflow-runs/:id/events`, server supports Last-Event-ID/reconnect) and existing 2s active-run polling; no new polling/SSE infrastructure.
+- Polling now also refreshes workspace list; terminal runs no longer keep an unnecessary SSE open; SSE `done` closes stream.
+- Selection recovery: persisted selected execution kind/run IDs/selected workflow step in localStorage (`helm.aex.selected`) and restored on mount via existing `openWorkflowRunById`/`loadAgentRun` (run detail carries exact `playbookVersion`; graph loads by that version).
+- Preserved selected workflow node state across refreshes/updates; avoided stale loadRun overwriting a different selected run.
+- Agent graph/agent run behavior and Recording Timeline unchanged.
+- Evidence: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. No live API/browser runtime verification (API 8787 not running).
+- Reuse existing SSE and polling.
+- Update nodes from persisted execution events.
+- Preserve selected node and graph state during refresh.
+- Support page refresh and browser restart.
+- Support running, completed, failed, cancelled and historical executions.
+- Avoid duplicate polling or event infrastructure.
+
+**AEX-S5 — Integrate all creation sources**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Manual Builder, Autonomous Chat and Desktop/Browser Recording all produce Playbook runs visible in the same Workflow Execution Canvas.
+- Preserve provenance.
+- Preserve Playbook version references.
+- Preserve recording timeline separately.
+- Do not create separate visualization implementations for each source.
+
+**AEX-S6 — Agent and Workflow relationship**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Agent Run visualization remains unchanged.
+- Support navigation between linked Agent Runs and Workflow Runs.
+- Preserve separate IDs, events, statuses and histories.
+- When an Agent Run invokes a Playbook, show the relationship without merging the two execution records.
+
+**AEX-S7 — Full regression and acceptance**  
+Status: PLANNED / NOT AUTHORIZED.
+- Verify Manual-created Playbook execution.
+- Verify Chat-created Playbook execution.
+- Verify Recording-created Playbook execution.
+- Verify successful execution.
+- Verify failed execution.
+- Verify approval pause and resume.
+- Verify retry history.
+- Verify historical Playbook version.
+- Verify live updates.
+- Verify refresh and restart recovery.
+- Verify Agent graph preservation.
+- Verify linked Agent and Workflow Runs.
+- Verify no fabricated events or incorrect node mapping.
+
+### 4. Mandatory implementation gates (every AEX slice)
+1. Inspect the existing code and relevant callers.
+2. Document the intended changes and affected files.
+3. Check alignment with the locked implementation rules.
+4. Obtain explicit authorization for that slice.
+5. Implement only the authorized slice.
+6. Run relevant tests, typechecks and builds.
+7. Record actual evidence and any failures.
+8. Update the relevant documentation.
+9. Report completed work, skipped tests, limitations and risks.
+10. STOP and wait for explicit authorization before starting the next slice.
+
+Do not interpret approval of the overall roadmap as permission to implement every slice.
+
+### 5. Current authorization
+- AEX-S1: complete.
+- AEX-S2: authorized as the next coding slice (implementation still requires explicit "implement AEX-S2 only" alignment).
+- AEX-S3 through AEX-S7: planned but not yet authorized.
+
+### 6. AEX-S1 audit evidence (code-inspected, no live UI/API execution)
+- Agent graph (must remain unchanged): `apps/web/src/PlaybooksScreen.tsx` `agentGraph` useMemo builds nodes/edges only from `agentEvents`/`agentCycles` (~407-461); panel label `Execution graph (from events)` (~734); read-only ReactFlow (~743-747); data from `/v1/agent/runs` + `/v1/agent/runs/:id` (`routes/agent.ts`, `lib/agent-runtime.ts`).
+- Workflow/playbook data already exists: `/v1/playbooks/:id/graph?version=` (`routes/playbooks.ts`) returns saved nodes/edges by step order/dependsOn; `/v1/workflow-runs/:id` returns run + `stepRuns`/`stepStates` (`routes/workflow-runs.ts`, `lib/workflow-runs.ts`); `/v1/workflow-runs/:id/events` SSE; `/v1/execution/runs` unified read model (`routes/execution.ts`) returns distinct agent/workflow items + linked refs.
+- Current UI gap: unified workspace list can select workflow run, but workflow is rendered in builder/runs timeline overlay (`baseGraph` + `activeRun`) and **not** inside the Autonomous execution card. Autonomous execution card always renders `agentGraph` only.
+- No git proof of prior agent-graph data-path removal; recent commits `f5b1bae` (introduced panel), `c7069e5` (visual/layout only), `1f60cbd` (workspace/delete-agent-run additions) keep agent graph event-derived.
+
+### 7. Proposed smallest backward-compatible architecture (for AEX-S2/S3 planning)
+- No new backend engine, no DB/schema migration, no merged event model.
+- AEX-S2: frontend-only selection/state foundation in `PlaybooksScreen.tsx`; default agent; keep `agentGraph` path unchanged.
+- AEX-S3: workflow selected => load saved Playbook graph for `activeRun.playbookId + activeRun.playbookVersion`, overlay persisted `stepRuns/stepStates` by step/node ID in a read-only graph inside same card; unmapped steps shown separately. Reuse existing workflow polling/SSE.
+- Exact likely files: `apps/web/src/PlaybooksScreen.tsx` (primary), maybe `apps/web/src/api.ts` type-only; no planned backend/schema changes.
+
+### 8. Definition of completion
+AEX is complete only when all three Playbook creation sources can execute through the existing Workflow Run Engine and display their actual saved graph, persisted step states, execution events, approvals and evidence inside the existing Autonomous execution interface, while the original Agent Execution Graph remains unchanged.
+
 ## Planned (post-Step-16 extension) - Skills + Helm Safety Sentinel (NOT STARTED, do not implement before step docs/gates)
 
 > Scope: add Helm-owned skills (instruction packages) and Helm Safety Sentinel (scan before install/enable/load). Additive only. Do not touch `Plan_Backend.md` rules. No arbitrary script/binary execution from skills. Skills grant no permissions/tools and cannot bypass owner-scope or Step 3 approvals. Desktop/agent-desktop remains session-scoped.
@@ -302,3 +477,110 @@
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS.
 - [x] User approved Step 7 closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
 
+
+## Workflow build guardrails (upcoming workflows)
+- Performance: fast/smooth/low-latency execution for every workflow; no lag in chat/execution/charting windows. Flag latency hotspots during build and report them with mitigation options.
+- Rust-oriented hot paths: prefer Rust/WASM/sidecar for CPU-heavy charting/parsing/processing windows where it materially reduces latency; keep interfaces additive and fallback-safe.
+- Low token usage: minimize prompt/context/tool payload per task; avoid loading full documents into LLM context; prefer bounded retrieval/structured state.
+- Token visibility: display token usage consumed per task/run/step in execution charts/UI when work executes (input/output/total when available; mark unknowns explicitly).
+- Live interactive execution: show real backend work in progress (step-by-step status/events/logs/evidence) via existing SSE/job/run streams and CopilotKit or equivalent UI; no fake progress.
+
+
+## Email Management MVP (chat-controllable) - FINISHED (marked by user request, 2026-12-15)
+
+> Scope: one usable Email Management workflow using existing Helm architecture. Digital Document MVP frozen. No new DB/queues/agent runtimes/orchestration engines. No real email sends. Docs/Plan_Backend.md untouched. Do not claim unverified actions as complete.
+> Status note: marked finished by explicit user request on 2026-12-15; recorded runtime E2E/Step 7/DB/browser verification gaps remain in Docs/test.md and Docs/approve.md.
+
+### Existing capabilities to reuse
+- [x] Gmail connect/sync/read: pps/api/src/routes/connections.ts, pps/api/src/routes/mail.ts, pps/api/src/lib/sync-jobs.ts, mail_messages/mail_drafts.
+- [x] Agent tools: search_email, 
+ead_email, draft_email, approval-gated send_email (pps/api/src/routes/agent-tools.ts).
+- [x] Approval/send safety: pproval-policy.ts (email.send high-risk), executors.ts (idempotent, no resend on unknown, provider message ID, delivery unconfirmed).
+- [x] Tasks infra: pps/api/src/routes/tasks.ts + task events/activity.
+- [x] UI/store: Mail screen/detail/compose/review + store wiring.
+
+### Missing functionality (MVP checklist)
+- [x] Draft management: list drafts, reopen draft, update existing draft (API + UI). Evidence: `GET /v1/mail/drafts/:id` + draft list/patch routes present; `payload_api/email/test_email_management_e2e.mjs` PASS on `http://127.0.0.1:8787` (create/reopen/update same draft, list contains updated same draft once). UI wired in Mail/EmailSheet/store (browser click-through not re-recorded this pass).
+- [x] Email triage: read/unread + label/archive controls in UI and agent tool. Evidence: mail PATCH route + `triage_email` tool present; E2E PASS (read mail, triage mail patch unread/label). UI controls present (browser click-through not re-recorded this pass).
+- [x] Email -> task follow-up: create task from email with mailId/threadId/subject evidence (UI + agent tool). Evidence: `create_task` tool present; E2E PASS (`create task from email`, task created with mailId).
+- [x] Chat-controllable agent tool parity (existing agent runtime): `list_mail`, `list_drafts`, `get_draft`, `update_draft`, `triage_email`, `create_task` (bounded, owner-scoped). Evidence: registered in `apps/api/src/routes/agent-tools.ts`; E2E exercised tool endpoints (`search_email`, `create_task`) and mail/draft flows PASS.
+- [x] End-to-end chat-to-agent-tool test: sync/list/search/read/triage/draft-reopen/create-task/propose email.send awaiting_review; verify no send/delivery events. Evidence: `BASE_URL=http://127.0.0.1:8787 node payload_api/email/test_email_management_e2e.mjs` => 15/15 PASS (2026-12-15).
+- [x] Docs evidence updated (steps.md, test.md; approve.md left unchanged/no sign-off).
+
+### Exact implementation sequence
+- [x] 1. Update roadmap/docs gate.
+- [x] 2. API: add GET /v1/mail/drafts/:id (reopen); keep existing list/create/patch; no schema change.
+- [x] 3. Agent tools: add `list_mail`, `list_drafts`, `get_draft`, `update_draft`, `triage_email`, `create_task`; allow safe read-only tools in agent runtime.
+- [x] 4. Web: drafts tab real list/reopen/update, triage controls, create-task-from-email; minimal store/api/types.
+- [x] 5. Tests: Step 7 regression + new Email E2E (chat-to-agent-tool path), no real send.
+- [x] 6. Record evidence in steps.md/test.md/implement.md; approve.md unchanged (no sign-off).
+
+### Files expected to change
+- [x] Docs/implement.md, Docs/steps.md, Docs/test.md (approve.md unchanged/no sign-off)
+- [x] apps/api/src/routes/mail.ts
+- [x] apps/api/src/routes/agent-tools.ts
+- [x] apps/api/src/lib/agent-runtime.ts
+- [x] apps/web/src/api.ts, apps/web/src/store.tsx, apps/web/src/Screens.tsx, apps/web/src/Details.tsx, apps/web/src/types.ts (as needed)
+- [x] payload_api/email/test_email_management_e2e.mjs
+
+### Acceptance criteria
+- [x] EWF-1/EWF-2 intact; Step 7 passes. Evidence: `python payload_api/step7/test_step7.py --base-url http://localhost:8787` => 6/6 PASS (2026-12-15).
+- [x] Drafts listed/reopened/updated.
+- [x] Email triaged read/unread/label/archive.
+- [x] Follow-up task created from email with mailId/threadId/subject context.
+- [x] Chat/agent tools perform workflow; email.send approval-gated; action awaits review; no provider send/delivery events. Evidence: Email E2E PASS (direct send blocked 409 approval_required; action awaiting_review; no execution; no send/delivery side-effect audit events).
+- [x] Digital Document MVP unchanged. Evidence: `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS (2026-12-15).
+
+### Testing requirements
+- [x] `python payload_api/step7/test_step7.py --base-url http://localhost:8787` => 6/6 PASS (2026-12-15).
+- [x] `node payload_api/email/test_email_management_e2e.mjs` (BASE_URL=http://127.0.0.1:8787) => 15/15 PASS (2026-12-15).
+- [x] Evidence recorded (this file + test.md/steps.md). No real email send.
+
+### Deferred
+- [ ] Bulk ops, advanced threading, sync pagination/delta, UI redesign, draft deletion (unless required), real Gmail send proof, background auto-triage.
+## Digital Document Workflow 1 — Intake & Upload (2026-12-15, authorized)
+- Status: code-complete for Workflow 1 scope; runtime E2E/regressions PASS on isolated rebuilt API (8791) + isolated Docker PG; normal 8787 runtime not restarted (stale tsx process) so 8787 path not re-verified.
+- Implemented (smallest complete): repaired broken `apps/web/src/Screens.tsx` FilesScreen JSX and completed upload UI using existing `POST /v1/files/upload` (no new route). Supports digital PDF/TXT/MD/JSON only (client allowlist + ext/mime guard). Shows upload state and file processing states (`queued/processing/succeeded/failed`) plus meaningful errors (including scanned-PDF unsupported reason). `Details.tsx` FileSheet shows processing status/error. `store.tsx` maps `metadata.processing`; `types.ts` adds `Artifact.processing`.
+- Preserved: existing file list/detail/delete/move/fill flows, existing document-processing pipeline/evidence search, owner isolation, no OCR/PaddleOCR, migration 0023 untouched, no DOCX/XLSX, no `Plan_Backend.md`/`approve.md` sign-off.
+- Evidence: web typecheck/build PASS; API typecheck/build PASS; `payload_api/docproc/test_e2e_digital.mjs` PASS on 8791; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS on 8791; Step 10 17/17 PASS on 8791. Manual browser click-through pending.
+## Workflow 1 status (final verification pass, 2026-12-15)
+- Code: upload UI repaired (`apps/web/src/Screens.tsx`), processing states/errors shown, FileSheet status shown (`apps/web/src/Details.tsx`), upload uses existing `/v1/files/upload` (`apps/web/src/store.tsx`), bounded Files refresh added (poll `/v1/files` every 2s only while queued/processing files exist; max 20 attempts; safe catch; stops on terminal/unmount). No new worker/polling service/orchestration.
+- Runtime: stale 8787 API (missing `document.process` handler) safely restarted via normal `pnpm --filter @helm/api dev` after no running/queued jobs observed. Normal 8787 E2E+scanned regression+Step 10 PASS.
+- Evidence: see Docs/test.md DDM1-F01..F09 / DDM1-V* and Docs/steps.md 2026-12-15 entries.
+- Not signed off: Docs/approve.md unchanged; manual browser sign-off still required.
+## Workflow 2 - Document Classification (2026-12-15, SIGNED OFF)
+- Status: SIGNED OFF by explicit user request in chat (2026-12-15). See `Docs/approve.md` `DDM-WF2-SIGNOFF`.
+- Reused existing `detectDocument()` and existing `metadata.detection`/classification metadata; no redetect API/UI, no classification history, no DB/migration, no detector version/timestamp fields, no OCR/migration 0023 activation.
+- Web: Files cards/detail show classification label, confidence, reasons/signal, and unsupported/uncertain notes. DOCX/XLSX wording is "detected only; extraction not supported in this slice" (not marked supported extraction).
+- API (minimal independent fix): filled-copy now computes detection from copied bytes and stores neutral processing metadata (`not_processed`, `filled_copy_not_processed`) to avoid stale copied processing state; fill behavior/response unchanged otherwise.
+- Tests: Workflow 2 classification script PASS 12/12; Workflow 1 docproc E2E PASS 12/12; scanned regression PASS 4/4; Step 10 17/17 PASS; web/api typecheck+build PASS.
+- Caveat: cross-user isolation cannot be proven via dev-session (same local user identity); route-level owner scoping/unauth/unknown-file checks pass. Automated Playwright evidence (not human click-through). No Workflow 3 implementation started.
+
+## Workflow 2 Reopen � Business document type classification (docs aligned, revised; implementation NOT STARTED)
+- Requested 2026-12-15 by user: reopen WF2 only. Target=business document type (invoice/bank statement/GST return/ITR/balance sheet/ledger/audit report; not file format). Runtime=Node.js. Method=`all-MiniLM-L6-v2` embeddings + cosine similarity vs reference descriptions; no extension/manual rules. Fallback=`Unknown` on insufficient confidence/text extraction failure/model unavailable; never guess; no OCR.
+- Revised plan (per user instruction): (1) chunk long documents (no silent truncation) and aggregate chunk-level semantic evidence; (2) no invented confidence thresholds � validate on labelled examples, measure accuracy/false classifications/confusion, then select/document decision rule (fail closed to `Unknown` if insufficient evidence); (3) tests expanded to realistic/similar/confusable/ambiguous-multi-doc/unrelated/same-type-across-formats cases; (4) strict separation preserved between WF2 technical file detection and additive semantic business-document classification.
+- Plan recorded in `Docs/steps.md` and evidence gate in `Docs/test.md`. Existing WF2 signed-off detection/processing behavior must remain untouched.
+- Awaiting explicit user approval to start coding. No code/schema/deps/tests changed yet for this addendum.
+
+## Workflow 2 Reopen � semantic business-classification persistence fix (verified, not signed off) (2026-12-15 10:52:17 +05:30)
+- Fixed: detectAndEnqueueDocumentProcessing() now persists additive usinessClassification for supported and unsupported/scanned/image paths (fail-closed unknown + reason). markDocumentProcessingFailed/Succeeded() merge additive file metadata atomically (ileMetadata) so classification/detection survive status updates. 	oPublicFile() exposes top-level detection and usinessClassification (matches web store). Fill-copy recomputes semantic classification from copied bytes/text via classifyForDetection(); no stale copy.
+- Evidence: DB rows show scanned PDF has unknown 	ext_unavailable_scanned_pdf + failed scanned_pdf_not_supported_slice_2; digital PDF has invoice + succeeded. API persistence test 26/26 PASS. WF2 semantic validation 17/17 PASS. Regressions PASS: digital E2E, scanned regression, WF2 technical classification, Step 10 (17/17). Typecheck/build PASS (API+web).
+- Limits/not done: no OCR/WF3; mixed/scanned extraction still blocked by design; no Playwright/manual browser click-through; no approve.md sign-off.
+
+## Workflow 3 (Information Extraction) � scanned-PDF OCR merge fix verified (2026-12-15, signed off)
+- Fixed (committed 423de3b): `extractDigitalPdfToMarkdown()` rejects binary/control-garbage �digital� text (`isUsableDigitalPageText`); PDF OCR merge selects OCR text for invalid digital pages and preserves page order/provenance/hash/warnings (`page_*_ocr_preferred_over_invalid_digital`). Mixed/scanned routing uses usability (not char-count-only). Deterministic regression: `payload_api/docproc/test_extraction_merge_regression.ts` 6/6 PASS.
+- Verified on running local API 8787 (PaddleOCR-VL healthy, env-configured): real scanned image-PDF fixture (`scanned_invoice_small.pdf`, image-only, expected tokens) uploaded => processing `succeeded`, `markdownGenerated=true`, extractor `slice3-paddleocr-vl-pdf-mixed-v1`, markdown contains `TAX INVOICE`/`INV-2026-0091`/`1050.00 AED`; persisted derivative has OCR `resultHash`+`remoteJobId`+`submissionId`+`modelVersion`+`pipelineVersion` and `sourceHash`; semantic business classification `invoice` (score 0.44431). `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS with real fixture token assertions (6/6) and default fallback PASS (5/5).
+- Regressions PASS (2026-12-15): API typecheck PASS; digital E2E `payload_api/docproc/test_e2e_digital.mjs` PASS (12/12, BASE_URL 8787); scanned regression PASS; WF2 technical `test_workflow2_classification.mjs` PASS (12/12); WF2 semantic `test_workflow2_business_classification.ts` PASS (17/17); Step 10 `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS (17/17).
+- Status: **Signed off** by explicit user request (2026-12-15), recorded in `Docs/approve.md` (DDM-WF3-SIGNOFF). Remaining workflows after WF3: WF4 search/retrieval, WF5�10 per `Docs/workflow_correctoin.md` (not started/verified).
+
+## Workflow 4 - Document Search & Retrieval (BASIC) � signed off (2026-12-15)
+- Scope: owner-scoped basic search over processed markdown derivatives (ile_derivatives kind=markdown, succeeded). Added shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score; agent tool search_document_evidence reuses helper. Basic Files UI search input/cards in pps/web/src/Screens.tsx.
+- Evidence: pnpm --filter @helm/api typecheck PASS; pnpm --filter @helm/web typecheck PASS; 
+ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+process, search hit with sourceRef/sourceHash/snippet, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
+- Status: **Signed off** by explicit user request (2026-12-15), recorded in Docs/approve.md (DDM-WF4-SIGNOFF). Caveat: no manual browser click-through; cross-user isolation limited by dev-session same-user model (route/DB owner-scope enforced). Next: WF5 Document Comparison (not started; requires step-doc alignment/gate before implementation).
+
+
+## Workflow 5 - Document Comparison (BASIC) — verified (2026-12-15, pending sign-off)
+- Scope: owner-scoped deterministic comparison of two processed markdown derivatives. Added `apps/api/src/lib/document-compare.ts`; `POST /v1/files/compare` (`leftFileId`,`rightFileId`,`maxChanges`) returns diff summary + sourceHash provenance + changed lines. Files UI adds basic compare card (left/right selectors + result).
+- Evidence: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web typecheck` PASS; `node payload_api/docproc/test_workflow5_compare.mjs` PASS (8/8: auth 401, compare result with changed summary+sourceHash+changes, same-file 400, missing file 404). Regressions PASS: WF4 search 8/8, Step 10 17/17.
+- Status: implemented/verified (automated). Not signed off. WF6 next per priority list (after sign-off).
