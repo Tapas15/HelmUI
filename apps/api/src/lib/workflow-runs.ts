@@ -679,7 +679,7 @@ export async function processWorkflowRun(runId: string, workerId: string) {
       } else if (act && act.status === "executing" && act.kind === "email.send") {
         // Crash recovery: stale executing email.send with no receipt and an attempt marker => outcome_unknown (no resend).
         const ageMs = Date.now() - new Date((act as any).updatedAt || (act as any).createdAt || Date.now()).getTime();
-        const { getEmailSendAttemptStarted, getEmailSendReceipt } = await import("../lib/executors.js");
+        const { getEmailSendAttemptStarted, getEmailSendReceipt, EMAIL_SEND_EXECUTION_LEASE_MS } = await import("../lib/executors.js");
         const receipt = await getEmailSendReceipt(act.id);
         if (receipt?.providerMessageId) {
           await getDb().update(actions).set({ status: "succeeded", updatedAt: new Date(), result: `Email accepted by provider (delivery not confirmed). Provider message ID: ${String((receipt as any).providerMessageId)}.`, error: null } as any).where(and(eq(actions.id, act.id), eq(actions.status, "executing")));
@@ -694,24 +694,30 @@ export async function processWorkflowRun(runId: string, workerId: string) {
           } else {
             return { ok: true, skipped: true, status: "waiting_approval" };
           }
-        } else if (ageMs > 120_000 && await getEmailSendAttemptStarted(act.id)) {
-          const msg = "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required.";
-          await getDb().update(actions).set({ status: "outcome_unknown", updatedAt: new Date(), result: msg, error: null } as any).where(and(eq(actions.id, act.id), eq(actions.status, "executing")));
-          const [freshAct] = await db.select().from(actions).where(eq(actions.id, act.id)).limit(1);
-          const status = (freshAct?.status as string) || "outcome_unknown";
-          if (status === "outcome_unknown") {
-            const nextStates = mergeStepStates(states, waiting.id, { status: "failed", finishedAt: waiting.finishedAt || nowIso(), error: msg, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: "outcome_unknown" }, actionId: act.id });
-            await persistRun(runRow.id, runRow.userId, nextStates, { status: "failed", error: msg, finishedAt: new Date(), currentStepId: waiting.id });
-            await appendRunEvent(runRow.id, runRow.userId, "step.failed", { actionId: act.id, reason: "stale_executing_attempt_without_receipt", recovered: true }, waiting.id);
-            await appendRunEvent(runRow.id, runRow.userId, "run.failed", { error: msg, stepId: waiting.id, recovered: true });
-            return { ok: false, status: "failed", error: msg };
-          }
-          return { ok: true, skipped: true, status: "waiting_approval" };
         } else {
+          const started = await getEmailSendAttemptStarted(act.id);
+          const leaseExpired = ageMs > (EMAIL_SEND_EXECUTION_LEASE_MS || 120_000);
+          if (leaseExpired) {
+            const msg = started
+              ? "Previous email send attempt was interrupted or ambiguous before a provider receipt was persisted. No automatic resend was attempted. Delivery not confirmed; reconciliation required."
+              : "Previous email send execution was interrupted before provider attempt evidence was recorded. No automatic resend was attempted. Delivery not confirmed; reconciliation required.";
+            // Atomic: only reconcile if still executing and lease is still expired in DB.
+            const staleBefore = new Date(Date.now() - (EMAIL_SEND_EXECUTION_LEASE_MS || 120_000));
+            const [reconciled] = await getDb().update(actions).set({ status: "outcome_unknown", updatedAt: new Date(), result: msg, error: null } as any)
+              .where(and(eq(actions.id, act.id), eq(actions.status, "executing"), lt((actions as any).updatedAt, staleBefore)))
+              .returning();
+            if (reconciled) {
+              const nextStates = mergeStepStates(states, waiting.id, { status: "failed", finishedAt: waiting.finishedAt || nowIso(), error: msg, output: { ...(asObj(waiting.output)), approvalActionId: act.id, actionId: act.id, actionStatus: "outcome_unknown" }, actionId: act.id });
+              await persistRun(runRow.id, runRow.userId, nextStates, { status: "failed", error: msg, finishedAt: new Date(), currentStepId: waiting.id });
+              await appendRunEvent(runRow.id, runRow.userId, "step.failed", { actionId: act.id, reason: started ? "stale_executing_attempt_without_receipt" : "stale_executing_without_attempt_marker", recovered: true }, waiting.id);
+              await appendRunEvent(runRow.id, runRow.userId, "run.failed", { error: msg, stepId: waiting.id, recovered: true });
+              return { ok: false, status: "failed", error: msg };
+            }
+          }
+          // Active owner lease fresh or CAS lost: do not interfere.
+          await patchRun(runRow.id, { status: "waiting_approval", currentStepId: waiting.id, error: null } as any);
           return { ok: true, skipped: true, status: "waiting_approval" };
         }
-      } else {
-        return { ok: true, skipped: true, status: "waiting_approval" };
       }
     } else {
       return { ok: true, skipped: true, status: "waiting_approval" };

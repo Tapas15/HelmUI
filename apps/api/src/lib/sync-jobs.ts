@@ -4,6 +4,7 @@ import { activityEntries, calendarEventsCache, connections, mailMessages } from 
 import { newId } from "../lib/ids.js";
 import { env } from "../config/env.js";
 import { composioConfigured, providerAuthConfigId } from "./connectors.js";
+import { AppError } from "../middleware/errors.js";
 
 async function composioExecute(userId: string, provider: "google-gmail" | "google-calendar", tool: string, args: Record<string, unknown>) {
   const key = env.COMPOSIO_API_KEY?.trim();
@@ -17,30 +18,69 @@ async function composioExecute(userId: string, provider: "google-gmail" | "googl
   const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key }, body: JSON.stringify(body) });
   const text = await res.text();
   let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 500) }; }
-  if (!res.ok || data?.successful === false || data?.error) throw new Error(data?.error?.message || data?.message || `Composio ${tool} failed (${res.status})`);
+  if (!res.ok || data?.successful === false || data?.error) {
+    const msg = data?.error?.message || data?.message || `Composio ${tool} failed (${res.status})`;
+    const slug = String(data?.error?.slug || data?.code || "");
+    if (slug === "TOOL_AUTH_BadConnectedAccountState" || slug === "ActionExecute_ConnectedAccountExpired" || ((res.status === 422 || res.status === 410) && /not in an active state|expired|inactive/i.test(String(msg)))) {
+      throw new AppError({
+        code: "connection_not_active",
+        message: `Gmail connection is not active (OAuth pending/expired/not completed). Reconnect Gmail and retry sync. ${msg}`,
+        status: 409,
+        retryable: true,
+        details: { provider, tool, status: res.status, slug: data?.error?.slug ?? data?.code ?? null, connectedAccountId: conn?.externalAccountId ?? null },
+      });
+    }
+    throw new Error(msg);
+  }
   return data;
 }
 
 export async function syncMailForUser(userId: string) {
   if (!composioConfigured() || !providerAuthConfigId("google-gmail")) throw new Error("Gmail connector is not configured");
-  let result: any;
-  try { result = await composioExecute(userId, "google-gmail", "GMAIL_FETCH_EMAILS", { max_results: 20 }); } catch { result = await composioExecute(userId, "google-gmail", "GMAIL_LIST_EMAILS", { max_results: 20 }); }
+  const result: any = await composioExecute(userId, "google-gmail", "GMAIL_FETCH_EMAILS", { max_results: 20 });
   const items = Array.isArray(result?.data?.messages) ? result.data.messages : Array.isArray(result?.data?.items) ? result.data.items : Array.isArray(result?.data) ? result.data : Array.isArray(result?.messages) ? result.messages : [];
   let count = 0;
+  const textValue = (v: unknown): string => {
+    if (typeof v === "string") return v;
+    if (v == null) return "";
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (Array.isArray(v)) return v.map(textValue).filter(Boolean).join(" ").trim();
+    if (typeof v === "object") {
+      const o = v as any;
+      for (const k of ["text", "body", "plain", "content", "message", "snippet", "preview", "value", "raw"]) {
+        const s = textValue(o[k]);
+        if (s && s !== "[object Object]") return s;
+      }
+      return "";
+    }
+    return "";
+  };
   for (const m of items) {
     const id = String(m?.id || m?.messageId || m?.message_id || "");
     if (!id) continue;
-    const fromRaw = String(m?.from || m?.sender || "");
+    const fromRaw = textValue(m?.from || m?.sender);
     const match = fromRaw.match(/^(.*)<([^>]+)>/);
     const received = m?.date || m?.internalDate || m?.timestamp;
     const receivedAt = received ? new Date(received) : new Date();
-    await getDb().insert(mailMessages).values({
+    const snippet = (textValue(m?.snippet || m?.preview) || "").slice(0, 500);
+    const row = {
       id: newId("mail"), userId, provider: "gmail", providerMessageId: id, threadId: String(m?.threadId || m?.thread_id || id),
-      fromEmail: (m?.fromEmail || (match ? match[2].trim() : fromRaw)).trim(), fromName: (m?.senderName || (match ? match[1].trim().replace(/^"|"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim(),
-      toJson: Array.isArray(m?.to) ? m.to : (typeof m?.to === "string" && m.to ? [m.to] : []), subject: String(m?.subject || "(no subject)"), snippet: String(m?.snippet || m?.preview || "").slice(0, 500), bodyText: String(m?.body || m?.bodyText || m?.text || m?.snippet || ""), bodyHtml: String(m?.bodyHtml || m?.html || ""),
+      fromEmail: (textValue(m?.fromEmail) || (match ? match[2].trim() : fromRaw)).trim() || "unknown@example.com",
+      fromName: (textValue(m?.senderName) || (match ? match[1].trim().replace(/^\"|\"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim(),
+      toJson: Array.isArray(m?.to) ? m.to : (typeof m?.to === "string" && m.to ? [m.to] : []),
+      subject: textValue(m?.subject) || "(no subject)",
+      snippet,
+      bodyText: textValue(m?.body || m?.bodyText || m?.text) || snippet,
+      bodyHtml: typeof m?.bodyHtml === "string" ? m.bodyHtml : typeof m?.html === "string" ? m.html : "",
       label: Array.isArray(m?.labelIds) && m.labelIds.includes("DRAFT") ? "drafts" : "inbox", unread: Array.isArray(m?.labelIds) ? m.labelIds.includes("UNREAD") : !!m?.unread,
       hasAttachments: !!(m?.hasAttachments || (Array.isArray(m?.attachments) && m.attachments.length)), attachments: Array.isArray(m?.attachments) ? m.attachments : [], raw: (m && typeof m === "object") ? m : {}, receivedAt: isNaN(receivedAt.getTime()) ? new Date() : receivedAt, createdAt: new Date(), updatedAt: new Date(),
-    } as any).onConflictDoNothing();
+    } as any;
+    const [existing] = await getDb().select({ id: mailMessages.id }).from(mailMessages).where(and(eq(mailMessages.userId, userId), eq(mailMessages.provider, "gmail"), eq(mailMessages.providerMessageId, id))).limit(1);
+    if (existing) {
+      await getDb().update(mailMessages).set({ ...row, id: existing.id, createdAt: undefined }).where(eq(mailMessages.id, existing.id));
+    } else {
+      await getDb().insert(mailMessages).values(row).onConflictDoNothing();
+    }
     count++;
   }
   await getDb().insert(activityEntries).values({ id: newId("act"), userId, title: "Mail synced", detail: `Fetched ${count} message(s) from Gmail connector.`, status: "info", actionId: null, taskId: null, metadata: { count, provider: "gmail", kind: "mail.sync" } } as any);
