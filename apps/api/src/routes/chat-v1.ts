@@ -19,6 +19,7 @@ import { chatResponseCacheGet, chatResponseCacheKey, chatResponseCacheSet } from
 import { and as and2, desc as desc2, eq as eq2, ilike } from "drizzle-orm";
 import { playbookVersions, playbooks } from "../db/schema.js";
 import { startWorkflowRun, getOwnedRun, runDto, getOwnedPlaybook } from "../lib/workflow-runs.js";
+import { withProvenance, provenanceDto } from "../lib/provenance.js";
 
 export const chatV1Router = Router();
 
@@ -410,6 +411,76 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
       }
     };
 
+    const isExplicitPlaybookGenerationRequest = (prompt: string): string | null => {
+      const raw = prompt.trim();
+      if (!raw || raw.length > 300) return null;
+      // Explicit reusable workflow intent only. Ordinary "create X" / questions are excluded.
+      const patterns: RegExp[] = [
+        /^(?:create|make|build|generate|save)\s+(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?:for|to|that)\s+(.+)$/i,
+        /^(?:turn|convert)\s+(?:this|that)\s+into\s+(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
+        /^(?:save|make)\s+this\s+(?:as\s+)?(?:a\s+)?(?:reusable\s+)?(?:workflow\s+playbook|playbook\s+workflow|workflow|playbook)\s*(?::|-)?\s*(.*)$/i,
+      ];
+      for (const re of patterns) {
+        const m = raw.match(re);
+        if (m) return (m[1] || raw).trim().slice(0, 160) || raw.slice(0, 160);
+      }
+      return null;
+    };
+
+    const inferDraftStepsFromPrompt = (goal: string) => {
+      const g = goal.toLowerCase();
+      const steps: any[] = [];
+      let n = 1;
+      const add = (step: any) => steps.push({ id: `step_${n++}`, ...step });
+      if (/(goal|goals)/.test(g)) add({ kind: 'api', title: 'List goals', inputs: { tool: 'list_goals', input: {} } });
+      if (/(task|tasks)/.test(g)) add({ kind: 'api', title: 'List tasks', inputs: { tool: 'list_tasks', input: {} } });
+      if (/(email|mail|inbox)/.test(g)) add({ kind: 'api', title: 'Search email', inputs: { tool: 'search_email', input: { q: goal.slice(0, 80) } } });
+      if (/(calendar|event|meeting|schedule)/.test(g)) add({ kind: 'api', title: 'Propose calendar event (approval required)', inputs: { tool: 'propose_event', input: { title: goal.slice(0, 80) } }, requiresApproval: true });
+      if (!steps.length) {
+        add({ kind: 'api', title: 'Collect context (list tasks)', inputs: { tool: 'list_tasks', input: {} } });
+        add({ kind: 'api', title: 'Collect context (list goals)', inputs: { tool: 'list_goals', input: {} } });
+      }
+      add({ kind: 'approval', title: 'Review outcome before reuse', requiresApproval: true, inputs: { reason: `Review draft workflow result for: ${goal.slice(0, 120)}` } });
+      return steps.slice(0, 8);
+    };
+
+    const tryPlaybookGenerationFastPath = async (): Promise<{ handled: boolean; text?: string }> => {
+      const raw = body.prompt.trim();
+      const goal = isExplicitPlaybookGenerationRequest(raw);
+      if (!goal) return { handled: false };
+
+      const norm = (v:string)=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+      const goalNorm = norm(goal);
+      const existing = await getDb().select().from(playbooks).where(eq(playbooks.userId, userId)).orderBy(desc(playbooks.updatedAt)).limit(200);
+      const dup = existing.find((p:any) => {
+        const meta = (p.metadata && typeof p.metadata === 'object') ? p.metadata as any : {};
+        const sameOrigin = meta.origin === 'autonomous_chat';
+        const sameGoal = norm(String(meta.sourcePrompt || meta.goal || '')) === goalNorm;
+        const sameName = norm(String(p.name || '')) === norm(`Workflow: ${goal}`);
+        return sameOrigin && (sameGoal || sameName);
+      });
+      if (dup) {
+        await pushCard({ type: 'ui', card: { kind: 'buttons', title: `Draft playbook already exists: ${dup.name}`, buttons: [{ id: 'open-workflows', label: 'Open Playbooks', variant: 'primary', openSection: 'workflow' }, { id: 'run-existing', label: 'Run existing', prompt: `run ${dup.name}` }] } });
+        return { handled: true, text: `Reusable draft already exists for this request: "${dup.name}" (v${dup.latestVersion || 1}). Open Playbooks to edit/run it instead of creating a duplicate.` };
+      }
+
+      const now = new Date();
+      const playbookId = newId('pb');
+      const name = `Workflow: ${goal}`.slice(0, 120);
+      const description = `Draft generated from explicit chat request. Review before run/publish.`;
+      const steps = inferDraftStepsFromPrompt(goal);
+      const metaBase = { origin: 'autonomous_chat', createdBy: userId, sourceChatThreadId: body.threadId, sourceMessageId: promptMessageId, sourcePrompt: raw.slice(0, 1000) };
+      const pbMeta = withProvenance({ ...metaBase, generatedFromChat: true, goal }, { origin: 'autonomous_chat', createdBy: userId, sourceChatThreadId: body.threadId, sourceMessageId: promptMessageId });
+      const verMeta = withProvenance({ ...metaBase, generatedFromChat: true, goal, draft: true }, { origin: 'autonomous_chat', createdBy: userId, sourceChatThreadId: body.threadId, sourceMessageId: promptMessageId, sourcePlaybookId: playbookId, sourceVersion: 1 });
+      await getDb().insert(playbooks).values({ id: playbookId, userId, name, description, status: 'active', latestVersion: 1, metadata: pbMeta, createdAt: now, updatedAt: now } as any);
+      await getDb().insert(playbookVersions).values({ id: newId('pbv'), playbookId, userId, version: 1, name, description, status: 'draft', steps, metadata: verMeta, createdAt: now } as any);
+      cacheDel(playbookCacheKey(userId));
+
+      await pushCard({ type: 'ui', card: { kind: 'table', title: 'Draft playbook generated (not executed)', columns: ['Field', 'Value'], rows: [['Playbook', name], ['Version', 'v1 (draft)'], ['Origin', 'autonomous_chat'], ['Steps', String(steps.length)], ['Mode', 'explicit request only']] } });
+      await pushCard({ type: 'ui', card: { kind: 'buttons', title: 'Next actions', buttons: [{ id: 'open-workflows', label: 'Open Playbooks', variant: 'primary', openSection: 'workflow' }, { id: 'run-draft', label: 'Run draft', prompt: `run ${name}` }] } });
+      return { handled: true, text: `Created draft playbook "${name}" (v1, origin=autonomous_chat) from your explicit request. It was saved before execution. Open Playbooks to review/edit it, then run when ready.` };
+    };
+
     const tryPlaybookFastPath = async (): Promise<{ handled: boolean; text?: string; done?: boolean }> => {
       const raw = body.prompt.trim();
       const m = raw.match(/^(?:run|execute|playbook|run playbook|execute playbook)\s*[:\-]?\s+(.+)$/i);
@@ -507,6 +578,27 @@ chatV1Router.post("/runs", requireAuth, validateBody(runSchema), async (req, res
         res.setHeader("Cache-Control", "no-cache");
         res.setHeader("Connection", "keep-alive");
         emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        emit("message.delta", { runId, assistantMessageId, delta: text });
+        await finalize("succeeded", text);
+        emit("message.completed", { runId, assistantMessageId, text, cards });
+        emit("run.completed", { runId, status: "succeeded" });
+        return res.end();
+      }
+      await finalize("succeeded", text);
+      return res.status(201).json({ run: { id: runId, status: "succeeded", threadId: body.threadId, assistantMessageId }, message: { id: assistantMessageId, role: "assistant", text, cards } });
+    }
+
+    const generatedPlaybook = await tryPlaybookGenerationFastPath();
+    if (generatedPlaybook.handled) {
+      const text = generatedPlaybook.text || "Done.";
+      full = text;
+      if (wantsStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        emit("run.started", { runId, threadId: body.threadId, assistantMessageId });
+        // emit card events for any cards pushed before headers (buffered in DB/memory already; send now)
+        for (const card of cards) emit("message.card", { runId, assistantMessageId, card });
         emit("message.delta", { runId, assistantMessageId, delta: text });
         await finalize("succeeded", text);
         emit("message.completed", { runId, assistantMessageId, text, cards });

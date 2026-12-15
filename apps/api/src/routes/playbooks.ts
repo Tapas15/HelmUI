@@ -7,10 +7,24 @@ import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { cacheDel, cacheGet, cacheSet, playbookCacheKey } from "../lib/playbook-cache.js";
+import { provenanceDto, withProvenance } from "../lib/provenance.js";
 
 export const playbooksRouter = Router();
 
-const stepKindSchema = z.enum(["desktop", "browser", "api", "script", "file", "condition", "approval"]);
+const stepKindSchema = z.enum(["desktop", "browser", "api", "script", "file", "condition", "approval", "email_send"]);
+const emailStepInputSchema = z.object({
+  to: z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]).optional(),
+  recipient: z.string().trim().min(1).optional(),
+  recipients: z.array(z.string().trim().min(1)).min(1).optional(),
+  cc: z.union([z.string().trim(), z.array(z.string().trim())]).optional(),
+  bcc: z.union([z.string().trim(), z.array(z.string().trim())]).optional(),
+  subject: z.string().trim().min(1).max(500).optional(),
+  body: z.string().max(20000).optional(),
+  text: z.string().max(20000).optional(),
+  draftId: z.string().trim().min(1).optional(),
+  mailDraftId: z.string().trim().min(1).optional(),
+}).passthrough();
+
 const stepSchema = z.object({
   id: z.string().trim().min(1).max(64).optional(),
   kind: stepKindSchema,
@@ -21,7 +35,17 @@ const stepSchema = z.object({
   errorPolicy: z.enum(["fail", "continue", "retry"]).optional().default("fail"),
   requiresApproval: z.boolean().optional().default(false),
   evidence: z.array(z.record(z.unknown())).optional().default([]),
-}).strict();
+}).strict().superRefine((step, ctx) => {
+  if (step.kind !== "email_send") return;
+  const input = emailStepInputSchema.parse(step.inputs || {});
+  const to = normalizeStringList(input.to ?? input.recipient ?? input.recipients);
+  const subject = String(input.subject || "").trim();
+  const body = String(input.body || input.text || "").trim();
+  const draftId = String(input.draftId || input.mailDraftId || "").trim();
+  if (!draftId && (!to.length || !subject || !body)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "email_send requires draftId or to+subject+body" });
+  }
+});
 
 const createPlaybookSchema = z.object({
   name: z.string().trim().min(1).max(240),
@@ -42,6 +66,12 @@ const createVersionSchema = z.object({
   steps: z.array(stepSchema).min(1).max(100),
 }).strict();
 
+function normalizeStringList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((x) => String(x || "").trim()).filter(Boolean);
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  return [];
+}
+
 function stepDto(s: any, i: number) {
   return {
     id: typeof s?.id === "string" && s.id ? s.id : `step_${i + 1}`,
@@ -59,6 +89,7 @@ function stepDto(s: any, i: number) {
 
 function versionDto(row: typeof playbookVersions.$inferSelect) {
   const steps = Array.isArray(row.steps) ? row.steps : [];
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {};
   return {
     id: row.id,
     playbookId: row.playbookId,
@@ -67,19 +98,22 @@ function versionDto(row: typeof playbookVersions.$inferSelect) {
     description: row.description || "",
     status: row.status,
     steps: steps.map((s, i) => stepDto(s, i)),
-    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
+    metadata,
+    provenance: provenanceDto(metadata),
     createdAt: row.createdAt.toISOString(),
   };
 }
 
 function playbookDto(row: typeof playbooks.$inferSelect, latest?: typeof playbookVersions.$inferSelect | null) {
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {};
   return {
     id: row.id,
     name: row.name,
     description: row.description || "",
     status: row.status,
     latestVersion: row.latestVersion,
-    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {},
+    metadata,
+    provenance: provenanceDto(metadata),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     latest: latest ? versionDto(latest) : null,
@@ -116,10 +150,12 @@ playbooksRouter.post("/", requireAuth, validateBody(createPlaybookSchema), async
     const id = newId("pb");
     const steps = body.steps.map((s, i) => stepDto({ ...s, id: s.id || newId("pbs") }, i));
     const versionNum = steps.length ? 1 : 0;
-    await getDb().insert(playbooks).values({ id, userId, name: body.name, description: body.description || "", status: "active", latestVersion: versionNum, metadata: {}, createdAt: now, updatedAt: now });
+    const pbMeta = withProvenance({}, { origin: "manual", createdBy: userId });
+    const verMeta = withProvenance({}, { origin: "manual", createdBy: userId });
+    await getDb().insert(playbooks).values({ id, userId, name: body.name, description: body.description || "", status: "active", latestVersion: versionNum, metadata: pbMeta, createdAt: now, updatedAt: now });
     let ver: typeof playbookVersions.$inferSelect | null = null;
     if (steps.length) {
-      const v = { id: newId("pbv"), playbookId: id, userId, version: 1, name: body.name, description: body.description || "", status: "draft" as const, steps, metadata: {}, createdAt: now };
+      const v = { id: newId("pbv"), playbookId: id, userId, version: 1, name: body.name, description: body.description || "", status: "draft" as const, steps, metadata: verMeta, createdAt: now };
       await getDb().insert(playbookVersions).values(v);
       ver = v as any;
     }
@@ -186,7 +222,9 @@ playbooksRouter.post("/:id/versions", requireAuth, validateBody(createVersionSch
     const now = new Date();
     const version = pb.latestVersion + 1;
     const steps = body.steps.map((s, i) => stepDto({ ...s, id: s.id || newId("pbs") }, i));
-    const row = { id: newId("pbv"), playbookId: pb.id, userId, version, name: body.name || pb.name, description: body.description ?? pb.description ?? "", status: body.status || "draft", steps, metadata: {}, createdAt: now };
+    const pbMeta = withProvenance(pb.metadata, { origin: (pb.metadata as any)?.origin || "manual", createdBy: (pb.metadata as any)?.createdBy || userId });
+    const verMeta = withProvenance({}, { origin: (pbMeta as any).origin || "manual", createdBy: userId, sourcePlaybookId: pb.id, sourceVersion: pb.latestVersion || null });
+    const row = { id: newId("pbv"), playbookId: pb.id, userId, version, name: body.name || pb.name, description: body.description ?? pb.description ?? "", status: body.status || "draft", steps, metadata: verMeta, createdAt: now };
     await getDb().insert(playbookVersions).values(row as any);
     await getDb().update(playbooks).set({ latestVersion: version, updatedAt: now, name: body.name || pb.name, description: body.description ?? pb.description }).where(and(eq(playbooks.id, pb.id), eq(playbooks.userId, userId)));
     cacheDel(playbookCacheKey(userId));
