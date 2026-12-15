@@ -8,6 +8,7 @@ import { refreshIdeasForUser } from "./ideas.js";
 import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
 import { processWorkflowRun } from "./workflow-runs.js";
 import { processAgentRun } from "./agent-runtime.js";
+import { processDocumentJob } from "./document-processing.js";
 
 type Handler = (job: any) => Promise<Record<string, unknown> | void>;
 
@@ -19,7 +20,9 @@ async function handleActionExecute(job: any): Promise<Record<string, unknown>> {
   if (!action) throw new Error("action not found for job");
   if (["succeeded", "denied", "cancelled", "expired"].includes(action.status)) return { skipped: true, status: action.status };
   if (action.status === "outcome_unknown" || action.status === "executing") return { skipped: true, status: action.status, reason: "outcome_unknown_or_inflight_requires_reconciliation" };
-  const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId);
+  // EWF-1 safety: email.send has exactly one execution owner (approve path). Never resend from worker.
+  if (action.kind === "email.send") return { skipped: true, status: action.status, reason: "email_send_worker_execution_disabled" };
+  const out = await executeApprovedAction({ id: action.id, kind: action.kind, data: (action.data ?? {}) as Record<string, unknown>, title: action.title }, userId, { idempotencyKey: `action:${action.id}:execute` });
   const now = new Date();
   await getDb().update(actions).set({ status: out.status, result: out.result, error: out.status === "failed" ? out.result : null, updatedAt: now, decidedAt: action.decidedAt ?? now }).where(eq(actions.id, action.id));
   await getDb().insert(actionAudits).values({ id: newId("aa"), actionId: action.id, userId, event: `job.${out.status}`, idempotencyKey: `job:${job.id}`, requestHash: action.hash, detail: { jobId: job.id, ...(out.metadata || {}) } } as any).onConflictDoNothing();
@@ -55,6 +58,15 @@ async function handleAgentRun(job: any): Promise<Record<string, unknown>> {
   return (out || { ok: true }) as any;
 }
 
+async function handleDocumentProcess(job: any): Promise<Record<string, unknown>> {
+  const userId = String(job.userId || "");
+  const fileId = String(job.payload?.fileId || "");
+  const derivativeId = job.payload?.derivativeId ? String(job.payload.derivativeId) : undefined;
+  if (!userId || !fileId) throw new Error("job missing userId/fileId");
+  const out = await processDocumentJob({ userId, fileId, derivativeId, jobId: String(job.id) });
+  return (out || { ok: true }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
@@ -65,6 +77,7 @@ const handlers: Record<string, Handler> = {
   "ideas.refresh": handleIdeasRefresh,
   "workflow.run": handleWorkflowRun,
   "agent.run": handleAgentRun,
+  "document.process": handleDocumentProcess,
 };
 
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
@@ -92,4 +105,5 @@ export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
     clearInterval(hb);
   }
 }
+
 

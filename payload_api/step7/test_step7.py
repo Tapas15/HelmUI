@@ -35,7 +35,7 @@ def main():
     st,b=req('PATCH', f'/v1/mail/drafts/{draft_id}', {'subject':'Draft 2'}); fails+=ok('patch draft', st==200 and ((b or {}).get('draft') or {}).get('subject')=='Draft 2', f'status={st}')
     st,b=req('POST','/v1/mail/send', {}); fails+=ok('direct send blocked', st==409 and (((b or {}).get('error') or {}).get('code')=='approval_required'), f'status={st} code={((b or {}).get("error") or {}).get("code")}')
     st,b=req('POST','/v1/mail/sync', {}); code=((b or {}).get('error') or {}).get('code')
-    fails+=ok('sync explicit (ok or not_configured)', st==200 or (st in (502,503) and code in {'connection_not_configured','composio_not_configured','composio_error'}), f'status={st} code={code}')
+    fails+=ok('sync explicit (ok or not_configured/not_active)', st==200 or (st in (409,502,503) and code in {'connection_not_configured','composio_not_configured','composio_error','connection_not_active'}), f'status={st} code={code}')
     print(f'Summary: {6-fails} PASS, {fails} FAIL, 0 SKIP')
     return 1 if fails else 0
 

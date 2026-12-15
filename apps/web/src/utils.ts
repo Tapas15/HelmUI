@@ -11,6 +11,25 @@ export function fmtTime(value: string, timeZone?: string) {
   const d = new Date(value); return Number.isNaN(d.getTime()) ? value : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone });
 }
 export function fmtDateTime(value: string) { return `${fmtDate(value, { year: 'numeric', month: 'short', day: 'numeric' })} - ${fmtTime(value)}`; }
+export function cleanText(value: unknown) {
+  if (typeof value === 'string') {
+    const v = value.trim();
+    if (!v || v === '[object Object]') return '';
+    return v;
+  }
+  if (value == null) return '';
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(cleanText).filter(Boolean).join(' ').trim();
+  if (typeof value === 'object') {
+    const o = value as any;
+    for (const k of ['text','body','plain','content','message','snippet','preview','value']) {
+      const s = cleanText(o[k]);
+      if (s) return s;
+    }
+    return '';
+  }
+  return '';
+}
 export function relativeDate(value: string) {
   const t = Date.parse(value); if (!Number.isFinite(t)) return value; const diff = Date.now() - t; if (diff < -60000) return fmtDate(value); const e = Math.max(0, diff);
   if (e < 60000) return 'Just now'; if (e < 3600000) return `${Math.floor(e / 60000)}m ago`; if (e < 86400000) return `${Math.floor(e / 3600000)}h ago`; return fmtDate(value);
