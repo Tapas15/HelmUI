@@ -1,4 +1,4 @@
-﻿import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
@@ -8,7 +8,9 @@ import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPub
 import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
-import { detectAndEnqueueDocumentProcessing } from "../lib/document-processing.js";
+import { detectAndEnqueueDocumentProcessing, classifyForDetection } from "../lib/document-processing.js";
+import { detectDocument, detectionSummary } from "../lib/document-detection.js";
+import { classifyBusinessDocumentText, businessClassificationUnavailable } from "../lib/business-document-classifier.js";
 
 export const filesRouter = Router();
 
@@ -131,9 +133,6 @@ filesRouter.get("/:id/content", async (req, res, next) => {
     const uid = typeof req.query.uid === "string" ? req.query.uid : undefined;
     let userId: string | null = null;
     // auth path
-    const authHeader = req.headers.authorization;
-    const cookieHeader = req.headers.cookie;
-    // try session
     try {
       const { getSessionToken } = await import("../middleware/auth.js");
       const { getSessionUserByToken } = await import("../db/bootstrap.js");
@@ -272,7 +271,27 @@ filesRouter.post("/:id/fill", requireAuth, validateBody(fillSchema), async (req,
           return v === undefined ? f : { ...f, value: String(v) };
         })
       : Object.entries(body.values).map(([k, v]) => ({ name: k, value: String(v), type: typeof v === "boolean" ? "checkbox" : "text" }));
-    const metadata = { ...srcMeta, parentId: src.id, filledFrom: src.id, filledValues: body.values, fields: filledFields, folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies" };
+    const detection = detectDocument({ name, mimeType: src.mimeType, buffer: out });
+    // Additive semantic classification: recompute from copied bytes/text (no stale copy); fail closed.
+    let businessClassification: any;
+    try {
+      businessClassification = await classifyForDetection({ detection, buffer: out, markdown: null });
+    } catch {
+      businessClassification = businessClassificationUnavailable("model_unavailable");
+    }
+    const metadata = {
+      ...srcMeta,
+      parentId: src.id,
+      filledFrom: src.id,
+      filledValues: body.values,
+      fields: filledFields,
+      folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies",
+      documentType: detection.documentType,
+      classification: detection.classification,
+      detection: detectionSummary(detection),
+      businessClassification,
+      processing: { status: "not_processed", reason: "filled_copy_not_processed" },
+    };
     const [row] = await getDb().insert(files).values({
       id, userId, name, mimeType: src.mimeType, sizeBytes: out.length, storageKey, source: "filled_copy", status: "ready", metadata, createdAt: now, updatedAt: now,
     }).returning();

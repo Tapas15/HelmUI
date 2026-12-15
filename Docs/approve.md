@@ -570,3 +570,20 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 - Email E2E: payload_api/email/test_email_management_e2e.mjs created (no real send) but NOT RUN (no safe Helm API+DB). Step 7 NOT RUN.
 - DB blocker (diagnosed, no changes): postgresql-x64-17 stopped; PG log shows interrupted recovery then PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status no server running; no 5432 listener. Do not start/modify DB config speculatively.
 - Approval/draftId trace: draftId carried in action data/review + agent tool; executor does not consume draftId or mutate draft state; approval remains mandatory and direct send remains blocked.
+## Workflow 1 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "go and finisht it worflow 1 signed off".
+
+- [x] DDM-WF1-SIGNOFF Digital Document Workflow 1 (Intake & Upload) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: digital PDF/TXT/MD/JSON upload via existing `/v1/files/upload`; queued/processing/succeeded/failed states; scanned-PDF unsupported error visible (`scanned_pdf_not_supported_slice_2`); existing Files ops preserved; bounded UI auto-refresh (2s poll, max 20 attempts, stops on terminal/unmount/errors).
+  - Evidence: `payload_api/docproc/test_e2e_digital.mjs` PASS 12/12 on 8787; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS 4/4 on 8787; `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS 17/17; web/api typecheck+build PASS; normal 5173->8787 browser automation showed TXT queued->succeeded without manual refresh and scanned PDF processing->failed with `scanned_pdf_not_supported_slice_2` + detail reason.
+  - Caveats: automated Playwright used (not human mouse/keyboard); no OCR/0023 OCR runtime wiring activated; normal dev migration applied `document_ocr_jobs` table side effect (count 0). No Workflow 2+ started.
+
+## Workflow 2 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "sign off move to workflow 3".
+
+- [x] DDM-WF2-SIGNOFF Digital Document Workflow 2 (Type & Classification) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: existing `detectDocument()`/stored `metadata.detection` surfaced in Files list/detail (classification label, confidence, reasons/signal, unsupported/uncertain notes); DOCX/XLSX shown as detected only (extraction not supported in this slice); fill-copy sets detection + neutral `not_processed` / `filled_copy_not_processed` metadata (no stale copied processing state). No redetect API/UI, no classification history, no DB/migration, no detector version/timestamp fields, no OCR/migration 0023 activation.
+  - Evidence: `payload_api/docproc/test_workflow2_classification.mjs` PASS 12/12 on 8787; `payload_api/docproc/test_e2e_digital.mjs` PASS 12/12; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS 4/4; `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS 17/17; web/api typecheck+build PASS. Playwright (normal 5173->8787) showed TXT `Text/high/Succeeded`; scanned PDF `Scanned PDF/Failed/scanned_pdf_not_supported_slice_2` + detail reasons; screenshots `C:\Users\Tapas\AppData\Local\Temp\kilo\wf2_ui_txt3.png`, `wf2_ui_scan3.png`, `wf2_ui_detail3.png`.
+  - Caveats: automated Playwright used (not human mouse/keyboard); cross-user isolation not provable via dev-session (same local user identity) though route-level owner scoping/unauth/unknown-file checks pass. No Workflow 3 implementation started.

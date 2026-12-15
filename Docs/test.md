@@ -585,9 +585,191 @@ ot_found for unknown id.
 - Static/runtime sanity: Vite dev server listening on 127.0.0.1:5173 (existing process) returned HTTP 200 for /.
 - BLOCKED/NOT RUN: Existing Email Management E2E test not found (payload_api/email/test_email_management_e2e.mjs absent; no *email*e2e* under payload_api/). Step 7 regression not run because local Postgres localhost:5432 unavailable (postgresql-x64-17 stopped; API start failed with ECONNREFUSED on DB). Port 8787 occupied by unrelated openmuse-standalone process. No real email send attempted.
 ## Email MVP Final Verification (code-level complete; runtime/E2E blocked) - 2026-12-14 22:10:15 +05:30
+
+## Email MVP Final Verification (runtime E2E executed, no real send) - 2026-12-15 21:19:56 +05:30
+- Email E2E: BASE_URL=http://127.0.0.1:8787 node payload_api/email/test_email_management_e2e.mjs => 15/15 PASS. Covered: dev session, mail sync/list/search/read, triage patch, create task from email, draft create/reopen/update same draft, direct /v1/mail/send blocked (409 pproval_required), email.send action created waiting_review, action remained awaiting_review with no execution, no send/delivery side-effect audit events. No real email sent.
+- Step 7 regression: python payload_api/step7/test_step7.py --base-url http://localhost:8787 => 6/6 PASS.
+- Step 10 regression (DDM unchanged guard): python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS.
+- Not rerun this pass: browser click-through automation for Mail UI; approve.md sign-off remains unchanged.
+
 - Browser verification: NOT VERIFIED by browser automation/click-through. Evidence limited to existing Vite dev server on 127.0.0.1:5173 returning HTTP 200 for / and pnpm --filter @helm/web typecheck/build PASS. Vite proxies /v1 and /api/copilotkit to 127.0.0.1:8787; port 8787 is occupied by unrelated openmuse-standalone process (PID 18584, not Helm API) returning 401/404, causing /api/copilotkit runtime_info 403/401 error in UI. Helm API could not be started for browser flow because Postgres is unavailable.
 - Email E2E: Created focused script payload_api/email/test_email_management_e2e.mjs (Node/fetch, follows payload_api/docproc/test_e2e_digital.mjs convention; no real send; checks sync/list/search/read/triage/create-task/draft create-reopen-update-same-direct-send-block/action-awaiting-review/no-side-effect-audits). Syntax check PASS (
 ode --check). Execution NOT RUN (blocked: no Helm API + DB).
 - Step 7 regression: NOT RUN. Blocker: postgresql-x64-17 service Stopped (Automatic). Latest PG log C:\Program Files\PostgreSQL\17\data\log\postgresql-2026-12-10_204449.log shows database system was interrupted; last known up at 2025-12-19 20:04:45 IST, utomatic recovery in progress, then PANIC: replication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status -D "C:\Program Files\PostgreSQL\17\data" => 
 o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
 - Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.
+
+## Digital Document Workflow 1 — Intake & Upload (authorized repair, 2026-12-15)
+
+Scope: Workflow 1 only. Reused existing `POST /v1/files/upload`, existing local file storage, existing `document.process` worker/detection/extraction/evidence path. No OCR/PaddleOCR/migration 0023, no DOCX/XLSX, no `Plan_Backend.md` change, no `Docs/approve.md` sign-off.
+
+### Actual checks
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM1-01 | Web typecheck | PASS | `pnpm --filter @helm/web typecheck` (tsc --noEmit --skipLibCheck) exit 0. |
+| DDM1-02 | Web build | PASS | `pnpm --filter @helm/web build` exit 0 (Vite built; existing large-chunk warning only). |
+| DDM1-03 | API typecheck | PASS | `pnpm --filter @helm/api typecheck` exit 0. |
+| DDM1-04 | API build | PASS | `pnpm --filter @helm/api build` exit 0. |
+| DDM1-05 | Digital Document E2E regression | PASS (isolated runtime) | `BASE_URL=http://127.0.0.1:8791 node payload_api/docproc/test_e2e_digital.mjs` => 12/12 PASS: dev session, digital PDF upload+processed succeeded, original PDF SHA256 unchanged, TXT/MD/JSON processed succeeded, scanned PDF failed with `scanned_pdf_not_supported_slice_2` (classification scanned_pdf), evidence search found with source refs/hash, not-found explicit, answer from evidence, follow-up `email.send` action `awaiting_review`, no send/delivery audit events. |
+| DDM1-06 | Focused scanned-PDF regression | PASS (isolated runtime) | `BASE_URL=http://127.0.0.1:8791 node payload_api/docproc/test_scanned_pdf_regression.mjs` => 4/4 PASS: scanned PDF stored, processing failed with `scanned_pdf_not_supported_slice_2`, original bytes downloadable/unchanged. |
+| DDM1-07 | Step 10 files regression | PASS (isolated runtime) | `python payload_api/step10/test_step10.py --base-url http://localhost:8791` => 17/17 PASS. |
+| DDM1-08 | Normal 8787 runtime E2E | BLOCKED/NOT USABLE | `BASE_URL=http://127.0.0.1:8787 node payload_api/docproc/test_e2e_digital.mjs` failed: uploaded digital files remained `queued` (not processed), evidence search not found. Root cause observed: 8787 served by stale dev `tsx` API process (PID 18836, `src/index.ts`) not rebuilt runtime; 8791 was isolated rebuilt API. No restart performed. |
+| DDM1-09 | Physical browser UI sign-off | NOT VERIFIED | No manual click-through performed; do not mark `Docs/approve.md` signed off. |
+## Workflow 1 remaining verification (2026-12-15, no Workflow 2 started)
+
+### 8787 stale-process diagnosis
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM1-V01 | Inspect 8787 process ownership/purpose | PASS (inspected only) | PID 18836 `node.exe ... tsx watch src/index.ts` (`apps/api`), start 2026-12-15 00:15:06, parent 2432 `node.exe ... apps/api tsx watch src/index.ts`; not killed/restarted. PID 14876 on 8791 was isolated rebuilt API started earlier for tests (`node --env-file=.env dist/index.js`, PORT=8791). |
+| DDM1-V02 | Why uploads remain queued on 8787 | ROOT CAUSE CONFIRMED | 8787 `/v1/jobs` shows `document.process` jobs failed with `No handler for job kind document.process` (e.g. `job_0480d74e085f41898e2e`..`job_60e3125b3083405b9bdf`, failed 2026-12-14T20:15:52Z-20:17:14Z). 8787 files remained `processing.status=queued` (e.g. `file_92692048f7de4264b84b` invoice.pdf). Current source contains handler (`apps/api/src/lib/worker.ts` maps `document.process`->`handleDocumentProcess`, commit `7a26f44` 2026-12-14 23:01:58 +0530) but running tsx process started 00:15:06 before commit; stale in-memory worker lacks handler. |
+| DDM1-V03 | Normal dev startup/worker config | CONFIRMED | `pnpm dev` = web+api parallel. API dev = `pnpm run db:migrate && tsx watch src/index.ts` (`apps/api/package.json`). Inline worker enabled by default in non-production (`apps/api/src/index.ts`, 1500ms tick; no separate worker required). Web Vite proxies `/api/copilotkit,/api/chat,/v1` -> `http://127.0.0.1:8787`. |
+| DDM1-V04 | Browser: normal stack 5173->8787 | PASS (symptom reproduced) | Playwright headless Chromium: opened OneSphere/Library Files, uploaded `wf1_normal_note3.txt`; UI showed `Queued` / "Queued for digital processing…" and remained queued after 10s. Screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_normal_stuck2.png`. |
+| DDM1-V05 | Browser: UI flow against working rebuilt API (5173 UI, in-browser route to isolated 8791; no process restart) | PASS | Upload showed `Queued` immediately; after refresh file showed `Succeeded` (`wf1_ui_note6.txt`). Scanned PDF showed `Failed` with `Processing failed: scanned_pdf_not_supported_slice_2`; detail sheet showed `Document processing: Failed — scanned_pdf_not_supported_slice_2`. Existing Files ops: move-to-folder (`WF1Test`) PASS, delete PASS. Screenshots: `wf1_ui_txt_ok6.png`, `wf1_ui_scan6.png`, `wf1_ui_detail6.png`, `wf1_ui_move6b.png`, `wf1_ui_delete6b.png`. |
+| DDM1-V06 | Live status auto-refresh without manual refresh | NOT OBSERVED | Playwright saw Queued after upload and Succeeded after navigation refresh; no evidence of automatic list polling after upload in current Files screen. Backend processing completed. |
+
+Blocked/remaining: restart/reload normal 8787 dev API through owner-approved normal dev flow so current worker code is active; then manually confirm normal 5173->8787 upload transitions in browser. No `Docs/approve.md` sign-off.
+## Workflow 1 final normal-stack verification (2026-12-15)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM1-F01 | Safe restart of stale 8787 | PASS (normal dev flow) | Inspected PIDs/ports/jobs first: no running/queued jobs. Stopped stale tsx watch tree (PID 18836 + parent watcher) after inspection; restarted with `pnpm --filter @helm/api dev` (normal command: migrate then tsx watch). Health 200 on 8787. |
+| DDM1-F02 | Migration side effect | NOTED | Normal dev startup logged `migrations applied`. Main docker DB `helm` now contains `document_ocr_jobs` table (count 0). No OCR wiring/credentials used; not part of Workflow 1 feature code change. |
+| DDM1-F03 | E2E doc processing (8787) | PASS | `node payload_api/docproc/test_e2e_digital.mjs` with `BASE_URL=http://127.0.0.1:8787` => 12/12 PASS (digital PDF/TXT/MD/JSON processed, scanned PDF unsupported `scanned_pdf_not_supported_slice_2`, evidence search found/not-found, action `awaiting_review`, no send/delivery audit events). |
+| DDM1-F04 | Scanned-PDF regression (8787) | PASS | `node payload_api/docproc/test_scanned_pdf_regression.mjs` with `BASE_URL=http://127.0.0.1:8787` => 4/4 PASS. |
+| DDM1-F05 | Step 10 files regression (8787) | PASS | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. |
+| DDM1-F06 | Web/API static checks | PASS | `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/web build` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| DDM1-F07 | Browser normal stack auto-refresh | PASS (observed) | Playwright 5173->8787: after upload, UI issued GET `/v1/files` polls and `wf1_poll_debug.txt` card changed to Succeeded. `wf1_live_txt5.txt` showed `Queued` then `Succeeded` without manual refresh; screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_live_txt5.png`. |
+| DDM1-F08 | Browser scanned PDF UI auto-transition (normal stack) | PARTIAL | API/E2E scanned-PDF unsupported path PASS on 8787. Automated browser run confirmed TXT auto-transition but hit detail-sheet overlay sequencing before scanned upload completion capture; manual confirmation still needed. |
+| DDM1-F09 | Manual human sign-off | PENDING | Required by user; `Docs/approve.md` unchanged. |
+## Workflow 2 - Slice A (2026-12-15, frontend visibility only)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM2-A01 | Web typecheck after mapping Files/Details classification display | PASS | `pnpm --filter @helm/web typecheck` exit 0. |
+| DDM2-A02 | API typecheck sanity (no API code changed) | PASS | `pnpm --filter @helm/api typecheck` exit 0. |
+
+Notes: No redetect endpoint/UI added. No DB/migration/history/version fields added. No Workflow 1 regression rerun yet in this slice.
+## Workflow 2 - Slice A regression addendum (2026-12-15)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM2-A03 | Workflow 1 digital E2E regression after Slice A | PASS | `BASE_URL=http://127.0.0.1:8787 node payload_api/docproc/test_e2e_digital.mjs` => 12/12 PASS. |
+| DDM2-A04 | Scanned-PDF unsupported regression after Slice A | PASS | `BASE_URL=http://127.0.0.1:8787 node payload_api/docproc/test_scanned_pdf_regression.mjs` => 4/4 PASS. |
+| DDM2-A05 | Step 10 files regression after Slice A | PASS | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. |
+| DDM2-A06 | Web build after Slice A | PASS | `pnpm --filter @helm/web build` exit 0. |
+## Workflow 2 final evidence (2026-12-15)
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| DDM2-B01 | Workflow 2 focused classification test | PASS | `BASE_URL=http://127.0.0.1:8787 node payload_api/docproc/test_workflow2_classification.mjs` => 12/12 PASS (digital PDF/TXT/MD/JSON classification+confidence+reasons+processing; scanned PDF unsupported failed with `scanned_pdf_not_supported_slice_2`; unsupported binary failed safely; unauth 401; unknown 404; list contains own file). Note: dev-session returned same local user identity, so cross-user isolation not provable via two dev sessions. |
+| DDM2-B02 | Browser classification visibility (normal 5173->8787) | PASS (Playwright) | TXT upload card: `Text`, `confidence: high`, `Succeeded`. Scanned PDF card: `Scanned PDF`, `Failed`, `scanned_pdf_not_supported_slice_2`, unsupported note. Detail: `Document classification`, `Scanned PDF`, `Confidence`, `Reasons`, unsupported reason. Screenshots `C:\Users\Tapas\AppData\Local\Temp\kilo\wf2_ui_txt3.png`, `wf2_ui_scan3.png`, `wf2_ui_detail3.png`. |
+| DDM2-B03 | Workflow 1 digital E2E regression | PASS | `node payload_api/docproc/test_e2e_digital.mjs` (8787) => 12/12 PASS. |
+| DDM2-B04 | Scanned-PDF unsupported regression | PASS | `node payload_api/docproc/test_scanned_pdf_regression.mjs` (8787) => 4/4 PASS. |
+| DDM2-B05 | Step 10 files regression | PASS | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. |
+| DDM2-B06 | Typecheck/build | PASS | `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web build` PASS. |
+## Spike A — Firecrawl PDF Inspector compatibility (2026-12-15, ISOLATED; NO INTEGRATION)
+
+Scope: compatibility spike only. Package `@firecrawl/pdf-inspector@1.27.2` added to `apps/api` for evaluation; **not** wired into `detectDocument()`, not used by `document-processing.ts`, no OCR enabled/called, no DB/migration/data changes.
+
+## Spike C — PyMuPDF page-level PDF analysis (2026-12-15, ISOLATED; NO INTEGRATION)
+
+Scope: isolated evaluation only. PyMuPDF **not** added to Helm production manifests, not wired into `detectDocument()`/`document-processing.ts`, no OCR, no Python service/worker, no DB/schema/data changes, no extraction-eligibility changes. Installed only in temp venv `C:\Users\Tapas\AppData\Local\Temp\kilo\pymupdf-spike-venv` (deleted only if user asks; left as temp artifact).
+
+### Phase 1 — Licensing/environment (blockers noted)
+| Item | Finding |
+|---|---|
+| License | PyMuPDF/MuPDF dual-licensed: **GNU AGPL-3.0** OR **Artifex commercial license** (PyPI/GitHub/Artifex docs, 2026-12-15). AGPL implications: network-use/source-disclosure/modified-source obligations for AGPL-covered deployments; commercial license required when proprietary closed-source distribution/service cannot satisfy AGPL. **Not legally cleared for this project by this spike.** |
+| Current Python | Python 3.12.0 (win32 AMD64) `C:\Users\Tapas\AppData\Local\Programs\Python\Python312\python.exe`; pip 23.2.1. Compatible with PyMuPDF 2.x (requires Python >=3.11; Windows x64 wheel available). |
+| PyMuPDF version checked | PyPI latest `pymupdf 2.2` (2026). Installed for evaluation: `pymupdf-lite==2.2` (MuPDF 1.28.6, cp311-abi3 win_amd64 wheel). `pymupdf-lite` chosen to avoid ONNX/layout deps and keep footprint small; same `pymupdf` import/API for text/image inspection used here. No production dependency added. |
+| Existing env | No `pymupdf`/`fitz` installed in system Python before spike (pip show empty). |
+
+### Phase 3/4/5 — Page-level inspection method (documented; no invented confidence)
+- API used (no OCR): `pymupdf.open(stream=buf,filetype='pdf')`, `page.rect`, `page.get_text('text')`, `page.get_text('blocks')`, `page.get_image_info(xrefs=True)`; image coverage computed from bbox area / page area.
+- Text quality: empty=`0 chars`, sparse=`1..49`, substantial=`>=50` (thresholds chosen transparently for this spike only; **not calibrated** on real corpus).
+- Experimental page labels (evidence-based): `digital_page` (substantial text, no images), `mixed_page` (substantial text + images, or sparse text + images), `scanned_page` (no/low text + image coverage >=0.65), `image_heavy_page` (no text + image coverage <0.65), `uncertain_page` (sparse text no images / errors / ambiguous). No numeric confidence invented.
+- Document aggregation: preserves per-page labels; mixed/heterogeneous => `mixed_pdf` (never silently digital). All-image-heavy/no-text => `image_pdf`/`scanned_pdf` by coverage rule. Parse errors => `uncertain_pdf`.
+
+### Phase 6 — Comparison matrix (same available fixtures as Spike B; Masterclass missing)
+
+Masterclass fixture requested earlier (`apps/api/data/Masterclass 1 Materials - Workbook - 9 Nov.pdf`) **not found** (and no `*Masterclass*` match in repo). Not evaluated.
+
+| Fixture | Helm `detectDocument()` | Firecrawl `classifyPdfAsync` | PyMuPDF page-level -> doc | PyMuPDF evidence (p1) | Eligible impact vs Helm |
+|---|---|---|---|---|---|
+| synthetic-digital-text.pdf | `digital_pdf` high (eligible) | `TextBased` 0.5 | `uncertain_pdf` [`uncertain_page`] | text=41 chars (sparse by <50 threshold), 1 text block, 0 images, coverage 0.0, 21ms | WOULD_DEMOTE (false negative from threshold) |
+| synthetic-scanned.pdf | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `image_pdf` [`image_heavy_page`] | text=0, 0 blocks, 1 image, max coverage 0.0825 (<0.65), 3.5ms | same blocked; label differs (coverage threshold) |
+| synthetic-mixed-text-image.pdf | `mixed_pdf` low (blocked) | `ImageBased` 0.8 | `mixed_pdf` [`mixed_page`] | text=49, 1 block, 1 image, coverage 0.0825, 4.0ms | same blocked; PyMuPDF detects mixed page evidence |
+| synthetic-image-based.pdf | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `scanned_pdf` [`scanned_page`] | text=0, 0 blocks, 1 image, coverage 0.8665, 4.8ms | same blocked |
+| synthetic-encrypted-like.pdf | `digital_pdf` medium (eligible) | error `classify_pdf: PDF is encrypted` | `uncertain_pdf` open error `Failed to open stream` | PyMuPDF could not open stream (encrypted-like structure), 0.4ms | WOULD_DEMOTE / fail-closed vs Helm |
+| synthetic-corrupted.pdf | `scanned_pdf` medium (blocked) | error `classify_pdf: Invalid PDF structure` | `uncertain_pdf` open error `Failed to open stream` | parse/open failed, 0.36ms | same blocked; fail-closed |
+| file_11794d64355446d283c3-invoice.pdf (stored) | `digital_pdf` high (eligible) | `TextBased` 0.5 | `uncertain_pdf` [`uncertain_page`] | text=41, 1 block, 0 images, 2.6ms | WOULD_DEMOTE (threshold) |
+| file_e1285c29cace4e5086a8-invoice.pdf (stored) | `digital_pdf` medium (eligible) | `TextBased` 0.5 | `uncertain_pdf` [`uncertain_page`] | text=21, 1 block, 0 images, 2.3ms | WOULD_DEMOTE (threshold) |
+| file_1b950efad989421ebeeb-invoice.pdf (stored) | `digital_pdf` high (eligible) | `TextBased` 0.5 | `uncertain_pdf` [`uncertain_page`] | text=41, 1 block, 0 images, 2.3ms | WOULD_DEMOTE (threshold) |
+| file_325fc1db5faf40249ce7-scan.pdf (stored) | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `image_pdf` [`image_heavy_page`] | text=0, 1 image, coverage 0.0825, 2.9ms | same blocked; label differs |
+| file_0276beb68bb8499c9a59-scan.pdf (stored) | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `image_pdf` [`image_heavy_page`] | text=0, 1 image, coverage 0.0825, 4.7ms | same blocked; label differs |
+| file_d2b21852b9424443b97c-scan.pdf (stored) | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `image_pdf` [`image_heavy_page`] | text=0, 1 image, coverage 0.0825, 3.5ms | same blocked; label differs |
+| file_462e596cf73e4ca8991c-wf1_live_scanned7.pdf (stored) | `scanned_pdf` medium (blocked) | `Scanned` 0.95 | `image_pdf` [`image_heavy_page`] | text=0, 1 image, coverage 0.0825, 3.0ms | same blocked; label differs |
+| file_2fcda209bd1c4107b4ab-dedupe.pdf (stored) | `digital_pdf` medium (eligible) | `TextBased` 0.5 | `uncertain_pdf` [`uncertain_page`] | text=6 chars, 1 block, 0 images, 2.9ms | WOULD_DEMOTE (threshold) |
+
+Raw JSON: `C:\Users\Tapas\AppData\Local\Temp\kilo\pymupdf_spike_c_results.json` (temp). Script: `C:\Users\Tapas\AppData\Local\Temp\kilo\spike_c_pymupdf.py`.
+
+### Observations
+- **Mixed detection:** PyMuPDF page evidence can represent mixed pages (text chars + image count/coverage + block positions). On the synthetic mixed fixture it classified `mixed_page`/`mixed_pdf` (agrees with Helm; Firecrawl labeled it `ImageBased`).
+- **Digital false negatives (threshold sensitivity):** With the transparent 50-char "substantial" rule, short real stored digital PDFs (6-41 chars extracted) became `uncertain_page`/`uncertain_pdf`. Helm/Firecrawl both treated them as digital/text-based. This means PyMuPDF is useful for evidence but naive thresholding is unsafe; calibration/tuning needed.
+- **Scanned/image semantics:** PyMuPDF distinguished no-text+large-coverage (`scanned_page`) vs no-text+small-coverage (`image_heavy_page`) by coverage rule; Helm/Firecrawl both collapsed these to scanned/scanned-or-image. For Helm extraction gating both are blocked, but labels differ.
+- **Encrypted/corrupted:** PyMuPDF failed to open (fail-closed). Firecrawl also errored. Helm produced a classification (encrypted-like marked digital; corrupted marked scanned) — Helm is less fail-closed on these cases.
+- **Performance/memory (small fixtures):** 0.36–21ms per file (first open 21ms, rest ~2.3–4.8ms); Python tracemalloc peak 4KB–30KB per run (process-level/native memory not fully captured by tracemalloc). Fast enough for small PDFs; real large PDFs not tested.
+- **Masterclass:** not available; no real-world complex PDF evaluated.
+
+### Recommendation (Spike C only; no production change)
+1. **Improves page-level evidence vs Helm heuristic?** Yes for evidence (per-page text chars/blocks/image count/bboxes/coverage). No as a drop-in classifier with naive thresholds (demoted real digital fixtures).
+2. **Reliably identify mixed PDFs?** Promising on synthetic mixed case (detected text+image). Not proven on real mixed multi-page PDFs; needs calibration.
+3. **Fast enough?** Yes on tiny fixtures (ms). Unknown on large/complex PDFs.
+4. **Architectural complexity?** Yes: introduces Python runtime/subprocess dependency to a Node/TS API, packaging/runtime ops, and cross-language error handling. Higher than keeping JS-only detection.
+5. **Licence suitable?** **Blocker/risk:** AGPL-3.0 unless Artifex commercial license purchased and terms fit. Not legally cleared here.
+6. **Use PyMuPDF / Firecrawl / both / neither?** **Neither for production now.** Keep current Helm heuristic as gate. If revisited: Firecrawl is easier JS-side but semantics/mapping risks remain; PyMuPDF gives richer page evidence but brings AGPL+Python complexity. Any future use requires legal clearance, real-fixture calibration (including Masterclass), and an isolated design spike — not integration.
+
+Environment: Windows x64, Node v22.19.0, pnpm 10.15.0, Python 3.12.0, API TS NodeNext/ESM.
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| SPIKE-A01 | Install exact package | PASS | `pnpm --filter @helm/api add @firecrawl/pdf-inspector@1.27.2` completed; `apps/api/package.json` dep `@firecrawl/pdf-inspector@1.27.2`; lock resolves `@firecrawl/pdf-inspector@1.27.2`. |
+| SPIKE-A02 | CJS require / ESM import interop (Node 22, NodeNext) | PASS | From `apps/api`: `require('@firecrawl/pdf-inspector')` ok (keys include classifyPdf/classifyPdfAsync/processPdfWithOcr); ESM `import()` ok (`hasClassifyPdf:true`, `hasAsync:true`). |
+| SPIKE-A03 | classifyPdf(Buffer) + classifyPdfAsync(Buffer) — digital PDF (synthetic) | PASS | sync: `TextBased`, confidence 0.5, pageCount 1, pagesNeedingOcr [], 1.48ms. async: `TextBased`, 0.5, 1, [], 1.13ms. |
+| SPIKE-A04 | Scanned PDF (synthetic image-only page) | PASS | sync: `Scanned`, confidence 0.949999988079071, pageCount 1, pagesNeedingOcr [0], 0.26ms. async: `Scanned`, 0.95, 1, [0], 0.43ms. |
+| SPIKE-A05 | Mixed PDF (synthetic text+image) | PASS (result noted) | sync: `ImageBased`, confidence 0.800000011920929, pageCount 1, pagesNeedingOcr [0], 0.39ms. async same. (Classifier labeled synthetic mixed as ImageBased; mapping risk.) |
+| SPIKE-A06 | Image-based PDF (synthetic large image, no text) | PASS (result noted) | sync/async: `Scanned`, confidence 0.949999988079071, pageCount 1, pagesNeedingOcr [0], ~0.3ms. (Synthetic fixture may not represent all image-based PDFs.) |
+| SPIKE-A07 | Masterclass fixture (`apps/api/data/Masterclass 1 Materials - Workbook - 9 Nov.pdf`) | NOT TESTED (fixture missing at requested path) | Requested path not found; `apps/api/data/` contains only `files/`. No equivalent named fixture found. |
+| SPIKE-A08 | Corrupted PDF | PASS (expected failure handled) | sync/async threw `Error: classify_pdf: Invalid PDF structure` (no crash/hang). |
+| SPIKE-A09 | Bad/non-PDF + null input | PASS (expected failure handled) | non-PDF Buffer threw `classify_pdf: Not a PDF: file appears to be plain text`; null async threw `Failed to create reference from Buffer`. |
+| SPIKE-A10 | Encrypted PDF (synthetic encrypted-like fixture) | PASS (expected failure) | sync/async threw `classify_pdf: PDF is encrypted`. No real encrypted PDF fixture available. |
+| SPIKE-A11 | Real stored digital PDF (`apps/api/data/files/usr_local_dev/file_11794d64355446d283c3-invoice.pdf`) | PASS | sync: `TextBased`, confidence 0.5, pageCount 1, pagesNeedingOcr 0, 3.34ms. async: `TextBased`, 0.5, 1, 0, 3.91ms. |
+| SPIKE-A12 | OCR/runtime deps needed for classification | PASS (none observed) | Classification succeeded with `PDFIUM_LIB_PATH`/`ORT_DYLIB_PATH` unset. `processPdfWithOcr` exists but was not called. Package README states PDFium/ONNX/models only needed when OCR routed. |
+| SPIKE-A13 | Package-load failure handling (simulation) | PASS | Requiring package from location where not installed produced `MODULE_NOT_FOUND` (expected). Native-binary-missing case not force-simulated (would require mutating installed optional dep). |
+| SPIKE-A14 | Existing API typecheck/build/start unaffected | PASS | `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/api build` PASS; built API started on temp PORT=8793 and `/health` returned 200. |
+
+Risks observed: native optional platform binaries (unsupported arches fail load); mapping risk (`Mixed` vs `ImageBased`/`Scanned` semantics differ from Helm heuristic; confidence scale differs 0-1 vs high/medium/low); no Masterclass/real encrypted/image-based real fixtures tested; sync call runs on caller thread (async available).
+
+## Workflow 2 Reopen Addendum — Business document type classification (PENDING APPROVAL, NOT STARTED, revised)
+
+- User request (2026-12-15): reopen WF2 only for business document type classification (invoice/bank statement/GST return/ITR/balance sheet/ledger/audit report; not file format). Node.js; `all-MiniLM-L6-v2` embeddings + cosine similarity vs reference descriptions; no extension/manual classification rules. Fallback `Unknown` on insufficient confidence/text extraction failure/model unavailable; never guess; no OCR.
+- **Strict separation:** WF2 technical file detection (`detectDocument()`, documentType/classification/detection/confidence/reasons, processing semantics) remains unchanged. Semantic business-document type is additive (`businessClassification`) with separate module/UI label and must never overwrite/gate WF2 detection.
+- **Chunking:** long documents must be chunked (documented deterministic chunk/overlap/max policy); per-chunk embeddings scored by cosine similarity; chunk-level evidence aggregated to document-level result. No silent truncation.
+- **Validation (no invented thresholds):** create labelled validation set before finalizing decision rule; measure per-class accuracy/recall, confusion matrix, false positives/negatives, ambiguous/unknown handling, score distributions. Select threshold/margin/reject rule from measured evidence and record rationale in this file. If evidence insufficient, return `Unknown` (fail closed).
+
+### Required evidence before any completion claim
+- [ ] New focused test `payload_api/docproc/test_workflow2_business_classification.mjs` (or equivalent recorded script): realistic samples for all 7 types; similar/confusable types; multi-document/ambiguous content; unrelated/unknown docs; same business type across PDF/TXT/MD/JSON; long-document chunking case (proves no silent truncation); text-missing/model-unavailable/insufficient-confidence => `Unknown`.
+- [ ] Assertions include: no extension/manual-rule path; WF2 technical detection fields unchanged; additive `businessClassification` present/neutral as designed; chunk evidence/aggregation recorded for long input.
+- [ ] Validation table recorded: dataset composition, per-class results, confusion/false-classification counts, chosen threshold/decision rule + rationale (or explicit fail-closed Unknown rule).
+- [ ] Unchanged WF1/WF2 regressions pass: `node payload_api/docproc/test_e2e_digital.mjs`, `node payload_api/docproc/test_scanned_pdf_regression.mjs`, `node payload_api/docproc/test_workflow2_classification.mjs`, `python payload_api/step10/test_step10.py --base-url http://localhost:8787`.
+- [ ] Static checks pass: `pnpm --filter @helm/api typecheck`, `pnpm --filter @helm/api build`, `pnpm --filter @helm/web typecheck`, `pnpm --filter @helm/web build`.
+- [ ] No code/deps/tests run for implementation until explicit user approval.
+
+## Workflow 2 Reopen — Business semantic classification persistence/runtime verification (2026-12-15 10:52:17 +05:30)
+
+- Runtime/config: existing local dev API restarted cleanly on http://127.0.0.1:8787 after inspecting/stopping stale tsx listeners (8787 had stale/conflicting processes; old failed jobs showed No handler for job kind document.process from stale worker). Clean server confirmed healthy (/health 200). Web dev server already listening on 5173.
+- Code fixes verified: detectAndEnqueueDocumentProcessing() now computes/persists additive metadata.businessClassification (fail-closed) for both supported and unsupported/scanned enqueue paths; markDocumentProcessingFailed/Succeeded accept ileMetadata so classification/detection are merged atomically with processing-status updates; 	oPublicFile() exposes top-level detection + usinessClassification; fill-copy recomputes business classification via shared classifyForDetection() (no stale copied semantic result).
+- DB evidence (real rows, helmui-postgres-1 / helm DB): scanned proof ile_293cd6eff631426d9f65 => processing.status=failed, processing.error=scanned_pdf_not_supported_slice_2, detection.classification=scanned_pdf, usinessClassification.label=unknown, usinessClassification.fallbackReason=text_unavailable_scanned_pdf, confidenceScore=0. Mixed real Masterclass PDF ile_fae2b4850a034e38ad0f (10MB, detected mixed_pdf) => processing.status=failed, error=unsupported_file_type, usinessClassification.label=unknown, allbackReason=unsupported_file_type (fail-closed, no OCR). Digital PDF proof ile_b092480efd894d1b8be5 => processing.status=succeeded, detection.classification=digital_pdf, usinessClassification.label=invoice, confidenceScore=0.404855.
+- API evidence: /v1/files/:id/upload responses include detection and usinessClassification; WF2 business-classification API persistence script confirms upload/detail/fill-copy/scanned/ambiguous/unrelated/text/json/pdf cases.
+- UI evidence: web typecheck/build pass; Screens.tsx/Details.tsx render "Business type (semantic)" separately from technical classification and show processing status/reason. Browser not interactively clicked via Playwright (Playwright not installed in environment); runtime UI verification limited to running web server + API/DTO/store mapping + DOM string presence. Manual visual sign-off still required.
+- Validation (classifier): pnpm --filter @helm/api exec tsx ../../payload_api/docproc/test_workflow2_business_classification.ts => 17/17 PASS. Includes 7 label-positive realistic cases, confusable cases, ambiguous mix (unknown/ambiguous_margin), unrelated (unknown/insufficient_confidence), same-type-across-format text cases (json/markdown/txt invoice+statement/ledger), long-document chunking (12 chunks used), empty-text unknown.
+- Regressions/commands (actual): pnpm --filter @helm/api typecheck PASS; pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/api build PASS; pnpm --filter @helm/web build PASS; 
+ode payload_api/docproc/test_workflow2_business_classification.mjs (BASE default 127.0.0.1:8787) => 26/26 PASS; $env:BASE_URL='http://127.0.0.1:8787'; node payload_api/docproc/test_e2e_digital.mjs => PASS (12/12 assertions incl. scanned PDF unsupported path); 
+ode payload_api/docproc/test_scanned_pdf_regression.mjs => PASS (4/4); 
+ode payload_api/docproc/test_workflow2_classification.mjs => PASS (12/12); python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS.
+- Limitations: no OCR/mixed-PDF extraction; Masterclass mixed PDF remains fail-closed unsupported for extraction and semantic result unknown. JSON semantic strength depends on extracted text content (fail-closed when insufficient). No Playwright/manual browser click-through captured in this pass. No approve.md sign-off recorded.
