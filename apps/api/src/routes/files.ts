@@ -12,6 +12,7 @@ import { detectAndEnqueueDocumentProcessing, classifyForDetection } from "../lib
 import { detectDocument, detectionSummary } from "../lib/document-detection.js";
 import { classifyBusinessDocumentText, businessClassificationUnavailable } from "../lib/business-document-classifier.js";
 import { searchDocumentEvidence } from "../lib/document-search.js";
+import { compareDocumentEvidence } from "../lib/document-compare.js";
 
 export const filesRouter = Router();
 
@@ -117,6 +118,22 @@ filesRouter.get("/search", requireAuth, async (req, res, next) => {
     const limit = Math.max(1, Math.min(10, Number(req.query.limit || 5) || 5));
     const result = await searchDocumentEvidence({ userId, query: q, fileId, limit, maxCharsPerSnippet: 400 });
     res.json(result);
+  } catch (err) { next(err); }
+});
+
+const compareBodySchema = z.object({
+  leftFileId: z.string().trim().min(1),
+  rightFileId: z.string().trim().min(1),
+  maxChanges: z.number().int().min(1).max(50).optional(),
+}).strict().refine((v) => v.leftFileId !== v.rightFileId, { message: "leftFileId and rightFileId must be different" });
+
+filesRouter.post("/compare", requireAuth, validateBody(compareBodySchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const body = req.body as z.infer<typeof compareBodySchema>;
+    const out = await compareDocumentEvidence({ userId, leftFileId: body.leftFileId, rightFileId: body.rightFileId, maxChanges: body.maxChanges });
+    if (!out.ok) throw new AppError({ code: out.code, message: out.message, status: out.status, retryable: false });
+    res.json(out.result);
   } catch (err) { next(err); }
 });
 

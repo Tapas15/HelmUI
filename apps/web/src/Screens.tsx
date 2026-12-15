@@ -121,6 +121,11 @@ export function FilesScreen() {
   const [searching, setSearching] = useState(false);
   const [searchRes, setSearchRes] = useState<any | null>(null);
   const [searchErr, setSearchErr] = useState('');
+  const [leftId, setLeftId] = useState('');
+  const [rightId, setRightId] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [compareRes, setCompareRes] = useState<any | null>(null);
+  const [compareErr, setCompareErr] = useState('');
   const pollRef = useRef<any>(null);
   const refreshFilesRef = useRef(refreshFiles);
   refreshFilesRef.current = refreshFiles;
@@ -199,6 +204,15 @@ export function FilesScreen() {
     const name = next.trim() || 'Unsorted';
     try { await moveFile(f.id, name); setFolder(name); }
     catch (e:any) { setErr(e?.message || String(e)); notify('Failed to move file.'); }
+  };
+  const runCompare = async () => {
+    if (!leftId || !rightId || leftId === rightId) { setCompareErr('Select two different processed documents.'); return; }
+    setComparing(true); setCompareErr('');
+    try {
+      const res = await api.post<any>('/v1/files/compare', { leftFileId: leftId, rightFileId: rightId, maxChanges: 20 });
+      setCompareRes(res);
+    } catch (e: any) { setCompareErr(e?.message || String(e)); setCompareRes(null); }
+    finally { setComparing(false); }
   };
   const runSearch = async () => {
     const query = q.trim();
@@ -317,6 +331,20 @@ export function FilesScreen() {
       </div>;
     })}</div>
     {!visible.length && <Card><Empty icon={FileText} title={folder === 'All files' ? 'Your documents live here' : `No files in ${folder}`} detail="Upload a supported digital file (PDF/TXT/MD/JSON), move files into folders, or open a file to fill and save a copy." /></Card>}
+    <Card><div className="section-title">Compare documents (basic)</div><div className="muted" style={{marginBottom:8}}>Deterministic line diff of two processed markdown derivatives (owner-scoped).</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
+        <select className="input" value={leftId} onChange={e=>setLeftId(e.target.value)} style={{minWidth:220}}><option value="">Left document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select className="input" value={rightId} onChange={e=>setRightId(e.target.value)} style={{minWidth:220}}><option value="">Right document</option>{(w.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <Btn small disabled={comparing || !leftId || !rightId} onClick={()=>void runCompare()}>{comparing ? 'Comparing...' : 'Compare'}</Btn>
+      </div>
+      {compareErr ? <div className="small" style={{color:'var(--danger,#b42318)',marginTop:8}}>Compare error: {compareErr}</div> : null}
+      {compareRes ? <div style={{marginTop:10}}><div className="small muted" style={{marginBottom:6}}>{compareRes.left?.filename} ↔ {compareRes.right?.filename} {compareRes.identical ? '(identical)' : '(different)'}</div>
+        <div className="row" style={{gap:8,flexWrap:'wrap',marginBottom:8}}><Chip>same {compareRes.summary?.sameLines ?? 0}</Chip><Chip>added {compareRes.summary?.addedLines ?? 0}</Chip><Chip>removed {compareRes.summary?.removedLines ?? 0}</Chip></div>
+        <div className="small muted" style={{marginBottom:6}}>Left hash: {String(compareRes.left?.sourceHash||'').slice(0,12)}… · Right hash: {String(compareRes.right?.sourceHash||'').slice(0,12)}…</div>
+        <div className="stack" style={{gap:6}}>{(compareRes.changes||[]).length ? (compareRes.changes||[]).map((c:any,i:number)=>(<div key={i} className="small" style={{fontFamily:'monospace',whiteSpace:'pre-wrap',color:c.type==='add'?'#1a7f37':'#b42318'}}>{c.type==='add'?'+ ':'- '}{c.line}</div>)) : <div className="small muted">No line changes.</div>}</div>
+        <div className="small muted" style={{marginTop:8}}>{compareRes.note}</div>
+      </div> : null}
+    </Card>
   </div>;
 }
 

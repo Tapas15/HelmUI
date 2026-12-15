@@ -430,11 +430,11 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 |---|---|---|---|---|
 | W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | PASS (harness) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS: agent hybrid invoke_playbook enters `waiting_workflow`, workflow completes, agent resumes+completes with workflow reference, wait/resume events recorded, step runs persisted, agent cancel propagates to workflow, duplicate workflow delivery no duplicate step-run rows. Accepted/unrun gaps (user-approved closeout): real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded. |
 
-## Workflow Unified Builder + Execution Workspace (docs gate only — NOT STARTED, 2026-12-12)
+## Workflow Unified Builder + Execution Workspace (docs gate only ï¿½ NOT STARTED, 2026-12-12)
 
 > Gate: documentation only. No implementation/tests/migrations before explicit slice alignment. Reuse existing DB+worker, React Flow, Playbook registry, Workflow Run engine, autonomous agent runtime, approvals, recording APIs. No LangGraph/Temporal/new orchestration engine/new Playbook DB/duplicate registries. Auto-record OFF by default. Ordinary chat must not auto-create Playbooks. Only verified+activated versions auto-reusable.
 
-### WU-S1 — Shared Playbook provenance
+### WU-S1 ï¿½ Shared Playbook provenance
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S1-01 | Static checks | API/web typecheck/build pass for touched scope | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
@@ -443,7 +443,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-S1-04 | Recording provenance | Recording-generated draft carries `origin=recording` + recording/session refs; appears in Saved Playbooks | PASS (code path) | 2026-12-12: `workflow-recordings` draft generation stamps playbook/version metadata with `origin=recording`, `sourceRecordingId`, `sessionId`, `sessionMode`, `createdBy`; draft response includes provenance. Existing save/list flow unchanged. |
 | WU-S1-05 | Run/save provenance | Run-saved draft/autonomous-generated draft carry correct origin + source run/chat refs; no duplicate playbook row for same source action | PASS (code path, partial) | 2026-12-12: manual save-run-as-playbook and auto-saved-from-run playbooks/versions stamp `origin=run_save` + source run/playbook/version refs. Existing auto-save dedupe (`sourcePlaybookId+sourceVersion+autoSavedFromRun`) preserved. **Autonomous-chat Playbook creation path is NOT implemented in WU-S1** (only normalization contract recognizes `autonomous_chat` source refs/aliases for future compatibility). No state-mutating runtime smoke executed. |
 
-### WU-S2 — Unified execution workspace read model
+### WU-S2 ï¿½ Unified execution workspace read model
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S2-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
@@ -453,7 +453,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-S2-05 | Start controls | Workspace can start autonomous agent run and start/run selected saved Playbook (fresh workflow run) | PASS (user-reported) | 2026-12-12: workspace includes start controls for autonomous agent run (`/v1/agent/runs`) and selected Playbook run (`/v1/playbooks/:id/run`). User reported physical UI verification completed; agent did not observe specific click-through checks. |
 | WU-S2-06 | Regression smokes (non-destructive) | Existing Step 13/14/16 flows remain green | PASS | 2026-12-12: `python payload_api/step13/test_step13.py --base-url http://localhost:8787` 10/10 PASS; `python payload_api/step14/test_step14.py --base-url http://localhost:8787` 32/32 PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS. |
 
-### WU-S3 — Live Playbook node-status visualization
+### WU-S3 ï¿½ Live Playbook node-status visualization
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S3-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS. `pnpm --filter @helm/web typecheck` PASS. |
@@ -462,7 +462,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-S3-04 | Live refresh/replay | Progress/current step updates via existing polling/subscription; historical replay renders from persisted events | PASS (user-reported) | 2026-12-12: active non-terminal run polled every 2s (`loadRun` + `loadRuns`); existing SSE `watchRun` (`/v1/workflow-runs/:id/events`) still appends events and refreshes on done; selecting historical run loads persisted run detail/step states. User reported verified. |
 | WU-S3-05 | Evidence inspection | Node/run panel shows actual inputs/outputs/errors/approval state; editing graph does not mutate active/historical run evidence | PASS (user-reported) | 2026-12-12: run timeline shows progress/current step, per-step status/error/output JSON and approval action id; node detail shows status/timestamps/approval action/error/output. Graph editor Save/Save draft only calls playbook version save endpoints; no run/step-run mutation path added. User reported verified (including historical evidence unchanged after edits). |
 
-### WU-S4 — Autonomous Chat -> Playbook generation
+### WU-S4 ï¿½ Autonomous Chat -> Playbook generation
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S4-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS. |
@@ -471,7 +471,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-S4-04 | Editable/runnable draft | Generated draft appears in Saved Playbooks, opens in existing React Flow builder, and runs via existing Workflow Run engine | PASS (API/run-engine) / PENDING UI | 2026-12-12: draft persisted/listed via playbooks API and runnable via existing engine (`POST /v1/playbooks/pb_b514f449eba5484ca8b1/runs` version 1 => run `wfr_1891d908233545fe909b` queued). UI open/edit visual confirmation pending WU-S4-P01. |
 | WU-S4-05 | Provenance/duplicate guard | Draft carries `origin=autonomous_chat` + source chat refs; duplicate explicit request does not create duplicate playbook | PASS (temp-API smoke) | 2026-12-12: playbook/version provenance `origin=autonomous_chat` with `sourceChatThreadId` + `sourceMessageId` + `createdBy`; same prompt repeated => "already exists", `DUP_CREATED_COUNT=1`. |
 
-### WU-S5 — Recording integration
+### WU-S5 ï¿½ Recording integration
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S5-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS. |
@@ -480,7 +480,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-S5-04 | Editable/runnable draft from recording | Draft appears in Saved Playbooks, opens in builder, runnable via existing Workflow Run engine (fresh run) | PASS (API/run-engine) / PENDING UI | 2026-12-12: draft playbook/version persisted and runnable via existing engine (`POST /v1/playbooks/:id/runs` => run `wfr_147bd9e544614cbcbbec` queued). UI open/edit visual confirmation pending WU-S5-P01. |
 | WU-S5-05 | Provenance/run visibility | Recording-generated runs carry provenance and appear in unified workspace filters | PASS (temp-API smoke) | 2026-12-12: workflow run DTO carried `origin=recording`, `sourceRecordingId`; `/v1/execution/runs` item included same provenance for the workflow run (after run-provenance copy fix + rebuild). |
 
-### WU-S6 — Verification and automatic reuse lifecycle
+### WU-S6 ï¿½ Verification and automatic reuse lifecycle
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | WU-S6-01 | Static checks | API/web typecheck/build pass | PLANNED |  |
@@ -496,27 +496,27 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | WU-A-02 | Two engines preserved | Agent runtime and Workflow Run engine both operate; ordinary autonomous task can run without Playbook creation | PLANNED |  |
 | WU-A-03 | One live workspace | Agent runs and Playbook runs visible in same workspace with live status, distinct linked IDs/events, and replay | PLANNED |  |
 | WU-A-04 | Safety/lifecycle | No auto-record default, no ordinary-chat playbook creation, no auto-publish, no unverified auto-reuse, approvals enforced on reuse | PLANNED |  |
-| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
+| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0ï¿½7 behaviors show no regression | PLANNED |  |
 
-| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
+| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0ï¿½7 behaviors show no regression | PLANNED |  |
 
-## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only ï¿½ NOT STARTED, 2026-12-13)
 
 > Gate: no code changes before explicit user approval for AEX-S2. Agent Execution Graph (`agentGraph`, event/cycle-derived) must remain unchanged.
 
-### AEX-S1 — Audit + implementation plan (docs only)
+### AEX-S1 ï¿½ Audit + implementation plan (docs only)
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | AEX-S1-01 | Read-only audit | Confirm agent graph data path, workflow graph/run APIs, and gap documented; no code/DB changes | PASS (code-inspected) | 2026-12-13: inspected `PlaybooksScreen.tsx` (agentGraph/event-derived; workflow builder overlay separate), `routes/agent.ts`, `lib/agent-runtime.ts`, `routes/playbooks.ts`, `routes/workflow-runs.ts`, `lib/workflow-runs.ts`, `routes/execution.ts`; git history `f5b1bae/c7069e5/1f60cbd`. No live API/UI run (8787 not listening). |
 
-### AEX-S2 — Autonomous card selection/state branch (COMPLETE code, pending physical UI)
+### AEX-S2 ï¿½ Autonomous card selection/state branch (COMPLETE code, pending physical UI)
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | AEX-S2-01 | Static checks | `pnpm --filter @helm/web typecheck` PASS | PASS | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` exit 0. `pnpm --filter @helm/web build` started but exceeded 120s shell timeout in this environment (no compile error observed before timeout); not marked PASS. |
 | AEX-S2-02 | Agent default unchanged | Opening Autonomous execution card shows existing agent runs/graph/details with no behavior change | PASS (code) / PENDING physical | Code: `execKind` defaults to `agent`; agent branch still renders existing `agentGraph`/ReactFlow unchanged and agent controls unchanged. No live UI verification (API 8787 not running). |
 | AEX-S2-03 | Workflow selection loads real data | Selecting workflow run loads run detail via existing API; no agentGraph mutation | PASS (code) / PENDING physical | Code: Workflow Run button / workspace workflow item sets `execKind='workflow'` and calls existing `openWorkflowRunById()` (`/v1/workflow-runs/:id` + existing graph/run loaders). Agent graph memo untouched. No live UI/API verification. |
 
-### AEX-S3 — Workflow graph render + live overlay in Autonomous card (PLANNED)
+### AEX-S3 ï¿½ Workflow graph render + live overlay in Autonomous card (PLANNED)
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | AEX-S3-01 | Static checks/build | web typecheck/build PASS; API typecheck/build PASS if touched | PLANNED |  |
@@ -526,7 +526,7 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 | AEX-S3-05 | Live updates | Existing SSE/poll updates workflow node states without page reload | PLANNED |  |
 | AEX-S3-06 | History/refresh/restart | Historical run shows original playbook version; refresh/restart preserves history | PLANNED |  |
 
-### AEX-S4 — Regression/manual acceptance (code/static COMPLETE, runtime pending)
+### AEX-S4 ï¿½ Regression/manual acceptance (code/static COMPLETE, runtime pending)
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | AEX-S4-01 | Agent graph regression | Existing agent run graph/cycles/events/cancel/delete/start unchanged | PASS (code) / PENDING runtime | 2026-12-13: no changes to `agentGraph` memo or agent load/cancel/delete handlers; web typecheck PASS. No live UI regression run. |
@@ -538,11 +538,11 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 
 
 
-## Document Intelligence workstream (docs gate only — NOT STARTED, 2026-12-14)
+## Document Intelligence workstream (docs gate only ï¿½ NOT STARTED, 2026-12-14)
 
 > No implementation/tests executed for B1/B2 in this docs-prep task. Real OCR runtime verification must not be claimed without real service/GPU evidence.
 
-### B1/B2 — PaddleOCR-VL integration (DOCS PREPARED)
+### B1/B2 ï¿½ PaddleOCR-VL integration (DOCS PREPARED)
 | ID | Test | Expected | Status | Evidence |
 |---|---|---|---|---|
 | B1B2-DOC-01 | Docs gate prepared | B1/B2 scope/contract/acceptance/test plan documented; no code/schema/migration/route/test/runtime-config changes | PASS (docs-only) | 2026-12-14: created `Docs/document_intelligence_b1_b2_plan.md`; updated `Docs/steps.md`/`Docs/test.md`/`Docs/approve.md` with B1/B2 gate entries. No implementation started. |
@@ -599,7 +599,7 @@ ode --check). Execution NOT RUN (blocked: no Helm API + DB).
 o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
 - Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.
 
-## Digital Document Workflow 1 — Intake & Upload (authorized repair, 2026-12-15)
+## Digital Document Workflow 1 ï¿½ Intake & Upload (authorized repair, 2026-12-15)
 
 Scope: Workflow 1 only. Reused existing `POST /v1/files/upload`, existing local file storage, existing `document.process` worker/detection/extraction/evidence path. No OCR/PaddleOCR/migration 0023, no DOCX/XLSX, no `Plan_Backend.md` change, no `Docs/approve.md` sign-off.
 
@@ -623,8 +623,8 @@ Scope: Workflow 1 only. Reused existing `POST /v1/files/upload`, existing local 
 | DDM1-V01 | Inspect 8787 process ownership/purpose | PASS (inspected only) | PID 18836 `node.exe ... tsx watch src/index.ts` (`apps/api`), start 2026-12-15 00:15:06, parent 2432 `node.exe ... apps/api tsx watch src/index.ts`; not killed/restarted. PID 14876 on 8791 was isolated rebuilt API started earlier for tests (`node --env-file=.env dist/index.js`, PORT=8791). |
 | DDM1-V02 | Why uploads remain queued on 8787 | ROOT CAUSE CONFIRMED | 8787 `/v1/jobs` shows `document.process` jobs failed with `No handler for job kind document.process` (e.g. `job_0480d74e085f41898e2e`..`job_60e3125b3083405b9bdf`, failed 2026-12-14T20:15:52Z-20:17:14Z). 8787 files remained `processing.status=queued` (e.g. `file_92692048f7de4264b84b` invoice.pdf). Current source contains handler (`apps/api/src/lib/worker.ts` maps `document.process`->`handleDocumentProcess`, commit `7a26f44` 2026-12-14 23:01:58 +0530) but running tsx process started 00:15:06 before commit; stale in-memory worker lacks handler. |
 | DDM1-V03 | Normal dev startup/worker config | CONFIRMED | `pnpm dev` = web+api parallel. API dev = `pnpm run db:migrate && tsx watch src/index.ts` (`apps/api/package.json`). Inline worker enabled by default in non-production (`apps/api/src/index.ts`, 1500ms tick; no separate worker required). Web Vite proxies `/api/copilotkit,/api/chat,/v1` -> `http://127.0.0.1:8787`. |
-| DDM1-V04 | Browser: normal stack 5173->8787 | PASS (symptom reproduced) | Playwright headless Chromium: opened OneSphere/Library Files, uploaded `wf1_normal_note3.txt`; UI showed `Queued` / "Queued for digital processing…" and remained queued after 10s. Screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_normal_stuck2.png`. |
-| DDM1-V05 | Browser: UI flow against working rebuilt API (5173 UI, in-browser route to isolated 8791; no process restart) | PASS | Upload showed `Queued` immediately; after refresh file showed `Succeeded` (`wf1_ui_note6.txt`). Scanned PDF showed `Failed` with `Processing failed: scanned_pdf_not_supported_slice_2`; detail sheet showed `Document processing: Failed — scanned_pdf_not_supported_slice_2`. Existing Files ops: move-to-folder (`WF1Test`) PASS, delete PASS. Screenshots: `wf1_ui_txt_ok6.png`, `wf1_ui_scan6.png`, `wf1_ui_detail6.png`, `wf1_ui_move6b.png`, `wf1_ui_delete6b.png`. |
+| DDM1-V04 | Browser: normal stack 5173->8787 | PASS (symptom reproduced) | Playwright headless Chromium: opened OneSphere/Library Files, uploaded `wf1_normal_note3.txt`; UI showed `Queued` / "Queued for digital processingï¿½" and remained queued after 10s. Screenshot `C:\Users\Tapas\AppData\Local\Temp\kilo\wf1_normal_stuck2.png`. |
+| DDM1-V05 | Browser: UI flow against working rebuilt API (5173 UI, in-browser route to isolated 8791; no process restart) | PASS | Upload showed `Queued` immediately; after refresh file showed `Succeeded` (`wf1_ui_note6.txt`). Scanned PDF showed `Failed` with `Processing failed: scanned_pdf_not_supported_slice_2`; detail sheet showed `Document processing: Failed ï¿½ scanned_pdf_not_supported_slice_2`. Existing Files ops: move-to-folder (`WF1Test`) PASS, delete PASS. Screenshots: `wf1_ui_txt_ok6.png`, `wf1_ui_scan6.png`, `wf1_ui_detail6.png`, `wf1_ui_move6b.png`, `wf1_ui_delete6b.png`. |
 | DDM1-V06 | Live status auto-refresh without manual refresh | NOT OBSERVED | Playwright saw Queued after upload and Succeeded after navigation refresh; no evidence of automatic list polling after upload in current Files screen. Backend processing completed. |
 
 Blocked/remaining: restart/reload normal 8787 dev API through owner-approved normal dev flow so current worker code is active; then manually confirm normal 5173->8787 upload transitions in browser. No `Docs/approve.md` sign-off.
@@ -663,15 +663,15 @@ Notes: No redetect endpoint/UI added. No DB/migration/history/version fields add
 | DDM2-B04 | Scanned-PDF unsupported regression | PASS | `node payload_api/docproc/test_scanned_pdf_regression.mjs` (8787) => 4/4 PASS. |
 | DDM2-B05 | Step 10 files regression | PASS | `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. |
 | DDM2-B06 | Typecheck/build | PASS | `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web build` PASS. |
-## Spike A — Firecrawl PDF Inspector compatibility (2026-12-15, ISOLATED; NO INTEGRATION)
+## Spike A ï¿½ Firecrawl PDF Inspector compatibility (2026-12-15, ISOLATED; NO INTEGRATION)
 
 Scope: compatibility spike only. Package `@firecrawl/pdf-inspector@1.27.2` added to `apps/api` for evaluation; **not** wired into `detectDocument()`, not used by `document-processing.ts`, no OCR enabled/called, no DB/migration/data changes.
 
-## Spike C — PyMuPDF page-level PDF analysis (2026-12-15, ISOLATED; NO INTEGRATION)
+## Spike C ï¿½ PyMuPDF page-level PDF analysis (2026-12-15, ISOLATED; NO INTEGRATION)
 
 Scope: isolated evaluation only. PyMuPDF **not** added to Helm production manifests, not wired into `detectDocument()`/`document-processing.ts`, no OCR, no Python service/worker, no DB/schema/data changes, no extraction-eligibility changes. Installed only in temp venv `C:\Users\Tapas\AppData\Local\Temp\kilo\pymupdf-spike-venv` (deleted only if user asks; left as temp artifact).
 
-### Phase 1 — Licensing/environment (blockers noted)
+### Phase 1 ï¿½ Licensing/environment (blockers noted)
 | Item | Finding |
 |---|---|
 | License | PyMuPDF/MuPDF dual-licensed: **GNU AGPL-3.0** OR **Artifex commercial license** (PyPI/GitHub/Artifex docs, 2026-12-15). AGPL implications: network-use/source-disclosure/modified-source obligations for AGPL-covered deployments; commercial license required when proprietary closed-source distribution/service cannot satisfy AGPL. **Not legally cleared for this project by this spike.** |
@@ -679,13 +679,13 @@ Scope: isolated evaluation only. PyMuPDF **not** added to Helm production manife
 | PyMuPDF version checked | PyPI latest `pymupdf 2.2` (2026). Installed for evaluation: `pymupdf-lite==2.2` (MuPDF 1.28.6, cp311-abi3 win_amd64 wheel). `pymupdf-lite` chosen to avoid ONNX/layout deps and keep footprint small; same `pymupdf` import/API for text/image inspection used here. No production dependency added. |
 | Existing env | No `pymupdf`/`fitz` installed in system Python before spike (pip show empty). |
 
-### Phase 3/4/5 — Page-level inspection method (documented; no invented confidence)
+### Phase 3/4/5 ï¿½ Page-level inspection method (documented; no invented confidence)
 - API used (no OCR): `pymupdf.open(stream=buf,filetype='pdf')`, `page.rect`, `page.get_text('text')`, `page.get_text('blocks')`, `page.get_image_info(xrefs=True)`; image coverage computed from bbox area / page area.
 - Text quality: empty=`0 chars`, sparse=`1..49`, substantial=`>=50` (thresholds chosen transparently for this spike only; **not calibrated** on real corpus).
 - Experimental page labels (evidence-based): `digital_page` (substantial text, no images), `mixed_page` (substantial text + images, or sparse text + images), `scanned_page` (no/low text + image coverage >=0.65), `image_heavy_page` (no text + image coverage <0.65), `uncertain_page` (sparse text no images / errors / ambiguous). No numeric confidence invented.
 - Document aggregation: preserves per-page labels; mixed/heterogeneous => `mixed_pdf` (never silently digital). All-image-heavy/no-text => `image_pdf`/`scanned_pdf` by coverage rule. Parse errors => `uncertain_pdf`.
 
-### Phase 6 — Comparison matrix (same available fixtures as Spike B; Masterclass missing)
+### Phase 6 ï¿½ Comparison matrix (same available fixtures as Spike B; Masterclass missing)
 
 Masterclass fixture requested earlier (`apps/api/data/Masterclass 1 Materials - Workbook - 9 Nov.pdf`) **not found** (and no `*Masterclass*` match in repo). Not evaluated.
 
@@ -712,8 +712,8 @@ Raw JSON: `C:\Users\Tapas\AppData\Local\Temp\kilo\pymupdf_spike_c_results.json` 
 - **Mixed detection:** PyMuPDF page evidence can represent mixed pages (text chars + image count/coverage + block positions). On the synthetic mixed fixture it classified `mixed_page`/`mixed_pdf` (agrees with Helm; Firecrawl labeled it `ImageBased`).
 - **Digital false negatives (threshold sensitivity):** With the transparent 50-char "substantial" rule, short real stored digital PDFs (6-41 chars extracted) became `uncertain_page`/`uncertain_pdf`. Helm/Firecrawl both treated them as digital/text-based. This means PyMuPDF is useful for evidence but naive thresholding is unsafe; calibration/tuning needed.
 - **Scanned/image semantics:** PyMuPDF distinguished no-text+large-coverage (`scanned_page`) vs no-text+small-coverage (`image_heavy_page`) by coverage rule; Helm/Firecrawl both collapsed these to scanned/scanned-or-image. For Helm extraction gating both are blocked, but labels differ.
-- **Encrypted/corrupted:** PyMuPDF failed to open (fail-closed). Firecrawl also errored. Helm produced a classification (encrypted-like marked digital; corrupted marked scanned) — Helm is less fail-closed on these cases.
-- **Performance/memory (small fixtures):** 0.36–21ms per file (first open 21ms, rest ~2.3–4.8ms); Python tracemalloc peak 4KB–30KB per run (process-level/native memory not fully captured by tracemalloc). Fast enough for small PDFs; real large PDFs not tested.
+- **Encrypted/corrupted:** PyMuPDF failed to open (fail-closed). Firecrawl also errored. Helm produced a classification (encrypted-like marked digital; corrupted marked scanned) ï¿½ Helm is less fail-closed on these cases.
+- **Performance/memory (small fixtures):** 0.36ï¿½21ms per file (first open 21ms, rest ~2.3ï¿½4.8ms); Python tracemalloc peak 4KBï¿½30KB per run (process-level/native memory not fully captured by tracemalloc). Fast enough for small PDFs; real large PDFs not tested.
 - **Masterclass:** not available; no real-world complex PDF evaluated.
 
 ### Recommendation (Spike C only; no production change)
@@ -722,7 +722,7 @@ Raw JSON: `C:\Users\Tapas\AppData\Local\Temp\kilo\pymupdf_spike_c_results.json` 
 3. **Fast enough?** Yes on tiny fixtures (ms). Unknown on large/complex PDFs.
 4. **Architectural complexity?** Yes: introduces Python runtime/subprocess dependency to a Node/TS API, packaging/runtime ops, and cross-language error handling. Higher than keeping JS-only detection.
 5. **Licence suitable?** **Blocker/risk:** AGPL-3.0 unless Artifex commercial license purchased and terms fit. Not legally cleared here.
-6. **Use PyMuPDF / Firecrawl / both / neither?** **Neither for production now.** Keep current Helm heuristic as gate. If revisited: Firecrawl is easier JS-side but semantics/mapping risks remain; PyMuPDF gives richer page evidence but brings AGPL+Python complexity. Any future use requires legal clearance, real-fixture calibration (including Masterclass), and an isolated design spike — not integration.
+6. **Use PyMuPDF / Firecrawl / both / neither?** **Neither for production now.** Keep current Helm heuristic as gate. If revisited: Firecrawl is easier JS-side but semantics/mapping risks remain; PyMuPDF gives richer page evidence but brings AGPL+Python complexity. Any future use requires legal clearance, real-fixture calibration (including Masterclass), and an isolated design spike ï¿½ not integration.
 
 Environment: Windows x64, Node v22.19.0, pnpm 10.15.0, Python 3.12.0, API TS NodeNext/ESM.
 
@@ -730,7 +730,7 @@ Environment: Windows x64, Node v22.19.0, pnpm 10.15.0, Python 3.12.0, API TS Nod
 |---|---|---|---|
 | SPIKE-A01 | Install exact package | PASS | `pnpm --filter @helm/api add @firecrawl/pdf-inspector@1.27.2` completed; `apps/api/package.json` dep `@firecrawl/pdf-inspector@1.27.2`; lock resolves `@firecrawl/pdf-inspector@1.27.2`. |
 | SPIKE-A02 | CJS require / ESM import interop (Node 22, NodeNext) | PASS | From `apps/api`: `require('@firecrawl/pdf-inspector')` ok (keys include classifyPdf/classifyPdfAsync/processPdfWithOcr); ESM `import()` ok (`hasClassifyPdf:true`, `hasAsync:true`). |
-| SPIKE-A03 | classifyPdf(Buffer) + classifyPdfAsync(Buffer) — digital PDF (synthetic) | PASS | sync: `TextBased`, confidence 0.5, pageCount 1, pagesNeedingOcr [], 1.48ms. async: `TextBased`, 0.5, 1, [], 1.13ms. |
+| SPIKE-A03 | classifyPdf(Buffer) + classifyPdfAsync(Buffer) ï¿½ digital PDF (synthetic) | PASS | sync: `TextBased`, confidence 0.5, pageCount 1, pagesNeedingOcr [], 1.48ms. async: `TextBased`, 0.5, 1, [], 1.13ms. |
 | SPIKE-A04 | Scanned PDF (synthetic image-only page) | PASS | sync: `Scanned`, confidence 0.949999988079071, pageCount 1, pagesNeedingOcr [0], 0.26ms. async: `Scanned`, 0.95, 1, [0], 0.43ms. |
 | SPIKE-A05 | Mixed PDF (synthetic text+image) | PASS (result noted) | sync: `ImageBased`, confidence 0.800000011920929, pageCount 1, pagesNeedingOcr [0], 0.39ms. async same. (Classifier labeled synthetic mixed as ImageBased; mapping risk.) |
 | SPIKE-A06 | Image-based PDF (synthetic large image, no text) | PASS (result noted) | sync/async: `Scanned`, confidence 0.949999988079071, pageCount 1, pagesNeedingOcr [0], ~0.3ms. (Synthetic fixture may not represent all image-based PDFs.) |
@@ -745,7 +745,7 @@ Environment: Windows x64, Node v22.19.0, pnpm 10.15.0, Python 3.12.0, API TS Nod
 
 Risks observed: native optional platform binaries (unsupported arches fail load); mapping risk (`Mixed` vs `ImageBased`/`Scanned` semantics differ from Helm heuristic; confidence scale differs 0-1 vs high/medium/low); no Masterclass/real encrypted/image-based real fixtures tested; sync call runs on caller thread (async available).
 
-## Workflow 2 Reopen Addendum — Business document type classification (PENDING APPROVAL, NOT STARTED, revised)
+## Workflow 2 Reopen Addendum ï¿½ Business document type classification (PENDING APPROVAL, NOT STARTED, revised)
 
 - User request (2026-12-15): reopen WF2 only for business document type classification (invoice/bank statement/GST return/ITR/balance sheet/ledger/audit report; not file format). Node.js; `all-MiniLM-L6-v2` embeddings + cosine similarity vs reference descriptions; no extension/manual classification rules. Fallback `Unknown` on insufficient confidence/text extraction failure/model unavailable; never guess; no OCR.
 - **Strict separation:** WF2 technical file detection (`detectDocument()`, documentType/classification/detection/confidence/reasons, processing semantics) remains unchanged. Semantic business-document type is additive (`businessClassification`) with separate module/UI label and must never overwrite/gate WF2 detection.
@@ -760,7 +760,7 @@ Risks observed: native optional platform binaries (unsupported arches fail load)
 - [ ] Static checks pass: `pnpm --filter @helm/api typecheck`, `pnpm --filter @helm/api build`, `pnpm --filter @helm/web typecheck`, `pnpm --filter @helm/web build`.
 - [ ] No code/deps/tests run for implementation until explicit user approval.
 
-## Workflow 2 Reopen — Business semantic classification persistence/runtime verification (2026-12-15 10:52:17 +05:30)
+## Workflow 2 Reopen ï¿½ Business semantic classification persistence/runtime verification (2026-12-15 10:52:17 +05:30)
 
 - Runtime/config: existing local dev API restarted cleanly on http://127.0.0.1:8787 after inspecting/stopping stale tsx listeners (8787 had stale/conflicting processes; old failed jobs showed No handler for job kind document.process from stale worker). Clean server confirmed healthy (/health 200). Web dev server already listening on 5173.
 - Code fixes verified: detectAndEnqueueDocumentProcessing() now computes/persists additive metadata.businessClassification (fail-closed) for both supported and unsupported/scanned enqueue paths; markDocumentProcessingFailed/Succeeded accept ileMetadata so classification/detection are merged atomically with processing-status updates; 	oPublicFile() exposes top-level detection + usinessClassification; fill-copy recomputes business classification via shared classifyForDetection() (no stale copied semantic result).
@@ -791,25 +791,26 @@ ode payload_api/docproc/test_workflow2_classification.mjs => 12/12 PASS. |
 
 Evidence notes: OCR container helm-paddleocr-vl healthy (127.0.0.1:8866->8080); API 8787 env-configured for PaddleOCR. No approve.md sign-off.
 
-## Workflow 4 - Document Search & Retrieval (BASIC) — verified (2026-12-15, pending sign-off)
+## Workflow 4 - Document Search & Retrieval (BASIC) ï¿½ verified (2026-12-15, pending sign-off)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | WF4-01 | API: owner-scoped search over processed markdown derivatives (GET /v1/files/search?q=&limit=&fileId=) returns snippets + sourceRef/sourceHash | PASS | 
 ode payload_api/docproc/test_workflow4_search.mjs (BASE_URL http://127.0.0.1:8787) PASS: upload txt processed succeeded; search found uploaded doc with sourceRef=file:<id>#section=1, sourceHash present, snippet contains token, score returned. |
 | WF4-02 | No-match / short-query handled safely (empty result, no crash) | PASS | Same script: no-match query => ound=false, empty evidence array. Helper also returns safe empty result for short/normalized-empty query. |
-| WF4-03 | Owner-scope/unauth negative (no cross-user leakage) | PASS (automated) | Same script: unauth GET /v1/files/search?q=invoice => 401. Unknown ileId filter returns empty (no leak/crash). Route uses equireAuth + owner-scoped DB queries (ileDerivatives.userId/iles.userId). Cross-user identity isolation not independently provable via dev-session same-user model. |
+| WF4-03 | Owner-scope/unauth negative (no cross-user leakage) | PASS (automated) | Same script: unauth GET /v1/files/search?q=invoice => 401. Unknown ileId filter returns empty (no leak/crash). Route uses 
+equireAuth + owner-scoped DB queries (ileDerivatives.userId/iles.userId). Cross-user identity isolation not independently provable via dev-session same-user model. |
 | WF4-04 | Basic Files UI search shows matching evidence/snippet | PASS (code/static) | pps/web/src/Screens.tsx adds Files search input + result cards (filename, score, sourceRef, sourceHash prefix, snippet, Open file). pnpm --filter @helm/web typecheck PASS. No manual browser click-through recorded. |
 | WF4-05 | Regressions: WF3 digital/scanned, WF2 classification, Step 10 | PASS | pnpm --filter @helm/api typecheck PASS. 
 ode payload_api/docproc/test_e2e_digital.mjs PASS. 
 ode payload_api/docproc/test_scanned_pdf_regression.mjs PASS. 
 ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_api/step10/test_step10.py --base-url http://localhost:8787 => 17/17 PASS. |
 
-## Workflow 5 - Document Comparison (BASIC, NOT STARTED / gate only)
+## Workflow 5 - Document Comparison (BASIC) â€” verified (2026-12-15, pending sign-off)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
-| WF5-01 | API compare two owned processed docs returns deterministic diff summary + provenance refs | PENDING |  |
-| WF5-02 | Owner-scope/unauth/missing-derivative negatives handled | PENDING |  |
-| WF5-03 | Basic Files UI compare flow shows result | PENDING |  |
-| WF5-04 | Regressions: WF4/WF3/WF2/Step 10 | PENDING |  |
+| WF5-01 | API compare two owned processed docs returns deterministic diff summary + provenance refs | PASS | `node payload_api/docproc/test_workflow5_compare.mjs` (BASE_URL http://127.0.0.1:8787) => PASS (8/8). Compared two processed TXT derivatives: `summary.changed=true`, added/removed lines present, left/right `sourceHash` present, changes returned. |
+| WF5-02 | Owner-scope/unauth/missing-derivative negatives handled | PASS (automated) | Same script: unauth POST `/v1/files/compare` => 401; same-file compare => 400 `validation_error`; missing fileId => 404 `file_not_found`. Route uses `requireAuth` + owner-scoped file/derivative queries. |
+| WF5-03 | Basic Files UI compare flow shows result | PASS (code/static) | `apps/web/src/Screens.tsx` adds compare card (left/right selectors, Compare button, summary counts, sourceHash prefixes, changed lines, error states). `pnpm --filter @helm/web typecheck` PASS. No manual browser click-through recorded. |
+| WF5-04 | Regressions: WF4/WF3/WF2/Step 10 | PASS | `pnpm --filter @helm/api typecheck` PASS. `node payload_api/docproc/test_workflow4_search.mjs` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. (WF5 test rerun after UI/typecheck also PASS.) |
