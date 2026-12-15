@@ -66,15 +66,31 @@ async function composioExecute(userId: string, tool: string, args: Record<string
   return data;
 }
 
+function textValue(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (v == null) return "";
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(textValue).filter(Boolean).join(" ").trim();
+  if (typeof v === "object") {
+    const o = v as any;
+    for (const k of ["text", "body", "plain", "content", "message", "snippet", "preview", "value", "raw"]) {
+      const s = textValue(o[k]);
+      if (s && s !== "[object Object]") return s;
+    }
+    return "";
+  }
+  return "";
+}
+
 function mapGmailMessage(userId: string, m: any) {
   const id = String(m?.id || m?.messageId || m?.message_id || newId("mail"));
-  const fromRaw = String(m?.from || m?.sender || "");
+  const fromRaw = textValue(m?.from || m?.sender);
   const fromMatch = fromRaw.match(/^(.*)<([^>]+)>/);
-  const fromName = (m?.senderName || (fromMatch ? fromMatch[1].trim().replace(/^"|"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim();
-  const fromEmail = (m?.fromEmail || (fromMatch ? fromMatch[2].trim() : fromRaw)).trim();
-  const subject = String(m?.subject || "(no subject)");
-  const snippet = String(m?.snippet || m?.preview || "").slice(0, 500);
-  const bodyText = String(m?.body || m?.bodyText || m?.text || snippet);
+  const fromName = (textValue(m?.senderName) || (fromMatch ? fromMatch[1].trim().replace(/^"|"$/g, "") : "") || fromRaw.split("@")[0] || "Unknown").trim();
+  const fromEmail = (textValue(m?.fromEmail) || (fromMatch ? fromMatch[2].trim() : fromRaw)).trim();
+  const subject = textValue(m?.subject) || "(no subject)";
+  const snippet = (textValue(m?.snippet || m?.preview) || "").slice(0, 500);
+  const bodyText = textValue(m?.body || m?.bodyText || m?.text) || snippet;
   const received = m?.date || m?.internalDate || m?.timestamp;
   const receivedAt = received ? new Date(received) : new Date();
   return {
@@ -148,10 +164,23 @@ mailRouter.patch("/:id", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+function draftDto(d: typeof mailDrafts.$inferSelect) {
+  return { id: d.id, to: d.toJson || [], cc: d.ccJson || [], bcc: d.bccJson || [], subject: d.subject || "", body: d.body || "", attachmentIds: d.attachmentIds || [], threadId: d.threadId || null, status: d.status, updatedAt: d.updatedAt.toISOString(), createdAt: d.createdAt.toISOString() };
+}
+
 mailRouter.get("/drafts/list", requireAuth, async (req, res, next) => {
   try {
     const rows = await getDb().select().from(mailDrafts).where(eq(mailDrafts.userId, req.user!.id)).orderBy(desc(mailDrafts.updatedAt)).limit(100);
-    res.json({ drafts: rows.map((d) => ({ id: d.id, to: d.toJson, cc: d.ccJson, bcc: d.bccJson, subject: d.subject, body: d.body, attachmentIds: d.attachmentIds, threadId: d.threadId, status: d.status, updatedAt: d.updatedAt.toISOString(), createdAt: d.createdAt.toISOString() })) });
+    res.json({ drafts: rows.map(draftDto) });
+  } catch (err) { next(err); }
+});
+
+mailRouter.get("/drafts/:id", requireAuth, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const [row] = await getDb().select().from(mailDrafts).where(and(eq(mailDrafts.id, id), eq(mailDrafts.userId, req.user!.id))).limit(1);
+    if (!row) throw new AppError({ code: "not_found", message: "Draft not found", status: 404, retryable: false });
+    res.json({ draft: draftDto(row) });
   } catch (err) { next(err); }
 });
 

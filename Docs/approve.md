@@ -482,3 +482,126 @@ px --no-install tsc -p apps/web/tsconfig.json --noEmit PASS. |
 | W7-A02 | Step 7 code+harness | PASS | 2026-12-12: agent hybrid invoke_playbook/get_workflow_run + waiting_workflow + workflow terminal resume + cancel propagation; duplicate workflow delivery safe. `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS. |
 | W7-P01 | Physical sign-off / real chaos proof | PASS (user-approved; accepted gaps) | 2026-12-12: user approved Step 7 closeout and requested commit/push. Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded. |
 
+## Workflow Unified Builder + Execution Workspace (docs gate only — NOT STARTED, 2026-12-12)
+
+> **Status:** Phase 1 audit approved; documentation gate prepared. No code/schema/migration/implementation started. Existing rules and approved Steps 0–7 remain locked. `Docs/Plan_Backend.md` unchanged/read-only.
+
+### Locked product decisions (user-approved 2026-12-12)
+- Auto-record is OFF by default.
+- Ordinary Chat messages must not automatically create Playbooks.
+- Explicit reusable workflow requests generate draft Playbooks.
+- Ordinary autonomous task requests can execute independently.
+- A successful execution does not automatically mean the outcome is verified.
+- Only verified and activated Playbook versions are eligible for automatic reuse.
+- Agent execution and Playbook execution remain separate engines.
+- Both are visible in the same Autonomous execution workspace.
+- Agent and Workflow Run identities and event histories remain distinct but linked when necessary.
+
+### Slice approval gates (each slice requires all listed checks before next slice)
+
+| ID | Slice / gate | Result | Evidence |
+|---|---|---|---|
+| WU-A00 | Phase 1 audit + doc gate reviewed | PASS (user-approved 2026-12-12) | User approved architecture + Phase 1 findings and requested docs-only gate. `Docs/steps.md`, `Docs/test.md`, `Docs/approve.md` updated; no code/migrations/tests run. |
+| WU-S1-A01 | WU-S1 Shared Playbook provenance — alignment/gate | PASS (user-aligned 2026-12-12) | User: "implement WU-S1 only". Scope limited to metadata-first provenance DTO/read-model/UI labels; no execution-engine behavior changes; no schema/migration. |
+| WU-S1-A02 | WU-S1 static checks + smoke evidence | PASS (static) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. Sanity check `provenanceDto/normalizeOrigin` PASS (manual/recording/run_save/autonomous_chat/unknown cases). No DB/state-mutating runtime smoke executed in this session. |
+| WU-S1-P01 | WU-S1 physical/sign-off | PASS (user-approved 2026-12-12) | User: "WU-S1 signed off , implement WU-S2 only". |
+| WU-S2-A01 | WU-S2 Unified workspace read model — alignment/gate | PASS (user-aligned 2026-12-12) | User: "WU-S1 signed off , implement WU-S2 only". Scope: unified workspace read model (agent+workflow runs, distinct IDs/events, linked refs, filters/detail/start controls); no new engine, no WU-S3. |
+| WU-S2-A02 | WU-S2 static checks + smoke evidence | PASS (static + read-only API + smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. Read-only API shape check (`/v1/execution/runs`): 200, keys=`agentRuns,items,routes,workflowRuns`, item sample shows distinct `kind/id/status/source/linked*` fields. Non-destructive regression smokes: `payload_api/step13/test_step13.py` 10/10 PASS; `payload_api/step14/test_step14.py` 32/32 PASS; `payload_api/step16/test_step16.py` 14/14 PASS. |
+| WU-S2-P01 | WU-S2 physical/sign-off | PASS (user-reported 2026-12-12) | User reported: "I have completed WU-S2 physical UI verification. Record my sign-off only for the checks I actually verified." Recorded as user-verified physical UI sign-off; agent did not observe specific checks. |
+| WU-S3-A01 | WU-S3 Live Playbook node-status visualization — alignment/gate | PASS (user-authorized 2026-12-12) | User: "start WU-S3". Scope: real saved graph for selected playbook/version/run; map persisted workflow run/step events/states to node IDs; show pending/running/succeeded/failed/skipped/approval-required + current step/progress/inputs/outputs/errors/approval state; polling/SSE refresh only; editing graph never mutates active/historical run evidence. No new engine, no schema/migration, no WU-S4. |
+| WU-S3-P01 | WU-S3 physical/sign-off | PASS (user-reported 2026-12-12) | User reported: "yes verified all good" for the provided WU-S3 controlled scenario/checklist (actual graph node-status mapping, live refresh/replay, persisted evidence after refresh, historical run evidence unchanged after Playbook edits). Agent did not observe browser UI directly; sign-off recorded as user-reported. |
+| WU-S4-A01 | WU-S4 Autonomous Chat -> Playbook generation — alignment/gate | PASS (user-authorized 2026-12-12) | User: "sign off and go next WU-S4". Scope (WU-S4 only): explicit reusable workflow request generates structured plan -> validated shared graph -> Playbook + initial draft version with `origin=autonomous_chat` + source chat refs; ordinary chat/non-reusable requests do not create Playbooks; draft appears in Saved Playbooks, opens in existing React Flow builder, and runs via existing Workflow Run engine; duplicate-creation guard. No auto-publish, no new engine, no WU-S5. |
+| WU-S3-A02 | WU-S3 static checks + smoke evidence | PASS (static + smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (no API code changes for WU-S3). `pnpm --filter @helm/web typecheck` PASS after PlaybooksScreen node-status overlay/polling/run-version selection changes. Non-destructive regressions: `payload_api/step14/test_step14.py --base-url http://localhost:8787` 32/32 PASS; `payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS. |
+| WU-S3-A01 | WU-S3 Live Playbook node-status visualization — alignment/gate | PENDING | Requires WU-S2 sign-off + explicit “implement WU-S3 only”. |
+| WU-S3-A02 | WU-S3 static checks + smoke/manual evidence | PENDING | Real graph render + event-to-node mapping + replay/refresh evidence; no fake completion. |
+| WU-S4-A02 | WU-S4 static checks + smoke evidence | PASS (static + temp-API smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS. Controlled smoke on temp API from built dist (`node dist/index.js`, port 8799, isolated process): ordinary chat (`"hello there..."`) created 0 playbooks; explicit request `"Create a workflow to list my tasks and goals..."` created draft playbook `pb_b514f449eba5484ca8b1` v1 `draft` origin=`autonomous_chat` with source thread/message refs and 3 steps (`api,list_tasks`; `api,list_goals`; `approval`); duplicate same prompt returned "already exists" and no duplicate playbook; draft runnable via existing engine (`POST /v1/playbooks/:id/runs` => run `wfr_1891d908233545fe909b` queued). Regression: `payload_api/step16/test_step16.py` 14/14 PASS on main API. |
+| WU-S4-P01 | WU-S4 physical/sign-off | PASS (user-reported 2026-12-12) | User: "WU-S4-P01 sign off continure WU-S5" / "go ahead". Recorded as user-reported sign-off; agent did not observe specific UI checks. |
+| WU-S5-A01 | WU-S5 Recording integration — alignment/gate | PASS (user-authorized 2026-12-12) | User: "WU-S4-P01 sign off continure WU-S5" + "go ahead". Scope (WU-S5 only): auto-record OFF by default; explicit opt-in/start only; recording produces draft Playbook in shared graph format with source recording/session refs preserved; no auto-publish; draft visible/editable/runnable via existing engines; recording-generated runs carry provenance and appear in unified workspace filters. No new engine, no WU-S6. |
+| WU-S5-A02 | WU-S5 static checks + smoke evidence | PASS (static + temp-API smoke) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS. Temp built API (port 8799) smoke: `GET /v1/me` showed `autoWorkflowRecording=false` default; explicit `POST /v1/workflow-recordings/start` created recording `wfrc_7474658fa0484a3a9d1b` (recording) for browser session; stop -> status `stopped`; `POST /:id/draft` saved draft playbook `pb_0f8a999dc57b4bf296c1` v1 `draft` with `origin=recording` + `sourceRecordingId` on playbook/version; run via existing engine => `wfr_147bd9e544614cbcbbec queued`; workflow run DTO now carries recording provenance (`origin=recording`, `sourceRecordingId`) and `/v1/execution/runs` item includes it. No auto-publish. (Note: first smoke before rebuild exposed missing run-provenance copy; fixed in `workflow-runs.ts` and verified after rebuild.) |
+| WU-S5-P01 | WU-S5 physical/sign-off | PENDING | User verifies record demo -> draft -> edit -> run path. |
+| WU-S6-A01 | WU-S6 Verification/automatic reuse lifecycle — alignment/gate | PENDING | Requires WU-S5 sign-off + explicit “implement WU-S6 only”. Outcome-verification evidence contract fixed before code. |
+| WU-S6-A02 | WU-S6 static checks + smoke/harness evidence | PENDING | Verification/activation/reuse guards, versioning/rollback, approvals-on-reuse, linked restart persistence evidenced. |
+| WU-S6-P01 | WU-S6 physical/sign-off | PENDING | User verifies only verified+activated versions auto-reuse; failed/unverified do not. |
+| WU-A99 | Final unified acceptance sign-off | PENDING | All WU-S1..S6 passed + end-to-end WU-A-01..05 evidence + no regressions to manual workflow/Steps 0–7. |
+
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: no code/schema/migration/API change before explicit user approval for AEX-S2. Agent Execution Graph must remain unchanged.
+
+| ID | Slice / gate | Result | Evidence |
+|---|---|---|---|
+| AEX-S1-A01 | Phase 1 audit + implementation plan recorded | PASS (docs-only) | 2026-12-13: Read-only code audit completed; `Docs/implement.md`, `Docs/steps.md`, `Docs/test.md`, `Docs/approve.md` updated with AEX plan/gates. No app code/DB/API behavior changed. |
+| AEX-S1-P01 | User approval to start implementation | PENDING | Requires explicit user approval/review of AEX-S1 plan. |
+| AEX-S2-A01 | Alignment for AEX-S2 only | PASS (user-authorized 2026-12-13) | User: "Implement AEX-S2 ONLY..." and "go ahead/go next". Scope limited to selection/state foundation; no AEX-S3 graph render. |
+| AEX-S2-A02 | AEX-S2 static checks + agent-regression smoke | PASS (typecheck) / PARTIAL | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` PASS. `pnpm --filter @helm/web build` exceeded 120s shell timeout (inconclusive, no compile error observed). No API files changed. No live agent-regression/physical smoke (API 8787 not running). |
+| AEX-S2-P01 | AEX-S2 physical sign-off | PENDING | Needs user UI verification: Agent default unchanged, Workflow Run selection loads persisted run, switching updates selection, empty/loading/error states. |
+| AEX-S3-A01 | Alignment for AEX-S3 only | PENDING |  |
+| AEX-S3-A02 | AEX-S3 static checks + workflow-render smoke | PENDING |  |
+| AEX-S3-P01 | AEX-S3 physical sign-off | PENDING |  |
+| AEX-S4-A01 | Final regression/manual acceptance evidence | PASS (code/static) / PARTIAL runtime | 2026-12-13: web typecheck PASS. Implemented SSE/poll reuse + selection restore/preserve + terminal SSE close. Live manual/chat/recording runs, approval pause/resume, refresh/restart, and agent-graph UI regression NOT executed (API 8787 not running). |
+| AEX-S4-P01 | Final user sign-off | PENDING | Requires live verification when API/UI running. |
+
+
+
+## Document Intelligence workstream (B1/B2 docs gate only — 2026-12-14)
+
+> B1/B2 docs prepared only. No implementation authorized. Real OCR runtime verification not claimed.
+
+| ID | Slice / gate | Result | Evidence |
+|---|---|---|---|---|
+| DI-C0-A01 | C0 hierarchical vectorless design reviewed | PASS (user-reviewed in chat 2026-12-14) | C0 clarifications accepted: multi-doc, table/cell refs, exact-id before LLM, versioned indexes preserved, bounded navigation, source hash/refs on evidence, keyword-vs-hierarchical measurement. No code. |
+| DI-B1-DOC-01 | B1 contract finalized (docs) | PASS (docs-only) | Finalized `helm-ocr-v1` contract recorded in `Docs/document_intelligence_b1_b2_plan.md` (async-first, HMAC artifact transfer, OCR-result vs Markdown-render idempotency split, restart-safe reconciliation, no blind resubmit). |
+| DI-B1B2-DOC-01 | B1/B2 implementation plan/gates prepared | PASS (docs-only) | `Docs/document_intelligence_b1_b2_plan.md` + steps/test/approve entries added. No code/schema/migration/route/test/runtime-config changes. |
+| DI-B1B2-A01 | Explicit authorization to implement B1/B2 only | PENDING | User must review docs and explicitly authorize B1/B2 implementation. |
+| DI-B1B2-A02 | B1/B2 implementation evidence | PENDING | Requires authorized implementation + static/contract/mock/restart/security/regression evidence; real OCR marked NOT VERIFIED unless real service/GPU exercised. |
+| DI-B1B2-P01 | B1/B2 sign-off | PENDING | After evidence review. |
+
+## Email Management MVP (chat-controllable) - Phase 1 gate (2026-12-14)
+
+- [x] Roadmap/checklist added in `Docs/implement.md` (no rule changes, no `Plan_Backend.md` change).
+- [x] Phase 1 scope only: mail/draft/task agent-tool parity + draft GET endpoint + agent runtime safe-tool allowlist. No new DB/queue/engine/agent runtime.
+- [x] `send_email` remains approval-gated (awaiting_review action only; no provider send in tests).
+- [x] No real email sent. No destructive git commands. Digital Document MVP unchanged.
+- [ ] Phase 2 pending: web UI (draft list/reopen/update, triage controls, create-task-from-email), chat-to-agent-tool E2E, Step 7 regression rerun, final sign-off.
+## Email MVP Final Verification (2026-12-14) - NOT SIGNED OFF
+- Code-level Phase 2 complete: draft reopen/edit in EmailSheet (update same draft via existing PATCH/save path, draftId included in email.send review action, approval review required; no auto-send). Web typecheck/build PASS. Vite parse error fixed.
+- Browser verification: NOT VERIFIED by automation/click-through. Only evidence: Vite dev (127.0.0.1:5173) HTTP 200. UI runtime blocked because 8787 is unrelated openmuse-standalone (401/404) and local Helm API/DB unavailable.
+- Email E2E: payload_api/email/test_email_management_e2e.mjs created (no real send) but NOT RUN (no safe Helm API+DB). Step 7 NOT RUN.
+- DB blocker (diagnosed, no changes): postgresql-x64-17 stopped; PG log shows interrupted recovery then PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status no server running; no 5432 listener. Do not start/modify DB config speculatively.
+- Approval/draftId trace: draftId carried in action data/review + agent tool; executor does not consume draftId or mutate draft state; approval remains mandatory and direct send remains blocked.
+## Workflow 1 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "go and finisht it worflow 1 signed off".
+
+- [x] DDM-WF1-SIGNOFF Digital Document Workflow 1 (Intake & Upload) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: digital PDF/TXT/MD/JSON upload via existing `/v1/files/upload`; queued/processing/succeeded/failed states; scanned-PDF unsupported error visible (`scanned_pdf_not_supported_slice_2`); existing Files ops preserved; bounded UI auto-refresh (2s poll, max 20 attempts, stops on terminal/unmount/errors).
+  - Evidence: `payload_api/docproc/test_e2e_digital.mjs` PASS 12/12 on 8787; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS 4/4 on 8787; `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS 17/17; web/api typecheck+build PASS; normal 5173->8787 browser automation showed TXT queued->succeeded without manual refresh and scanned PDF processing->failed with `scanned_pdf_not_supported_slice_2` + detail reason.
+  - Caveats: automated Playwright used (not human mouse/keyboard); no OCR/0023 OCR runtime wiring activated; normal dev migration applied `document_ocr_jobs` table side effect (count 0). No Workflow 2+ started.
+
+## Workflow 2 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "sign off move to workflow 3".
+
+- [x] DDM-WF2-SIGNOFF Digital Document Workflow 2 (Type & Classification) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: existing `detectDocument()`/stored `metadata.detection` surfaced in Files list/detail (classification label, confidence, reasons/signal, unsupported/uncertain notes); DOCX/XLSX shown as detected only (extraction not supported in this slice); fill-copy sets detection + neutral `not_processed` / `filled_copy_not_processed` metadata (no stale copied processing state). No redetect API/UI, no classification history, no DB/migration, no detector version/timestamp fields, no OCR/migration 0023 activation.
+  - Evidence: `payload_api/docproc/test_workflow2_classification.mjs` PASS 12/12 on 8787; `payload_api/docproc/test_e2e_digital.mjs` PASS 12/12; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS 4/4; `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS 17/17; web/api typecheck+build PASS. Playwright (normal 5173->8787) showed TXT `Text/high/Succeeded`; scanned PDF `Scanned PDF/Failed/scanned_pdf_not_supported_slice_2` + detail reasons; screenshots `C:\Users\Tapas\AppData\Local\Temp\kilo\wf2_ui_txt3.png`, `wf2_ui_scan3.png`, `wf2_ui_detail3.png`.
+  - Caveats: automated Playwright used (not human mouse/keyboard); cross-user isolation not provable via dev-session (same local user identity) though route-level owner scoping/unauth/unknown-file checks pass. No Workflow 3 implementation started.
+
+## Workflow 3 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "sign off continue next".
+
+- [x] DDM-WF3-SIGNOFF Digital Document Workflow 3 (Information Extraction) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: digital PDF/TXT/MD/JSON extraction to markdown; scanned/mixed/image PDF extraction via PaddleOCR-VL when configured; garbled digital-PDF text rejected (isUsableDigitalPageText) with OCR-preferred merge and page-order/provenance/hash preserved; fail-closed unsupported/error handling; semantic business classification runs on extracted/available text (additive, separate from WF2 detection).
+  - Evidence: API typecheck PASS; payload_api/docproc/test_extraction_merge_regression.ts 6/6 PASS; real scanned image-PDF OCR E2E on local 127.0.0.1:8787 (PaddleOCR healthy) succeeded (ile_a656934ab1474b6dbf76, job job_1d40bace8bbf40dfabcb) with expected tokens (TAX INVOICE, INV-2026-0091, 1050.00 AED), markdown+sourceHash+OCR resultHash/submissionId/remoteJobId/modelVersion/pipelineVersion persisted, post-OCR classification invoice; payload_api/docproc/test_scanned_pdf_regression.mjs 6/6 PASS (real fixture tokens) + 5/5 PASS default; payload_api/docproc/test_e2e_digital.mjs 12/12 PASS; WF2 technical 12/12 PASS; WF2 semantic 17/17 PASS; Step 10 17/17 PASS. Recorded in Docs/test.md / Docs/implement.md.
+  - Caveats: automated/API verification (no human browser click-through recorded for this sign-off); OCR depends on configured PaddleOCR-VL service/env; scanned fallback fixture in regression proves fail-closed/config-missing path separately. No WF4+ implementation started.
+
+## Workflow 4 — FINAL SIGN-OFF (2026-12-15)
+
+User explicitly requested: "Sign off and continue next".
+
+- [x] DDM-WF4-SIGNOFF Digital Document Workflow 4 (Document Search & Retrieval, basic) — SIGNED OFF by explicit user request in chat (2026-12-15).
+  - Scope: owner-scoped basic search over processed markdown derivatives (WF3 output). Shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score/pageCount; agent tool search_document_evidence reused same helper. Basic Files UI search input/results in pps/web/src/Screens.tsx. No new DB table/migration, no embeddings/vector/FTS/queue.
+  - Evidence: API/web typecheck PASS. payload_api/docproc/test_workflow4_search.mjs PASS (8/8: unauth 401, processed-doc search hit with sourceRef/sourceHash/snippet/token, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
+  - Caveats: automated/API verification (no human browser click-through recorded for this sign-off); dev-session model cannot prove cross-user identity isolation end-to-end, but route uses auth + owner-scoped DB queries. No WF5+ implementation started.

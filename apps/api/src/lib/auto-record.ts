@@ -185,9 +185,10 @@ export async function finalizeAutoRecordingForSession(args: { userId: string; se
 
     // auto-save draft playbook version
     const pbId = newId("pb");
-    const pb = { id: pbId, userId: args.userId, name: `Auto draft ${new Date().toISOString().slice(0,16).replace('T',' ')}`.slice(0,240), description: `Auto-saved from ${args.sessionMode} session ${args.sessionId}`, status: "active", latestVersion: 1, metadata: { sourceRecordingId: rec.id, auto: true }, createdAt: now, updatedAt: now };
+    const pbMeta = { sourceRecordingId: rec.id, auto: true, origin: "recording", createdBy: args.userId, sessionMode: args.sessionMode, sessionId: args.sessionId };
+    const pb = { id: pbId, userId: args.userId, name: `Auto draft ${new Date().toISOString().slice(0,16).replace('T',' ')}`.slice(0,240), description: `Auto-saved from ${args.sessionMode} session ${args.sessionId}`, status: "active", latestVersion: 1, metadata: pbMeta, createdAt: now, updatedAt: now };
     await getDb().insert(playbooks).values(pb as any);
-    const versionRow = { id: newId("pbv"), playbookId: pbId, userId: args.userId, version: 1, name: pb.name, description: pb.description, status: "draft", steps, metadata: { sourceRecordingId: rec.id, sessionMode: args.sessionMode, sessionId: args.sessionId, auto: true }, createdAt: now };
+    const versionRow = { id: newId("pbv"), playbookId: pbId, userId: args.userId, version: 1, name: pb.name, description: pb.description, status: "draft", steps, metadata: { ...pbMeta, sourcePlaybookId: pbId, sourceVersion: 1, draft: true }, createdAt: now };
     await getDb().insert(playbookVersions).values(versionRow as any);
     cacheDel(playbookCacheKey(args.userId));
 
