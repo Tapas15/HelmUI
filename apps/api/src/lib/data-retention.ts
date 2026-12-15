@@ -1,0 +1,113 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { lt, inArray } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { logger } from "./logger.js";
+import {
+  actionAudits, actions, activityEntries, agentRunCycles, agentRunEvents, agentRuns, agentToolRuns,
+  browserSessionEvents, browserSessions, calendarEventsCache, chatRunEvents, chatRuns, choiceSelections,
+  computerSessions, fileDerivatives, files, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
+  oauthStates, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills,
+  skillScans, taskEvents, tasks, threadMessages, threads, workflowRecordings,
+  workflowRunEvents, workflowRuns, workflowStepRuns,
+} from "../db/schema.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const DATA_RETENTION_DAYS = Math.max(1, Number(process.env.DATA_RETENTION_DAYS || 7));
+export const DATA_PURGE_ON_STARTUP = process.env.DATA_PURGE_ON_STARTUP !== "false";
+export const DATA_PURGE_INTERVAL_MS = Math.max(60_000, Number(process.env.DATA_PURGE_INTERVAL_MS || DAY_MS));
+
+type TableLike = any;
+
+// Generated/runtime data only. Schema + auth/users/preferences/connections are preserved.
+const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
+  { name: "agent_run_events", table: agentRunEvents, col: agentRunEvents.createdAt },
+  { name: "agent_run_cycles", table: agentRunCycles, col: agentRunCycles.createdAt },
+  { name: "agent_runs", table: agentRuns, col: agentRuns.createdAt },
+  { name: "workflow_run_events", table: workflowRunEvents, col: workflowRunEvents.createdAt },
+  { name: "workflow_step_runs", table: workflowStepRuns, col: workflowStepRuns.createdAt },
+  { name: "workflow_runs", table: workflowRuns, col: workflowRuns.createdAt },
+  { name: "workflow_recordings", table: workflowRecordings, col: workflowRecordings.createdAt },
+  { name: "chat_run_events", table: chatRunEvents, col: chatRunEvents.createdAt },
+  { name: "chat_runs", table: chatRuns, col: chatRuns.createdAt },
+  { name: "message_attachments", table: messageAttachments, col: messageAttachments.createdAt },
+  { name: "choice_selections", table: choiceSelections, col: choiceSelections.createdAt },
+  { name: "thread_messages", table: threadMessages, col: threadMessages.createdAt },
+  { name: "threads", table: threads, col: threads.createdAt },
+  { name: "action_audits", table: actionAudits, col: actionAudits.createdAt },
+  { name: "actions", table: actions, col: actions.createdAt },
+  { name: "agent_tool_runs", table: agentToolRuns, col: agentToolRuns.createdAt },
+  { name: "activity_entries", table: activityEntries, col: activityEntries.createdAt },
+  { name: "task_events", table: taskEvents, col: taskEvents.createdAt },
+  { name: "tasks", table: tasks, col: tasks.createdAt },
+  { name: "ideas", table: ideas, col: ideas.createdAt },
+  { name: "mail_messages", table: mailMessages, col: mailMessages.createdAt },
+  { name: "mail_drafts", table: mailDrafts, col: mailDrafts.createdAt },
+  { name: "calendar_events_cache", table: calendarEventsCache, col: calendarEventsCache.createdAt },
+  { name: "file_derivatives", table: fileDerivatives, col: fileDerivatives.createdAt },
+  { name: "files", table: files, col: files.createdAt },
+  { name: "browser_session_events", table: browserSessionEvents, col: browserSessionEvents.createdAt },
+  { name: "browser_sessions", table: browserSessions, col: browserSessions.createdAt },
+  { name: "computer_sessions", table: computerSessions, col: computerSessions.createdAt },
+  { name: "notifications", table: notifications, col: notifications.createdAt },
+  { name: "jobs", table: jobs, col: jobs.createdAt },
+  { name: "oauth_states", table: oauthStates, col: oauthStates.createdAt },
+  { name: "procedure_skill_runs", table: procedureSkillRuns, col: procedureSkillRuns.createdAt },
+  { name: "skill_scans", table: skillScans, col: skillScans.createdAt },
+];
+
+async function purgeDirOlderThan(dir: string, cutoffMs: number): Promise<{ scanned: number; deleted: number; skipped: number }> {
+  let scanned = 0, deleted = 0, skipped = 0;
+  try {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      scanned++;
+      try {
+        const st = await fs.stat(full);
+        if (st.mtimeMs >= cutoffMs) { skipped++; continue; }
+        await fs.rm(full, { recursive: true, force: true });
+        deleted++;
+      } catch {
+        skipped++;
+      }
+    }
+  } catch (e: any) {
+    if (e?.code !== "ENOENT") throw e;
+  }
+  return { scanned, deleted, skipped };
+}
+
+export async function purgeExpiredGeneratedData(now = new Date()): Promise<Record<string, unknown>> {
+  const cutoff = new Date(now.getTime() - DATA_RETENTION_DAYS * DAY_MS);
+  const db = getDb();
+  const deleted: Record<string, number> = {};
+  for (const t of RETENTION_TABLES) {
+    try {
+      const rows = await db.delete(t.table).where(lt(t.col, cutoff)).returning({ id: (t.table as any).id });
+      deleted[t.name] = rows.length;
+    } catch (err: any) {
+      deleted[t.name] = -1;
+      logger.warn({ err, table: t.name }, "data retention delete failed");
+    }
+  }
+
+  // Local generated/cache dirs (safe: runtime data only)
+  const dataDirs = [
+    path.resolve(process.cwd(), ".data"),
+    process.env.FILES_DATA_DIR?.trim() || path.resolve(process.cwd(), "data", "files"),
+  ];
+  const fsDeleted: Record<string, unknown> = {};
+  for (const dir of dataDirs) {
+    try {
+      fsDeleted[dir] = await purgeDirOlderThan(dir, cutoff.getTime());
+    } catch (err: any) {
+      fsDeleted[dir] = { error: err?.message || String(err) };
+      logger.warn({ err, dir }, "data retention fs purge failed");
+    }
+  }
+
+  const summary = { ok: true, retentionDays: DATA_RETENTION_DAYS, cutoff: cutoff.toISOString(), deleted, fsDeleted };
+  logger.info({ retentionDays: DATA_RETENTION_DAYS, cutoff: cutoff.toISOString() }, "data retention purge completed");
+  return summary;
+}

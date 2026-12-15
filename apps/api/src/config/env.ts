@@ -32,6 +32,16 @@ const EnvSchema = z.object({
   AUTH_COOKIE_SECURE: z.string().optional(),
   ALLOW_DEV_SESSION: z.enum(["true","false"]).optional(),
   CSRF_ENFORCE: z.enum(["true","false"]).optional(),
+  PADDLEOCR_VL_ENABLED: z.enum(["true","false"]).optional(),
+  PADDLEOCR_VL_URL: z.string().optional(),
+  PADDLEOCR_VL_SERVICE_TOKEN: z.string().optional(),
+  HELM_OCR_ARTIFACT_SECRET: z.string().optional(),
+  PADDLEOCR_VL_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  PADDLEOCR_VL_MAX_PAGES: z.coerce.number().int().positive().optional(),
+  PADDLEOCR_VL_MAX_CONCURRENCY: z.coerce.number().int().positive().optional(),
+  PADDLEOCR_VL_ALLOW_SYNC: z.enum(["true","false"]).optional(),
+  PADDLEOCR_VL_ARTIFACT_TTL_MS: z.coerce.number().int().positive().optional(),
+  API_INTERNAL_URL: z.string().optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -53,4 +63,17 @@ const model = provider === "openai-compatible"
   : (env.OPENAI_MODEL?.trim() || env.LLM_MODEL?.trim() || "gpt-4o-mini");
 
 export const aiConfig = { apiKey, baseURL, model, provider };
+
+export const ocrConfig = {
+  enabled: env.PADDLEOCR_VL_ENABLED === "true",
+  url: env.PADDLEOCR_VL_URL?.trim() || "",
+  serviceToken: env.PADDLEOCR_VL_SERVICE_TOKEN?.trim() || "",
+  artifactSecret: env.HELM_OCR_ARTIFACT_SECRET?.trim() || env.SESSION_SECRET,
+  timeoutMs: env.PADDLEOCR_VL_TIMEOUT_MS ?? 120000,
+  maxPages: env.PADDLEOCR_VL_MAX_PAGES ?? 500,
+  maxConcurrency: env.PADDLEOCR_VL_MAX_CONCURRENCY ?? 2,
+  allowSync: env.PADDLEOCR_VL_ALLOW_SYNC === "true",
+  artifactTtlMs: env.PADDLEOCR_VL_ARTIFACT_TTL_MS ?? 15 * 60 * 1000,
+  internalBaseUrl: (env.API_INTERNAL_URL?.trim() || env.API_PUBLIC_URL?.trim() || `http://127.0.0.1:${env.PORT}`).replace(/\/$/, ""),
+};
 
