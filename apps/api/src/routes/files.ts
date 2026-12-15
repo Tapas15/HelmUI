@@ -1,4 +1,4 @@
-﻿import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
@@ -8,11 +8,31 @@ import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPub
 import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
+import { detectAndEnqueueDocumentProcessing, classifyForDetection } from "../lib/document-processing.js";
+import { detectDocument, detectionSummary } from "../lib/document-detection.js";
+import { classifyBusinessDocumentText, businessClassificationUnavailable } from "../lib/business-document-classifier.js";
+import { searchDocumentEvidence } from "../lib/document-search.js";
+import { compareDocumentEvidence } from "../lib/document-compare.js";
 
 export const filesRouter = Router();
 
 const MAX_FILE_BYTES = Number(process.env.MAX_FILE_BYTES || 10 * 1024 * 1024);
-const ALLOWED_MIME = new Set(["application/pdf", "text/plain", "text/markdown", "application/json", "image/png", "image/jpeg", "image/webp", "application/octet-stream"]);
+const ALLOWED_MIME = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "application/json",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/tiff",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/octet-stream",
+]);
 
 const uploadSchema = z.object({
   name: z.string().trim().min(1).max(500),
@@ -90,6 +110,33 @@ filesRouter.get("/", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+filesRouter.get("/search", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const q = typeof req.query.q === "string" ? req.query.q : (typeof req.query.query === "string" ? req.query.query : "");
+    const fileId = typeof req.query.fileId === "string" && req.query.fileId.trim() ? req.query.fileId.trim() : undefined;
+    const limit = Math.max(1, Math.min(10, Number(req.query.limit || 5) || 5));
+    const result = await searchDocumentEvidence({ userId, query: q, fileId, limit, maxCharsPerSnippet: 400 });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+const compareBodySchema = z.object({
+  leftFileId: z.string().trim().min(1),
+  rightFileId: z.string().trim().min(1),
+  maxChanges: z.number().int().min(1).max(50).optional(),
+}).strict().refine((v) => v.leftFileId !== v.rightFileId, { message: "leftFileId and rightFileId must be different" });
+
+filesRouter.post("/compare", requireAuth, validateBody(compareBodySchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const body = req.body as z.infer<typeof compareBodySchema>;
+    const out = await compareDocumentEvidence({ userId, leftFileId: body.leftFileId, rightFileId: body.rightFileId, maxChanges: body.maxChanges });
+    if (!out.ok) throw new AppError({ code: out.code, message: out.message, status: out.status, retryable: false });
+    res.json(out.result);
+  } catch (err) { next(err); }
+});
+
 filesRouter.get("/:id", requireAuth, async (req, res, next) => {
   try {
     const row = await getOwnedFile(req.user!.id, String(req.params.id));
@@ -115,9 +162,6 @@ filesRouter.get("/:id/content", async (req, res, next) => {
     const uid = typeof req.query.uid === "string" ? req.query.uid : undefined;
     let userId: string | null = null;
     // auth path
-    const authHeader = req.headers.authorization;
-    const cookieHeader = req.headers.cookie;
-    // try session
     try {
       const { getSessionToken } = await import("../middleware/auth.js");
       const { getSessionUserByToken } = await import("../db/bootstrap.js");
@@ -179,7 +223,14 @@ filesRouter.post("/upload", requireAuth, validateBody(uploadSchema), async (req,
       createdAt: now,
       updatedAt: now,
     }).returning();
-    res.status(201).json({ file: toPublicFile(row) });
+    try {
+      await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
+      const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
+      res.status(201).json({ file: toPublicFile(fresh ?? row) });
+    } catch {
+      // Detection/enqueue failure must not break upload; original file remains downloadable.
+      res.status(201).json({ file: toPublicFile(row) });
+    }
   } catch (err) { next(err); }
 });
 
@@ -216,7 +267,14 @@ filesRouter.post("/import", requireAuth, validateBody(importSchema), async (req,
     const [row] = await getDb().insert(files).values({
       id, userId, name: body.name, mimeType, sizeBytes: buf.length, storageKey, source, status: "ready", metadata, createdAt: now, updatedAt: now,
     }).returning();
-    res.status(201).json({ file: toPublicFile(row) });
+    try {
+      await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
+      const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
+      res.status(201).json({ file: toPublicFile(fresh ?? row) });
+    } catch {
+      // Detection/enqueue failure must not break import; original file remains downloadable.
+      res.status(201).json({ file: toPublicFile(row) });
+    }
   } catch (err) { next(err); }
 });
 
@@ -242,7 +300,27 @@ filesRouter.post("/:id/fill", requireAuth, validateBody(fillSchema), async (req,
           return v === undefined ? f : { ...f, value: String(v) };
         })
       : Object.entries(body.values).map(([k, v]) => ({ name: k, value: String(v), type: typeof v === "boolean" ? "checkbox" : "text" }));
-    const metadata = { ...srcMeta, parentId: src.id, filledFrom: src.id, filledValues: body.values, fields: filledFields, folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies" };
+    const detection = detectDocument({ name, mimeType: src.mimeType, buffer: out });
+    // Additive semantic classification: recompute from copied bytes/text (no stale copy); fail closed.
+    let businessClassification: any;
+    try {
+      businessClassification = await classifyForDetection({ detection, buffer: out, markdown: null });
+    } catch {
+      businessClassification = businessClassificationUnavailable("model_unavailable");
+    }
+    const metadata = {
+      ...srcMeta,
+      parentId: src.id,
+      filledFrom: src.id,
+      filledValues: body.values,
+      fields: filledFields,
+      folder: (body.folder || (srcMeta.folder as string) || "Filled copies").trim() || "Filled copies",
+      documentType: detection.documentType,
+      classification: detection.classification,
+      detection: detectionSummary(detection),
+      businessClassification,
+      processing: { status: "not_processed", reason: "filled_copy_not_processed" },
+    };
     const [row] = await getDb().insert(files).values({
       id, userId, name, mimeType: src.mimeType, sizeBytes: out.length, storageKey, source: "filled_copy", status: "ready", metadata, createdAt: now, updatedAt: now,
     }).returning();

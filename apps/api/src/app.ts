@@ -48,6 +48,8 @@ import { tasksRouter } from "./routes/tasks.js";
 import { threadMessagesRouter } from "./routes/thread-messages.js";
 import { threadsRouter } from "./routes/threads.js";
 import { workspaceRouter } from "./routes/workspace.js";
+import { internalOcrRouter } from "./routes/internal-ocr.js";
+
 
 export function createApp() {
   const app = express();
@@ -106,6 +108,7 @@ export function createApp() {
   app.use("/v1/computer", computerSessionsRouter);
   app.use("/v1/computer", computerRouter);
   app.use("/v1/files", filesRouter);
+  app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);
 
   app.use("/api/copilotkit", (req, res) => {
