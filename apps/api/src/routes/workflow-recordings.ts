@@ -9,6 +9,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
 import { cacheDel, playbookCacheKey } from "../lib/playbook-cache.js";
 import { cleanupStaleAutoRecordingsForUser } from "../lib/auto-record.js";
+import { provenanceDto, withProvenance } from "../lib/provenance.js";
 
 export const workflowRecordingsRouter = Router();
 
@@ -351,14 +352,14 @@ workflowRecordingsRouter.post("/:id/draft", requireAuth, validateBody(draftSchem
       }
       if (!playbookId) {
         const pbId = newId("pb");
-        const pb = { id: pbId, userId, name: body.name?.trim() || `Draft from ${rec.name}`.slice(0, 240), description: `Draft generated from workflow recording ${rec.id}`, status: "active", latestVersion: 0, metadata: { sourceRecordingId: rec.id }, createdAt: now, updatedAt: now };
+        const pb = { id: pbId, userId, name: body.name?.trim() || `Draft from ${rec.name}`.slice(0, 240), description: `Draft generated from workflow recording ${rec.id}`, status: "active", latestVersion: 0, metadata: withProvenance({ sourceRecordingId: rec.id, sessionId: rec.sessionId, sessionMode: rec.sessionMode }, { origin: "recording", createdBy: userId, sourceRecordingId: rec.id }), createdAt: now, updatedAt: now };
         await getDb().insert(playbooks).values(pb as any);
         playbookId = pbId;
         playbookRow = pb;
       }
       const [freshPb] = await getDb().select().from(playbooks).where(and(eq(playbooks.id, playbookId!), eq(playbooks.userId, userId))).limit(1);
       const version = (freshPb?.latestVersion || 0) + 1;
-      versionRow = { id: newId("pbv"), playbookId, userId, version, name: body.name?.trim() || freshPb?.name || rec.name, description: `Draft generated from recording ${rec.id}`, status: "draft", steps, metadata: { sourceRecordingId: rec.id, sessionMode: rec.sessionMode, sessionId: rec.sessionId }, createdAt: now };
+      versionRow = { id: newId("pbv"), playbookId, userId, version, name: body.name?.trim() || freshPb?.name || rec.name, description: `Draft generated from recording ${rec.id}`, status: "draft", steps, metadata: withProvenance({ sourceRecordingId: rec.id, sessionMode: rec.sessionMode, sessionId: rec.sessionId }, { origin: "recording", createdBy: userId, sourceRecordingId: rec.id }), createdAt: now };
       await getDb().insert(playbookVersions).values(versionRow as any);
       await getDb().update(playbooks).set({ latestVersion: version, updatedAt: now, description: freshPb?.description || `Draft generated from workflow recording ${rec.id}` }).where(and(eq(playbooks.id, playbookId!), eq(playbooks.userId, userId)));
       cacheDel(playbookCacheKey(userId));
@@ -377,6 +378,7 @@ workflowRecordingsRouter.post("/:id/draft", requireAuth, validateBody(draftSchem
         evidenceCount: evidence.length,
         eventCount: events.length,
         saved: body.save !== false,
+        provenance: provenanceDto(versionRow?.metadata || { sourceRecordingId: rec.id, origin: "recording" }),
       },
     });
   } catch (err) { next(err); }

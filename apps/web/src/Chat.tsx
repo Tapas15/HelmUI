@@ -208,15 +208,18 @@ function CardView({ card, messageId }: { card: ChatCard; messageId: string }) {
   return null;
 }
 export default function ChatScreen() {
-  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity } = useStore();
+  const { threads, threadId, sendMessage, addLocalChat, clearThreadMessages, newThread, workspace, agent, shellReady, shellError, authRequired, navigate, aiMode, aiLabel, aiBusy, stopReply, computeMode, setComputeMode, saveIdentity, uploadChatFile } = useStore() as any;
   const thread = threads.find((t) => t.id === threadId) || threads[0];
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [picking, setPicking] = useState(false);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const visible = thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || m.cards?.length || m.role === 'user'));
   const lastMsg = thread.messages[thread.messages.length - 1];
   const realAi = aiMode === 'claude' || aiMode === 'openai';
@@ -225,7 +228,25 @@ export default function ChatScreen() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread.messages.length, thinking, threadId]);
   useEffect(() => { const el = inputRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [draft]);
 
-  function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); const el = inputRef.current; if (el) el.style.height = 'auto'; }
+  function clearDraft() { setDraft(''); setAttachments([]); setPicking(false); setUploadError(''); const el = inputRef.current; if (el) el.style.height = 'auto'; }
+
+  async function onPickLocalFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadError('');
+    setUploading(true);
+    try {
+      const saved = await uploadChatFile(file);
+      if (!saved?.id) throw new Error('Upload did not return a file id.');
+      setAttachments((ids) => (ids.includes(saved.id) ? ids : [...ids, saved.id]));
+      setPicking(true);
+    } catch (err: any) {
+      setUploadError(err?.message || 'File upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function parseIdentityCommand(raw: string): { name?: string; avatar?: string } | null {
     const t = raw.trim();
@@ -334,7 +355,7 @@ export default function ChatScreen() {
     sendMessage(full, ids);
     setTimeout(() => setBusy(false), 700);
   }
-  function submit() { const text = draft.trim(); if (!text || busy || aiBusy) return; send(text); }
+  function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
   // The original app's starter prompts.
   const starters: { label: string; run: () => void }[] = [
@@ -373,7 +394,20 @@ export default function ChatScreen() {
 
       <div className="chat-dock">
         {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
-        {picking && <Card style={{ marginBottom: 10, padding: 15 }}><div className="strong" style={{ marginBottom: 8 }}>Add a document</div><div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">Import a PDF in Files to use it in a conversation.</div>}</div><div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}><Btn small onClick={() => setPicking(false)}>Done</Btn></div></Card>}
+        {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
+          <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
+            <div className="strong">Add a document</div>
+            <div className="row" style={{ gap: 8 }}>
+              <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={(e) => { void onPickLocalFile(e); }} />
+              <Btn small icon={Paperclip} onClick={() => fileInputRef.current?.click()} disabled={uploading || aiBusy || busy}>{uploading ? 'Uploading...' : 'Upload file'}</Btn>
+              <Btn small onClick={() => setPicking(false)}>Done</Btn>
+            </div>
+          </div>
+          {uploadError && <ErrorNotice error={uploadError} />}
+          <div className="small" style={{ marginBottom: 8, color: 'var(--muted)' }}>Select an existing file or upload a new one. Files upload with real bytes before sending.</div>
+          <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
+        </Card>}
+        {uploadError && !picking && <ErrorNotice error={uploadError} />}
         <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
           {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
             <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
@@ -384,13 +418,13 @@ export default function ChatScreen() {
           </div>}
           {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
           <div className="composer-row">
-            <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }}><Plus size={22} /></button>
+            <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
             <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm"
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-            <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : 'Send message'} title={aiBusy ? 'Stop reply' : 'Send (Enter)'} disabled={!draft.trim() && !aiBusy} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2.2} />}</button>
+            <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2.2} />}</button>
           </div>
         </div>
-        <div className="ai-line"><Sparkles size={12} />{aiMode === 'detecting' ? 'Connecting' : aiMode === 'scripted' ? 'Demo mode' : `Answering with ${aiLabel}`}</div>
+        <div className="ai-line"><Sparkles size={12} />{uploading ? 'Uploading file…' : aiMode === 'detecting' ? 'Connecting' : aiMode === 'scripted' ? 'Demo mode' : `Answering with ${aiLabel}`}</div>
       </div>
     </div>
   );

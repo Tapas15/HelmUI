@@ -1,11 +1,11 @@
 // @ts-nocheck - web deps may be unavailable in constrained verification env
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Folder, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type ActionAuditDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { TaskDetail, NotificationsSheet } from './AgentScreens';
-import { fmtDate, fmtTime, statusLabel } from './utils';
+import { cleanText, fmtDate, fmtTime, statusLabel } from './utils';
 import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
@@ -18,6 +18,26 @@ export function Details() {
   if (showDesktop) return desktop;
   if (detail.type === 'review') return <>{desktop}<ReviewSheet /></>;
   if (detail.type === 'mail') return <>{desktop}<MailSheet /></>;
+  if (detail.type === 'mail' && detail.mail) {
+    const m = detail.mail;
+    return <Sheet title={cleanText(m.subject) || '(No subject)'} subtitle="1 message in this conversation" onClose={close}>
+      <div className="stack">
+        <Card>
+          <div className="between" style={{alignItems:'flex-start',gap:12}}>
+            <div style={{minWidth:0}}>
+              <div style={{fontWeight:600}}>{m.sender || m.from || 'Unknown sender'}</div>
+              <div className="small">{m.from || ''}</div>
+              <div className="small">To: {(m.to||[]).join(', ') || '—'}</div>
+              <div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div>
+            </div>
+            <div className="small" style={{textAlign:'right',flexShrink:0}}>{fmtDate(m.date)} - {fmtTime(m.date)}</div>
+          </div>
+          <div className="divider"/>
+          <div style={{whiteSpace:'pre-wrap',lineHeight:1.75,fontSize:14,color:'var(--text)'}}>{cleanText(m.body) || cleanText((m as any).snippet) || 'No message body available.'}</div>
+        </Card>
+      </div>
+    </Sheet>;
+  }
   if (detail.type === 'email') return <>{desktop}<EmailSheet /></>;
   if (detail.type === 'event') return <>{desktop}<EventSheet /></>;
   if (detail.type === 'file') return <>{desktop}<FileSheet /></>;
@@ -69,13 +89,33 @@ function ReviewSheet() {
 }
 
 function MailSheet() {
-  const { detail, close, open, importAttachment } = useStore();
+  const { detail, close, open, importAttachment, triageMail, createTaskFromEmail, notify } = useStore() as any;
   if (detail?.type !== 'mail') return null;
-  const m = detail.mail;
-  return <Sheet title={m.subject} subtitle={`1 message in this conversation`} onClose={close}>
+  const m = detail.mail || {};
+  const subject = cleanText(m.subject) || '(No subject)';
+  const body = cleanText(m.body) || cleanText((m as any).snippet) || 'No message body available.';
+  return <Sheet title={subject} subtitle="1 message in this conversation" onClose={close}>
     <div className="stack">
-      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
-      <Btn primary icon={Mail} onClick={()=>open({type:'email', draft:{ to:[m.from], subject: m.subject.startsWith('Re:')?m.subject:`Re: ${m.subject}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }})}>Write a reply</Btn>
+      <Card>
+        <div className="between" style={{alignItems:'flex-start',gap:12}}>
+          <div style={{minWidth:0}}>
+            <div style={{fontWeight:600}}>{m.sender || m.from || 'Unknown sender'}</div>
+            <div className="small">{m.from || ''}</div>
+            <div className="small">To: {(m.to||[]).join(', ') || '—'}</div>
+            <div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div>
+          </div>
+          <div className="small" style={{textAlign:'right',flexShrink:0}}>{fmtDate(m.date)} - {fmtTime(m.date)}</div>
+        </div>
+        <div className="divider"/>
+        <div style={{whiteSpace:'pre-wrap',lineHeight:1.75,fontSize:14,color:'var(--text)'}}>{body}</div>
+        {(m.attachments||[]).map((a:any) => <div key={String(a)} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,String(a)); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}
+      </Card>
+      <div className="row" style={{flexWrap:'wrap',gap:8}}>
+        <Btn primary icon={Mail} onClick={()=>{ const subj = String(m.subject||''); open({type:'email', draft:{ to:m.from?[m.from]:[], subject: subj.startsWith('Re:')?subj:`Re: ${subj || '(no subject)'}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }}); }}>Write a reply</Btn>
+        <Btn icon={Check} onClick={async ()=>{ try { await triageMail(m.id, { unread: !m.unread }); m.unread=!m.unread; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.unread ? 'Mark read' : 'Mark unread'}</Btn>
+        <Btn icon={Folder} onClick={async ()=>{ try { const next=m.label==='archive'?'inbox':'archive'; await triageMail(m.id, { label: next }); m.label=next; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.label==='archive' ? 'Move to inbox' : 'Archive'}</Btn>
+        <Btn icon={Plus} onClick={async ()=>{ try { const t = await createTaskFromEmail(m); open({type:'task', taskId: t.id }); } catch(e:any){ notify(`Task creation failed: ${e?.message||e}`); } }}>Create follow-up task</Btn>
+      </div>
     </div>
   </Sheet>;
 }
@@ -86,13 +126,13 @@ function EmailSheet() {
   const [to, setTo] = useState((d.to||[]).join(', ')); const [cc, setCc] = useState((d.cc||[]).join(', ')); const [bcc, setBcc] = useState((d.bcc||[]).join(', ')); const [subject, setSubject] = useState(d.subject||''); const [body, setBody] = useState(d.body||''); const [attachments, setAttachments] = useState(d.attachmentIds||[]); const [error, setError] = useState('');
   if (detail?.type !== 'email') return null;
   const list = (v: string) => v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-  return <Sheet title={d.threadId ? 'Write a reply' : 'A new message'} subtitle={`From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
+  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
     <div className="stack">
       <Field label="To" value={to} onChange={(e:any)=>setTo(e.target.value)} /><div className="two-col"><Field label="Cc" value={cc} onChange={(e:any)=>setCc(e.target.value)} /><Field label="Bcc" value={bcc} onChange={(e:any)=>setBcc(e.target.value)} /></div>
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
       {!!workspace.files.length && <Card style={{padding:16}}><div style={{fontWeight:600,marginBottom:8}}>Attachments</div>{workspace.files.map(f => <CheckRow key={f.id} label={`${f.name} - ${Math.max(1,Math.round(f.size/1024))} KB`} checked={attachments.includes(f.id)} onChange={()=>setAttachments(a=>a.includes(f.id)?a.filter(x=>x!==f.id):[...a,f.id])} />)}</Card>}
       <ErrorNotice error={error} />
-      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>Save draft</Btn></div>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ draftId:d.id, to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>{d.id ? 'Update draft' : 'Save draft'}</Btn></div>
     </div>
   </Sheet>;
 }

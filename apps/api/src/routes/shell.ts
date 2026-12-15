@@ -27,17 +27,16 @@ export async function getOrCreatePreferences(userId: string) {
   const db = getDb();
   const rows = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
   if (rows[0]) return rows[0];
-  await db.insert(userPreferences).values({ userId, theme: "paper" }).onConflictDoNothing();
+  await db.insert(userPreferences).values({ userId, theme: "paper", autoWorkflowRecording: false } as any).onConflictDoNothing();
   return (await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1))[0]!;
 }
 
 export async function isAutoWorkflowRecordingEnabled(userId: string) {
   try {
-    const prefs = await getOrCreatePreferences(userId);
-    void prefs;
-  return false;
+    const prefs = await getOrCreatePreferences(userId) as any;
+    return prefs?.autoWorkflowRecording === true;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -82,7 +81,7 @@ export async function getMePayload(userId: string) {
   ]);
   return {
     user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
-    preferences: { theme: preferences.theme, autoWorkflowRecording: false },
+    preferences: { theme: preferences.theme, autoWorkflowRecording: (preferences as any).autoWorkflowRecording === true },
     identity: {
       name: identity.name,
       tone: identity.tone,

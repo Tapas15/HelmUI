@@ -8,11 +8,27 @@ import { deleteStoredFile, ensureFilesDir, fileStorageKey, readStoredFile, toPub
 import { signFileAccess, verifyFileAccess } from "../lib/file-access.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError, validateBody } from "../middleware/errors.js";
+import { detectAndEnqueueDocumentProcessing } from "../lib/document-processing.js";
 
 export const filesRouter = Router();
 
 const MAX_FILE_BYTES = Number(process.env.MAX_FILE_BYTES || 10 * 1024 * 1024);
-const ALLOWED_MIME = new Set(["application/pdf", "text/plain", "text/markdown", "application/json", "image/png", "image/jpeg", "image/webp", "application/octet-stream"]);
+const ALLOWED_MIME = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "application/json",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/tiff",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/octet-stream",
+]);
 
 const uploadSchema = z.object({
   name: z.string().trim().min(1).max(500),
@@ -179,7 +195,14 @@ filesRouter.post("/upload", requireAuth, validateBody(uploadSchema), async (req,
       createdAt: now,
       updatedAt: now,
     }).returning();
-    res.status(201).json({ file: toPublicFile(row) });
+    try {
+      await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
+      const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
+      res.status(201).json({ file: toPublicFile(fresh ?? row) });
+    } catch {
+      // Detection/enqueue failure must not break upload; original file remains downloadable.
+      res.status(201).json({ file: toPublicFile(row) });
+    }
   } catch (err) { next(err); }
 });
 
@@ -216,7 +239,14 @@ filesRouter.post("/import", requireAuth, validateBody(importSchema), async (req,
     const [row] = await getDb().insert(files).values({
       id, userId, name: body.name, mimeType, sizeBytes: buf.length, storageKey, source, status: "ready", metadata, createdAt: now, updatedAt: now,
     }).returning();
-    res.status(201).json({ file: toPublicFile(row) });
+    try {
+      await detectAndEnqueueDocumentProcessing({ userId, fileId: row.id, buffer: buf });
+      const [fresh] = await getDb().select().from(files).where(and(eq(files.id, row.id), eq(files.userId, userId))).limit(1);
+      res.status(201).json({ file: toPublicFile(fresh ?? row) });
+    } catch {
+      // Detection/enqueue failure must not break import; original file remains downloadable.
+      res.status(201).json({ file: toPublicFile(row) });
+    }
   } catch (err) { next(err); }
 });
 

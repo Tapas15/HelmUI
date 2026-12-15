@@ -884,11 +884,141 @@ ecording|stopped|draft_generated|failed|cancelled), name, started_at, stopped_at
 > Gate cleared by explicit alignment ("align Workflow Step 7 and implement Step 7 only"). Extends existing agent runtime + workflow runner (no parallel engine).
 
 - [x] Agent runtime: hybrid mode (invoke_playbook, get_workflow_run) with explicit allowlist; agent enters waiting_workflow on workflow start and persists workflow linkage in metadata.
-- [x] Workflow->agent resume: terminal workflow states (succeeded/failed/cancelled/approval-denied recovery path) resume waiting agent run via durable event/queue path (esumeAgentRunAfterWorkflow).
+- [x] Workflow->agent resume: terminal workflow states (succeeded/failed/cancelled/approval-denied recovery path) resume waiting agent run via durable event/queue path (
+esumeAgentRunAfterWorkflow).
 - [x] Cancel propagation: agent cancel propagates to linked waiting workflow; workflow cancel route resumes parent agent.
 - [x] No-duplicate guard: workflow-run idempotency key reused (gent_run:<id>:wf:<playbook>:<cycle>); duplicate workflow delivery safe (harness asserts no duplicate step-run rows).
 - [x] Evidence: 
 px --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false PASS (exit 0). payload_api/workflow_step7/agent_workflow_harness.mjs 14/14 PASS (waiting_workflow, workflow completion, agent resume/complete, wait+resume events, step-run persistence, cancel propagation, duplicate workflow delivery safe).
 - [x] User approved closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
 
+## Workflow Unified Builder + Execution Workspace (docs gate only — NOT STARTED, 2026-12-12)
 
+> **Status:** Documentation gate only. No code/schema/migration/route/test/state-changing work started. Phase 1 audit reported; this section defines the approved next implementation slices. Do not implement until the selected slice is explicitly aligned and its gate is recorded in `Docs/approve.md`.
+> **Do not disturb:** Approved Workflow Steps 0–7 and Plan_Backend Steps 0–12 remain unchanged. Reuse existing DB+worker, React Flow builder, Playbook registry, Workflow Run engine, autonomous agent runtime, approval policy, recording APIs. No LangGraph/Temporal/new orchestration engine/new Playbook DB/duplicate registries. Do not execute React Flow nodes inside agent event visualization. No fabricated live events. `Docs/Plan_Backend.md` remains read-only.
+
+### Locked product decisions (2026-12-12)
+- Auto-record is **OFF by default** (explicit user opt-in required per session/scope; no silent background recording).
+- Ordinary Chat messages must **not** automatically create Playbooks.
+- Explicit reusable workflow requests generate **draft** Playbooks (saved before execution).
+- Ordinary autonomous task requests can execute independently (no Playbook creation required).
+- A successful execution does **not** automatically mean the outcome is verified.
+- Only **verified and activated** Playbook versions are eligible for automatic reuse.
+- Agent execution and Playbook execution remain **separate engines**.
+- Both are visible in the **same Autonomous execution workspace**.
+- Agent and Workflow Run identities and event histories remain **distinct but linked** when necessary.
+- Prior human-approval requirements apply to every execution, including automatic reuse.
+- Improvements create a **new version**; never silently modify the active/published version.
+
+### Shared contracts (apply to all slices)
+- **Playbook origin/provenance (metadata-first, additive):** `origin` = `manual|autonomous_chat|recording|run_save|api|unknown`; source refs as available (`sourceRecordingId`, `sourceWorkflowRunId`, `sourceAgentRunId`, `sourceChatThreadId`, `sourceMessageId`, `createdBy`). Prefer existing `metadata` JSON; add DB columns/indexes only if Phase 1 implementation proves metadata insufficient.
+- **Run linkage:** workflow runs and agent runs keep separate IDs/tables/events. Link via persisted refs (`workflow_runs.input.metadata.agentRunId` / equivalent and `agent_runs.metadata.workflowRunId` or event payload) when agent invokes/awaits playbook. No merged event stream.
+- **Lifecycle states (Playbook version):** `draft` -> `validated` -> `executed` (evidence) -> `outcome_verified`/`outcome_failed` -> `activated` (eligible for auto-reuse). `failed`/`blocked` runs do not activate; verification requires explicit outcome evidence, not only step success.
+- **Auto-reuse guard:** resolver may auto-select only an `activated` + `outcome_verified` version matching policy/inputs; otherwise fall back to draft/manual review or autonomous execution (no silent reuse of unverified versions).
+
+### Implementation sequence (small, gated)
+1. **WU-S1 Shared Playbook provenance** (data contract + API/read model + UI labels; no behavior change to execution engines).
+2. **WU-S2 Unified execution workspace read model** (single workspace lists/filters/detail for agent runs + workflow runs + links; no new engine).
+3. **WU-S3 Live Playbook node-status visualization** (map persisted workflow run/step events to saved React Flow nodes; live refresh; no fake completion).
+4. **WU-S4 Autonomous Chat -> Playbook generation** (reusable-request classifier/guard; plan->shared graph->validate->create draft playbook+v1 before execution; ordinary chat excluded).
+5. **WU-S5 Recording integration** (default OFF, draft provenance/source refs, Saved Playbooks visibility, edit/run path unchanged, no auto-publish).
+6. **WU-S6 Verification and automatic reuse lifecycle** (outcome verification evidence, activate/rollback/version rules, auto-reuse eligibility enforcement).
+
+Each slice requires: explicit user alignment for that slice, docs gate present (this section + test/approve entries), then implementation + static checks + targeted smoke/harness/manual evidence + sign-off before next slice.
+
+### WU-S1 — Shared Playbook provenance (PLANNED)
+- [ ] Add normalized origin/provenance contract to playbook/version/run DTOs (metadata-first): origin + source refs + created timestamp/user.
+- [ ] Ensure manual builder, run-save, recording draft, and future autonomous-chat generation write provenance consistently.
+- [ ] Playbooks list/detail/versions expose origin/provenance for UI filters and audit (owner-scoped).
+- [ ] No execution behavior change; no duplicate Playbook record.
+
+### WU-S2 — Unified execution workspace read model (PLANNED)
+- [ ] Unified workspace data model: agent runs, workflow runs, recording-derived runs, autonomous-generated playbook runs, and linked agent<->workflow runs.
+- [ ] APIs/read DTOs expose distinct identities (`agentRunId`, `workflowRunId`), status, origin/source, timestamps, linked counterpart IDs, and playbook/version refs.
+- [ ] UI workspace supports selection/filtering and detail inspection for current/historical runs; refresh/restart restores from persisted backend state.
+- [ ] Start controls: start autonomous agent run; select/run saved Playbook. No merged event history.
+
+### WU-S3 — Live Playbook node-status visualization (PLANNED)
+- [ ] Load actual saved React Flow graph for selected playbook/version/run.
+- [ ] Map persisted workflow run/step events/states to graph nodes by step/node ID; render pending/running/succeeded/failed/skipped/approval-required.
+- [ ] Show current step, progress, actual inputs/outputs/errors/approval state from persisted evidence; polling/subscription refresh only.
+- [ ] Editing graph never mutates active run or historical evidence; read-only run overlay.
+
+### WU-S4 — Autonomous Chat -> Playbook generation (PLANNED)
+- [ ] Detect explicit reusable workflow requests only; ordinary chat/non-reusable questions do not create Playbooks.
+- [ ] Generation path: chat intent -> existing agent/planning path -> structured plan -> shared graph format -> validate -> create Playbook + initial draft version (saved before execution) with `origin=autonomous_chat` + source chat refs.
+- [ ] Draft appears in Saved Playbooks, opens/editable in existing React Flow builder; execution uses existing Workflow Run engine.
+- [ ] Duplicate-creation guard (same normalized request/playbook fingerprint) prompts reuse/open existing draft instead of creating duplicates.
+
+### WU-S5 — Recording integration (PLANNED)
+- [ ] Auto-record OFF by default; explicit opt-in/start only.
+- [ ] Recording produces draft Playbook in shared graph format with source recording/session refs preserved; no auto-publish.
+- [ ] Draft visible in Saved Playbooks, editable in builder, runnable via existing Workflow Run engine (fresh run).
+- [ ] Recording-generated runs carry provenance and appear in unified workspace filters.
+
+### WU-S6 — Verification and automatic reuse lifecycle (PLANNED)
+- [ ] Record outcome verification evidence per run (separate from step completion); failed/unverified outcomes cannot activate reuse eligibility.
+- [ ] Activation/rollback controls are explicit and versioned; only verified+activated versions eligible for automatic reuse.
+- [ ] Chat/run resolver: may auto-reuse eligible version for matching reusable requests; ordinary autonomous tasks may run independently.
+- [ ] Every execution (including auto-reused) enforces existing approval/policy checks and creates fresh run records with linked provenance.
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: Phase 1 audit/planning recorded. No code/schema/migration/API change before explicit user approval for AEX-S2. Preserve existing Agent Execution Graph (event/cycle-derived, `Execution graph (from events)`) unchanged.
+
+### AEX-S1 — Audit + implementation plan (DONE, docs only)
+- [x] Traced agent graph render/data path (`PlaybooksScreen.tsx` agentGraph + `/v1/agent/runs*`), workflow run/graph APIs (`/v1/playbooks/:id/graph`, `/v1/workflow-runs/:id`, `/events`, `/v1/execution/runs`), and builder overlay.
+- [x] Confirmed gap: workflow runs are not rendered inside Autonomous execution card; agent card is event/cycle-only.
+- [x] Recorded smallest safe plan in `Docs/implement.md`.
+
+### AEX-S2 — Selection/state branch in Autonomous execution card (COMPLETE, code 2026-12-13)
+- [x] Added explicit selected execution kind (`agent|workflow`) for Autonomous execution card only; default agent.
+- [x] Workflow selection loads persisted workflow run via existing API and shows read-only details/step states placeholder (no graph render yet); workflow data not fed into `agentGraph`.
+- [x] Agent list/detail/graph/cancel/delete/start path preserved.
+
+### AEX-S3 — Workflow graph render + live state overlay in Autonomous execution card (COMPLETE, code 2026-12-13)
+- [x] Renders saved Playbook ReactFlow graph in same card when workflow selected (read-only), overlays persisted step statuses by exact step/node ID.
+- [x] Shows Pending/Running/Waiting Approval/Succeeded/Failed/Skipped/blocked/cancelled via status mapping; shows selected step input/output/error/approval/timestamps/evidence.
+- [x] Uses existing run detail/graph APIs and existing polling/SSE-loaded run state; historical run uses run.playbookVersion; unmapped steps shown separately; no fake events.
+
+### AEX-S4 — Verification/regression evidence (COMPLETE code/static, 2026-12-13)
+- [x] Static checks: web typecheck PASS. Non-destructive smoke/manual runtime verification not executed (API 8787 not running).
+- [x] Code-level recovery/refresh hardening: reused existing SSE/poll, added selection restore (localStorage), terminal SSE close, workspace refresh during active polling. Manual UI evidence still pending.
+
+
+
+
+## Document Intelligence workstream (docs gate only — NOT STARTED, 2026-12-14)
+
+> Gate: C0 design accepted + B1 contract finalized as docs; **no implementation authorized by this docs-prep task**. Read `Docs/implement.md` (locked). No code/schema/migration/route/test/runtime-config changes before explicit B1/B2 implementation authorization. Preserve Slice 1/2 and existing agent/workflow/AEX/job architecture. No pgvector/embeddings/fixed-size chunking/new queue/new vector DB.
+
+### Roadmap (approved direction; staged gates)
+1. B1/B2 — PaddleOCR-VL service contract/integration + worker OCR processing (this gate).
+2. C1 — Hierarchical document index + PostgreSQL FTS.
+3. C2 — Exact identifier + keyword retrieval APIs with evidence refs.
+4. C3 — Agent tools + bounded hierarchical document navigation.
+5. D — Persisted execution traceability + SSE correlation.
+6. E — CopilotKit activity cards + AEX execution visualization.
+7. F — Integration/regression/browser/performance verification.
+
+### B1/B2 — PaddleOCR-VL integration (DOCS PREPARED)
+- [x] B1/B2-DOC-01 B1/B2 scope/plan doc prepared: `Docs/document_intelligence_b1_b2_plan.md` (contract, auth/HMAC artifact transfer, OCR-vs-markdown idempotency split, async/restart reconciliation, routing, worker integration, acceptance/failure cases, tests/evidence, deploy/env/GPU deps). No code changes.
+- [ ] B1/B2-A01 Alignment: explicit user authorization to implement B1/B2 only (after docs review).
+- [ ] B1 contract frozen for implementation: `helm-ocr-v1` async-first endpoints/schemas, Bearer service auth + internal artifact HMAC, separate OCR-result/Markdown-render idempotency, restart-safe reconciliation (`ocrSubmissionId`/`remoteJobId`), unknown-submit no-blind-resubmit.
+- [ ] B2 scope fixed: existing `document.process` worker path; scanned/image OCR + mixed-PDF per-page routing; digital/TXT/MD/JSON unchanged; durable OCR submission record (additive); no Node OCR inference; no new queue.
+- [ ] B2 evidence plan fixed: contract/unit + mock OCR integration + restart/reconcile + artifact-token negative tests + real OCR only when endpoint/GPU available (else NOT VERIFIED) + Step 10/Slice 2 regressions.
+- [ ] C1-C3/D/E/F not started.
+
+## Current execution snapshot (2026-12-14)
+
+- Digital Document MVP (backend, reduced scope): COMPLETE for current scope. Evidence: API typecheck/build PASS; Slice 2 smoke PASS; Step 10 regression 17/17 PASS; migrations applied; E2E script `payload_api/docproc/test_e2e_digital.mjs` PASS on clean built API (digital PDF/TXT/MD/JSON processed, scanned PDF clear unsupported status `scanned_pdf_not_supported_slice_2`, agent evidence search found/not-found with source refs/hash, answer composed with source ref, follow-up `email.send` action created `awaiting_review` with no execution/send/delivery audit events, original PDF SHA256 unchanged). OCR/advanced doc intelligence deferred (NOT VERIFIED).
+- Email Management MVP: GAP ANALYSIS RECORDED (not started). Reuse existing Gmail connect/sync/read/draft/approval-gated send/task infra. Planned minimal gaps: drafts list/reopen/update UI+API parity, triage UI/agent tool, create-task-from-email (mailId/threadId/subject), bounded agent tools for chat-only workflow (list_mail/triage_email/create_task as needed), chat-driven E2E smoke (no real send). No implementation started before file-target confirmation.
+- Unrelated local Docs files cleanup requested by user (local-only). Preserve all unrelated code/worktree changes.
+## Email MVP final verification attempt - 2026-12-14 22:10:59 +05:30
+- Phase 2 fix-forward completed: pps/web/src/Details.tsx EmailSheet supports draft reopen/edit (title/kicker Edit draft, Update draft uses existing saveDraft PATCH path, draftId included in email.send review payload). Vite parse error in pps/web/src/Screens.tsx corrected.
+- Commands/results: pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/web build PASS; 
+ode --check payload_api/email/test_email_management_e2e.mjs PASS.
+- Browser automation/click-through: NOT RUN/NOT VERIFIED (no project Playwright config found; only HTTP 200 from existing Vite dev on 5173). UI blocked for live Helm flow because 8787 is unrelated openmuse-standalone and local Helm DB/API unavailable.
+- Created payload_api/email/test_email_management_e2e.mjs (no real send). NOT EXECUTED.
+- Step 7 (python payload_api/step7/test_step7.py) NOT EXECUTED. Blocker: postgresql-x64-17 stopped; PG log reports interrupted recovery + PANIC eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 listener; Helm API temp start failed DB ECONNREFUSED. No DB/service/config changes made.
+- Approval path trace: draftId carried UI->action data/agent tool schema; executor approval path remains sole send owner but does not consume draftId/mutate draft status. Direct send endpoint still 409 approval_required. No real send.

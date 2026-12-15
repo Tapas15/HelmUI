@@ -9,7 +9,7 @@ import { startWorkflowRun } from "./workflow-runs.js";
 
 type RunStatus = "queued"|"planning"|"running"|"waiting_approval"|"waiting_input"|"waiting_workflow"|"blocked"|"retrying"|"completed"|"failed"|"cancelled";
 
-const SAFE_TOOLS = new Set(["list_tasks","list_goals","search_email","read_email","open_screen","remember","skills_list","skill_view"]);
+const SAFE_TOOLS = new Set(["list_tasks","list_goals","search_email","read_email","list_mail","list_drafts","get_draft","search_document_evidence","open_screen","remember","skills_list","skill_view"]);
 const HYBRID_TOOLS = new Set(["invoke_playbook","get_workflow_run"]);
 
 function now() { return new Date(); }
@@ -56,7 +56,15 @@ function redactSensitive(value: unknown, depth = 0): unknown {
 
 function redactRunRow(run: any) {
   if (!run) return run;
-  return { ...run, result: redactSensitive(run.result), metadata: redactSensitive(run.metadata ?? {}), lastError: typeof run.lastError === 'string' && run.lastError.length > 2000 ? run.lastError.slice(0,2000)+'…' : run.lastError };
+  const meta = asObj(run.metadata ?? {});
+  return {
+    ...run,
+    result: redactSensitive(run.result),
+    metadata: redactSensitive(meta),
+    lastError: typeof run.lastError === 'string' && run.lastError.length > 2000 ? run.lastError.slice(0,2000)+'…' : run.lastError,
+    linkedWorkflowRunId: typeof meta.waitingWorkflowRunId === 'string' ? meta.waitingWorkflowRunId : (typeof meta.lastWorkflowRunId === 'string' ? meta.lastWorkflowRunId : null),
+    source: typeof meta.source === 'string' ? meta.source : (run.source || 'manual'),
+  };
 }
 function redactCycleRow(c: any) {
   return { ...c, toolInput: redactSensitive(c.toolInput), observation: redactSensitive(c.observation), error: typeof c.error === 'string' && c.error.length > 2000 ? c.error.slice(0,2000)+'…' : c.error };
@@ -191,6 +199,16 @@ export async function resumeAgentRunAfterWorkflow(args: { userId: string; agentR
   return updated || run;
 }
 
+
+export async function deleteAgentRun(userId: string, runId: string) {
+  const existing = await getOwnedAgentRun(userId, runId);
+  if (!existing) return null;
+  if (!["completed","failed","cancelled","blocked"].includes(String((existing as any).status))) {
+    await cancelAgentRun(userId, runId).catch(() => null);
+  }
+  await getDb().delete(agentRuns).where(and(eq(agentRuns.id, runId), eq(agentRuns.userId, userId)));
+  return existing;
+}
 export async function processAgentRun(runId: string, workerId: string) {
   const db = getDb();
   const staleBefore = new Date(Date.now() - 60_000);

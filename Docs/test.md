@@ -430,3 +430,164 @@ Smoke: `python payload_api/step12/test_step12.py --base-url http://localhost:879
 |---|---|---|---|---|
 | W7-01 | Step 7 | Hybrid task moves autonomous<->deterministic safely with approval/cancel/restart/no-duplicate-side-effects | PASS (harness) | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS: agent hybrid invoke_playbook enters `waiting_workflow`, workflow completes, agent resumes+completes with workflow reference, wait/resume events recorded, step runs persisted, agent cancel propagates to workflow, duplicate workflow delivery no duplicate step-run rows. Accepted/unrun gaps (user-approved closeout): real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded. |
 
+## Workflow Unified Builder + Execution Workspace (docs gate only — NOT STARTED, 2026-12-12)
+
+> Gate: documentation only. No implementation/tests/migrations before explicit slice alignment. Reuse existing DB+worker, React Flow, Playbook registry, Workflow Run engine, autonomous agent runtime, approvals, recording APIs. No LangGraph/Temporal/new orchestration engine/new Playbook DB/duplicate registries. Auto-record OFF by default. Ordinary chat must not auto-create Playbooks. Only verified+activated versions auto-reusable.
+
+### WU-S1 — Shared Playbook provenance
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S1-01 | Static checks | API/web typecheck/build pass for touched scope | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0); `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| WU-S1-02 | Provenance contract | Playbook/version/run DTOs expose normalized `origin` + source refs (`manual|autonomous_chat|recording|run_save|api|unknown`) owner-scoped | PASS (code + sanity) | 2026-12-12: added `apps/api/src/lib/provenance.ts` (`normalizeOrigin`, `provenanceDto`, `withProvenance`). Canonical origin=`recording` (not `workflow_recording`); aliases normalized (`workflow_recording`/`record_demo`->`recording`, `chat`/`autonomous-chat`->`autonomous_chat`, `saved_from_run`/`run-save`->`run_save`) without breaking existing records. Playbook/version DTOs include `provenance`; workflow run DTO includes top-level `playbookId`+`playbookVersion` (DB columns, reliable for historical runs) and metadata-inferred `provenance`. Sanity script PASS (manual/recording/run_save/autonomous_chat/unknown + alias cases). |
+| WU-S1-03 | Manual/builder provenance | Manual create/save-version records `origin=manual` (or equivalent) without changing run behavior | PASS (code path) | 2026-12-12: `POST /v1/playbooks` and `POST /v1/playbooks/:id/versions` stamp metadata `origin=manual, createdBy` (metadata-first). No run-engine logic changed. |
+| WU-S1-04 | Recording provenance | Recording-generated draft carries `origin=recording` + recording/session refs; appears in Saved Playbooks | PASS (code path) | 2026-12-12: `workflow-recordings` draft generation stamps playbook/version metadata with `origin=recording`, `sourceRecordingId`, `sessionId`, `sessionMode`, `createdBy`; draft response includes provenance. Existing save/list flow unchanged. |
+| WU-S1-05 | Run/save provenance | Run-saved draft/autonomous-generated draft carry correct origin + source run/chat refs; no duplicate playbook row for same source action | PASS (code path, partial) | 2026-12-12: manual save-run-as-playbook and auto-saved-from-run playbooks/versions stamp `origin=run_save` + source run/playbook/version refs. Existing auto-save dedupe (`sourcePlaybookId+sourceVersion+autoSavedFromRun`) preserved. **Autonomous-chat Playbook creation path is NOT implemented in WU-S1** (only normalization contract recognizes `autonomous_chat` source refs/aliases for future compatibility). No state-mutating runtime smoke executed. |
+
+### WU-S2 — Unified execution workspace read model
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S2-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS; `pnpm --filter @helm/api build` PASS. |
+| WU-S2-02 | Unified list/read model | Workspace lists agent runs and workflow runs with distinct IDs/status/source/origin/timestamps/playbook refs; linked counterpart refs visible when present | PASS | 2026-12-12: `GET /v1/execution/runs` returns 200 with keys `agentRuns,items,routes,workflowRuns`; normalized items include distinct `kind/id/status/source` + `linkedAgentRunId`/`linkedWorkflowRunId` + playbook refs. Web workspace renders filter/list/detail. |
+| WU-S2-03 | History/detail | Current and historical runs inspectable; agent events and workflow events remain separate streams | PASS | 2026-12-12: workspace detail panel shows selected run metadata; agent events (`/v1/agent/runs/:id/events`) and workflow events (`/v1/workflow-runs/:id/events`) remain separate endpoints/IDs (no merged stream). User reported physical UI verification completed (specific checks not enumerated). |
+| WU-S2-04 | Restart/refresh persistence | Refresh/restart restores run lists/detail from persisted backend state | PASS (user-reported) | 2026-12-12: workspace list loads from persisted `/v1/execution/runs` on mount/refresh; manual Refresh action present. User reported physical UI verification completed; agent did not observe specific restart/refresh checks. |
+| WU-S2-05 | Start controls | Workspace can start autonomous agent run and start/run selected saved Playbook (fresh workflow run) | PASS (user-reported) | 2026-12-12: workspace includes start controls for autonomous agent run (`/v1/agent/runs`) and selected Playbook run (`/v1/playbooks/:id/run`). User reported physical UI verification completed; agent did not observe specific click-through checks. |
+| WU-S2-06 | Regression smokes (non-destructive) | Existing Step 13/14/16 flows remain green | PASS | 2026-12-12: `python payload_api/step13/test_step13.py --base-url http://localhost:8787` 10/10 PASS; `python payload_api/step14/test_step14.py --base-url http://localhost:8787` 32/32 PASS; `python payload_api/step16/test_step16.py --base-url http://localhost:8787` 14/14 PASS. |
+
+### WU-S3 — Live Playbook node-status visualization
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S3-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS. `pnpm --filter @helm/web typecheck` PASS. |
+| WU-S3-02 | Real graph render | Running Playbook loads actual saved React Flow graph for selected version (no fake graph) | PASS (user-reported) | 2026-12-12: PlaybooksScreen renders saved graph (`/v1/playbooks/:id/graph?version=`) via ReactFlow; selecting a run loads that run's playbook/version graph (`openWorkflowRunById` / run-history click sets version + `loadGraph`). Fallback to step list only when no saved graph nodes exist. User reported "verified all good" for provided checklist. |
+| WU-S3-03 | Event-to-node mapping | Persisted workflow run/step events map to correct node IDs; states show pending/running/succeeded/failed/skipped/approval-required | PASS (code + user-reported) | 2026-12-12: node overlay uses `activeRun.stepRuns||activeRun.stepStates` matched by `(stepId||id)===node.id`; status color/label covers pending/running/succeeded/failed/skipped/cancelled/blocked/approval-required; current step highlighted. User reported verified. |
+| WU-S3-04 | Live refresh/replay | Progress/current step updates via existing polling/subscription; historical replay renders from persisted events | PASS (user-reported) | 2026-12-12: active non-terminal run polled every 2s (`loadRun` + `loadRuns`); existing SSE `watchRun` (`/v1/workflow-runs/:id/events`) still appends events and refreshes on done; selecting historical run loads persisted run detail/step states. User reported verified. |
+| WU-S3-05 | Evidence inspection | Node/run panel shows actual inputs/outputs/errors/approval state; editing graph does not mutate active/historical run evidence | PASS (user-reported) | 2026-12-12: run timeline shows progress/current step, per-step status/error/output JSON and approval action id; node detail shows status/timestamps/approval action/error/output. Graph editor Save/Save draft only calls playbook version save endpoints; no run/step-run mutation path added. User reported verified (including historical evidence unchanged after edits). |
+
+### WU-S4 — Autonomous Chat -> Playbook generation
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S4-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/api build` PASS. |
+| WU-S4-02 | Explicit reusable request creates draft | Reusable workflow request generates structured plan -> validated shared graph -> Playbook + initial draft version before execution | PASS (temp-API smoke) | 2026-12-12 temp built API (port 8799, isolated process): prompt "Create a workflow to list my tasks and goals..." returned draft-created response/cards; created playbook `pb_b514f449eba5484ca8b1` v1 `draft`, 3 steps (`api list_tasks`, `api list_goals`, `approval`). No run started during generation. |
+| WU-S4-03 | Ordinary chat excluded | Ordinary question/non-reusable chat does not create Playbook or draft version | PASS (temp-API smoke) | 2026-12-12 same temp API: prompt "hello there, what can you do?" returned normal chat response; `ORD_NEW_PLAYBOOKS=0`. |
+| WU-S4-04 | Editable/runnable draft | Generated draft appears in Saved Playbooks, opens in existing React Flow builder, and runs via existing Workflow Run engine | PASS (API/run-engine) / PENDING UI | 2026-12-12: draft persisted/listed via playbooks API and runnable via existing engine (`POST /v1/playbooks/pb_b514f449eba5484ca8b1/runs` version 1 => run `wfr_1891d908233545fe909b` queued). UI open/edit visual confirmation pending WU-S4-P01. |
+| WU-S4-05 | Provenance/duplicate guard | Draft carries `origin=autonomous_chat` + source chat refs; duplicate explicit request does not create duplicate playbook | PASS (temp-API smoke) | 2026-12-12: playbook/version provenance `origin=autonomous_chat` with `sourceChatThreadId` + `sourceMessageId` + `createdBy`; same prompt repeated => "already exists", `DUP_CREATED_COUNT=1`. |
+
+### WU-S5 — Recording integration
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S5-01 | Static checks | API/web typecheck/build pass | PASS | 2026-12-12: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS; `pnpm --filter @helm/web typecheck` PASS. |
+| WU-S5-02 | Auto-record default OFF | No implicit recording on normal sessions/actions unless explicitly enabled/started | PASS (code + API smoke) | 2026-12-12: schema default `autoWorkflowRecording=false`; `isAutoWorkflowRecordingEnabled` returns stored pref default false; `/v1/me` returns `autoWorkflowRecording:false` on temp API. Manual explicit start endpoint still used (`POST /v1/workflow-recordings/start`). |
+| WU-S5-03 | Recording -> draft Playbook | Explicit recording produces draft Playbook/version in shared graph format with source recording/session refs; no auto-publish | PASS (temp-API smoke) | 2026-12-12 temp built API: start browser recording `wfrc_7474658fa0484a3a9d1b` -> stop -> draft saved as playbook `pb_0f8a999dc57b4bf296c1` v1 status `draft`, provenance `origin=recording`, `sourceRecordingId=wfrc_...`; version also `draft` + recording provenance. No publish call. |
+| WU-S5-04 | Editable/runnable draft from recording | Draft appears in Saved Playbooks, opens in builder, runnable via existing Workflow Run engine (fresh run) | PASS (API/run-engine) / PENDING UI | 2026-12-12: draft playbook/version persisted and runnable via existing engine (`POST /v1/playbooks/:id/runs` => run `wfr_147bd9e544614cbcbbec` queued). UI open/edit visual confirmation pending WU-S5-P01. |
+| WU-S5-05 | Provenance/run visibility | Recording-generated runs carry provenance and appear in unified workspace filters | PASS (temp-API smoke) | 2026-12-12: workflow run DTO carried `origin=recording`, `sourceRecordingId`; `/v1/execution/runs` item included same provenance for the workflow run (after run-provenance copy fix + rebuild). |
+
+### WU-S6 — Verification and automatic reuse lifecycle
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-S6-01 | Static checks | API/web typecheck/build pass | PLANNED |  |
+| WU-S6-02 | Outcome verification required | Successful step/run completion alone does not mark outcome verified; explicit verification evidence required | PLANNED |  |
+| WU-S6-03 | Activation gate | Only verified+activated version is eligible for automatic reuse; unverified/failed versions are excluded | PLANNED |  |
+| WU-S6-04 | Versioning/rollback safety | Improvements create new version; active version not silently mutated; rollback selects prior version explicitly | PLANNED |  |
+| WU-S6-05 | Approvals on reuse + linked execution | Auto-reused execution still enforces approval/policy checks; agent-invoked playbook keeps distinct linked run IDs/events and persists after restart | PLANNED |  |
+
+### Unified acceptance (end-to-end, before final sign-off)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| WU-A-01 | Three creation methods | Manual, autonomous-chat (explicit reusable request), and recording each create/open/edit/run a Playbook through shared registry | PLANNED |  |
+| WU-A-02 | Two engines preserved | Agent runtime and Workflow Run engine both operate; ordinary autonomous task can run without Playbook creation | PLANNED |  |
+| WU-A-03 | One live workspace | Agent runs and Playbook runs visible in same workspace with live status, distinct linked IDs/events, and replay | PLANNED |  |
+| WU-A-04 | Safety/lifecycle | No auto-record default, no ordinary-chat playbook creation, no auto-publish, no unverified auto-reuse, approvals enforced on reuse | PLANNED |  |
+| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
+
+| WU-A-05 | Regression/restart | Refresh/reconnect/restart preserves history; existing manual workflow + Steps 0–7 behaviors show no regression | PLANNED |  |
+
+## Playbook Workflow Execution inside existing Autonomous execution (read-only) (docs/planning only — NOT STARTED, 2026-12-13)
+
+> Gate: no code changes before explicit user approval for AEX-S2. Agent Execution Graph (`agentGraph`, event/cycle-derived) must remain unchanged.
+
+### AEX-S1 — Audit + implementation plan (docs only)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S1-01 | Read-only audit | Confirm agent graph data path, workflow graph/run APIs, and gap documented; no code/DB changes | PASS (code-inspected) | 2026-12-13: inspected `PlaybooksScreen.tsx` (agentGraph/event-derived; workflow builder overlay separate), `routes/agent.ts`, `lib/agent-runtime.ts`, `routes/playbooks.ts`, `routes/workflow-runs.ts`, `lib/workflow-runs.ts`, `routes/execution.ts`; git history `f5b1bae/c7069e5/1f60cbd`. No live API/UI run (8787 not listening). |
+
+### AEX-S2 — Autonomous card selection/state branch (COMPLETE code, pending physical UI)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S2-01 | Static checks | `pnpm --filter @helm/web typecheck` PASS | PASS | 2026-12-13: `cd apps/web && npx tsc --noEmit -p tsconfig.json --pretty false` exit 0. `pnpm --filter @helm/web build` started but exceeded 120s shell timeout in this environment (no compile error observed before timeout); not marked PASS. |
+| AEX-S2-02 | Agent default unchanged | Opening Autonomous execution card shows existing agent runs/graph/details with no behavior change | PASS (code) / PENDING physical | Code: `execKind` defaults to `agent`; agent branch still renders existing `agentGraph`/ReactFlow unchanged and agent controls unchanged. No live UI verification (API 8787 not running). |
+| AEX-S2-03 | Workflow selection loads real data | Selecting workflow run loads run detail via existing API; no agentGraph mutation | PASS (code) / PENDING physical | Code: Workflow Run button / workspace workflow item sets `execKind='workflow'` and calls existing `openWorkflowRunById()` (`/v1/workflow-runs/:id` + existing graph/run loaders). Agent graph memo untouched. No live UI/API verification. |
+
+### AEX-S3 — Workflow graph render + live overlay in Autonomous card (PLANNED)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S3-01 | Static checks/build | web typecheck/build PASS; API typecheck/build PASS if touched | PLANNED |  |
+| AEX-S3-02 | Real saved graph | Workflow run renders actual saved Playbook version nodes/edges/order/dependsOn in Autonomous execution card | PLANNED |  |
+| AEX-S3-03 | Status overlay | Node states map from persisted stepRuns/stepStates: pending/running/waiting_approval/succeeded/failed/skipped (+blocked/cancelled if present) | PLANNED |  |
+| AEX-S3-04 | Evidence/progress | Current step, progress, outputs/errors/approval action/evidence visible; no fabricated values | PLANNED |  |
+| AEX-S3-05 | Live updates | Existing SSE/poll updates workflow node states without page reload | PLANNED |  |
+| AEX-S3-06 | History/refresh/restart | Historical run shows original playbook version; refresh/restart preserves history | PLANNED |  |
+
+### AEX-S4 — Regression/manual acceptance (code/static COMPLETE, runtime pending)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| AEX-S4-01 | Agent graph regression | Existing agent run graph/cycles/events/cancel/delete/start unchanged | PASS (code) / PENDING runtime | 2026-12-13: no changes to `agentGraph` memo or agent load/cancel/delete handlers; web typecheck PASS. No live UI regression run. |
+| AEX-S4-02 | Manual playbook run | Manual-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | API 8787 not running; no manual run executed. |
+| AEX-S4-03 | Chat-created playbook run | Autonomous-chat-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | Not executed. |
+| AEX-S4-04 | Recording-created playbook run | Recording-created playbook run visible in Autonomous execution card with real graph+states | PENDING runtime | Not executed. |
+| AEX-S4-05 | Approval pause/resume | Approval node/state pauses then resumes visibly; same workflow run continues | PENDING runtime | Not executed. |
+| AEX-S4-06 | Non-destructive smoke | Existing step13/14/16 smokes pass (or equivalent non-destructive checks) | PENDING | No API server running for smoke scripts. |
+
+
+
+## Document Intelligence workstream (docs gate only — NOT STARTED, 2026-12-14)
+
+> No implementation/tests executed for B1/B2 in this docs-prep task. Real OCR runtime verification must not be claimed without real service/GPU evidence.
+
+### B1/B2 — PaddleOCR-VL integration (DOCS PREPARED)
+| ID | Test | Expected | Status | Evidence |
+|---|---|---|---|---|
+| B1B2-DOC-01 | Docs gate prepared | B1/B2 scope/contract/acceptance/test plan documented; no code/schema/migration/route/test/runtime-config changes | PASS (docs-only) | 2026-12-14: created `Docs/document_intelligence_b1_b2_plan.md`; updated `Docs/steps.md`/`Docs/test.md`/`Docs/approve.md` with B1/B2 gate entries. No implementation started. |
+| B1B2-A01 | Alignment/authorization | Explicit user authorization to implement B1/B2 only | PENDING | Requires user review/approval of docs. |
+| B1B2-01 | Static checks | `pnpm --filter @helm/api typecheck/build` PASS (web if touched) | PLANNED |  |
+| B1B2-02 | Contract/unit | OCR schema validation, HMAC mint/verify/expiry/tamper, OCR-result vs Markdown-render idempotency split, routing decisions | PLANNED |  |
+| B1B2-03 | Mock OCR integration | Async submit/status/by-submission/result + artifact pull + persisted Markdown/pages/source refs | PLANNED |  |
+| B1B2-04 | Restart/reconcile safety | Unknown-submit timeout/restart reconciles by `ocrSubmissionId`; no blind duplicate remote submission | PLANNED |  |
+| B1B2-05 | Security negatives | Invalid/expired/mismatched artifact token/hash/scope rejected; no public permanent URL | PLANNED |  |
+| B1B2-06 | Digital/mixed routing | Digital PDF/TXT/MD/JSON bypass OCR; mixed PDF records per-page routing/coverage; originals unchanged | PLANNED |  |
+| B1B2-07 | Real OCR runtime (conditional) | Scanned PDF/image processed by real PaddleOCR-VL service; result+markdown persisted | NOT VERIFIED / PLANNED | Requires real OCR service/GPU endpoint + secrets; no claim without execution. |
+| B1B2-08 | Regression | Step 10 + Slice 2 docproc/extractor smokes remain PASS | PLANNED |  |
+
+## Email Management MVP (chat-controllable) - Phase 1 evidence (2026-12-14)
+
+Scope: Phase 1 agent tools/parity only. No real email send. Digital Document MVP unchanged.
+
+- [x] pnpm --filter @helm/api typecheck PASS (apps/api, tsc --noEmit).
+- [x] pnpm --filter @helm/api build PASS (apps/api, tsc -p tsconfig.json).
+- [x] Temp built API smoke (http://127.0.0.1:8789, 
+ode --env-file=.env dist/index.js, dev-session) PASS:
+  - [x] Tool manifest registered: list_mail, list_drafts, get_draft, update_draft, 	riage_email, create_task + existing search_email/read_email/draft_email/send_email.
+  - [x] list_drafts callable/bounded (status=completed, drafts array/count returned).
+  - [x] get_draft callable (owner-scoped draft returned by id).
+  - [x] update_draft callable (subject/body updated; note states send still requires approved email.send).
+  - [x] list_mail callable/bounded (mail array/count returned).
+  - [x] 	riage_email not-found/owner-scope path returned 404 
+ot_found for unknown id.
+  - [x] create_task callable; task created running with mailId/threadId/subject context.
+  - [x] Existing search_email still works (completed).
+  - [x] Existing draft_email still works (draft created).
+  - [x] Existing send_email still approval-gated (ction.status=awaiting_review, kind=email.send); no provider send.
+- [x] Owner-isolation DB check (tsx, apps/api): draft inserted for usr_owner_a; query as owner returned true, query as different user returned false. (Cross-user dev-session API check not provable because local /v1/auth/dev-session returns same dev user id; handlers are userId-scoped.)
+- [ ] Pending Phase 2+: web UI drafts/triage/create-task-from-email, chat-to-agent-tool E2E script, Step 7 regression rerun, final docs evidence.
+## Email MVP Phase 2 (draft reopen/edit) - 2026-12-14 21:58:05 +05:30
+- Fixed pps/web/src/Screens.tsx drafts-tab syntax error (malformed template expression) that broke Vite compile; current file parses.
+- Completed EmailSheet draft reopen/edit in pps/web/src/Details.tsx only: title shows Edit draft when draft has id; save uses existing saveDraft(...) (store PATCHes /v1/mail/drafts/:id when id present, refreshes drafts) so editing updates existing draft; review action includes draftId in email.send payload and still opens approval review (no auto-send).
+- Reused existing draft PATCH/save flow; no duplicate endpoints/state.
+- Checks: pnpm --filter @helm/web typecheck PASS; pnpm --filter @helm/web build PASS.
+- Static/runtime sanity: Vite dev server listening on 127.0.0.1:5173 (existing process) returned HTTP 200 for /.
+- BLOCKED/NOT RUN: Existing Email Management E2E test not found (payload_api/email/test_email_management_e2e.mjs absent; no *email*e2e* under payload_api/). Step 7 regression not run because local Postgres localhost:5432 unavailable (postgresql-x64-17 stopped; API start failed with ECONNREFUSED on DB). Port 8787 occupied by unrelated openmuse-standalone process. No real email send attempted.
+## Email MVP Final Verification (code-level complete; runtime/E2E blocked) - 2026-12-14 22:10:15 +05:30
+- Browser verification: NOT VERIFIED by browser automation/click-through. Evidence limited to existing Vite dev server on 127.0.0.1:5173 returning HTTP 200 for / and pnpm --filter @helm/web typecheck/build PASS. Vite proxies /v1 and /api/copilotkit to 127.0.0.1:8787; port 8787 is occupied by unrelated openmuse-standalone process (PID 18584, not Helm API) returning 401/404, causing /api/copilotkit runtime_info 403/401 error in UI. Helm API could not be started for browser flow because Postgres is unavailable.
+- Email E2E: Created focused script payload_api/email/test_email_management_e2e.mjs (Node/fetch, follows payload_api/docproc/test_e2e_digital.mjs convention; no real send; checks sync/list/search/read/triage/create-task/draft create-reopen-update-same-direct-send-block/action-awaiting-review/no-side-effect-audits). Syntax check PASS (
+ode --check). Execution NOT RUN (blocked: no Helm API + DB).
+- Step 7 regression: NOT RUN. Blocker: postgresql-x64-17 service Stopped (Automatic). Latest PG log C:\Program Files\PostgreSQL\17\data\log\postgresql-2026-12-10_204449.log shows database system was interrupted; last known up at 2025-12-19 20:04:45 IST, utomatic recovery in progress, then PANIC: replication checkpoint has wrong magic 2001363197 instead of 307747550; pg_ctl status -D "C:\Program Files\PostgreSQL\17\data" => 
+o server running. Did not start/modify DB/service/config (unsafe). Helm API temp start on 8790 failed with DB ECONNREFUSED (no listener on 5432).
+- Approval path trace (static): web EmailSheet passes draftId in createAction('email.send', {draftId,...}); store posts to POST /v1/actions (data record passes through). gent-tools.send_email accepts/passes draftId. ctions create schema allows data record. executeEmailSendAction (sole send owner; approval path only, worker disabled for email.send) uses to/subject/body/cc/bcc and provider receipt/claim guards; it does NOT read/apply draftId (no draft status transition/lookup). Direct /v1/mail/send remains 409 approval_required. No real provider send attempted.
