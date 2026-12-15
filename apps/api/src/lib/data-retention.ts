@@ -6,7 +6,7 @@ import { logger } from "./logger.js";
 import {
   actionAudits, actions, activityEntries, agentRunCycles, agentRunEvents, agentRuns, agentToolRuns,
   browserSessionEvents, browserSessions, calendarEventsCache, chatRunEvents, chatRuns, choiceSelections,
-  computerSessions, files, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
+  computerSessions, fileDerivatives, files, ideas, jobs, mailDrafts, mailMessages, messageAttachments, notifications,
   oauthStates, playbookVersions, playbooks, procedureSkillRuns, procedureSkillVersions, procedureSkills,
   skillScans, taskEvents, tasks, threadMessages, threads, workflowRecordings,
   workflowRunEvents, workflowRuns, workflowStepRuns,
@@ -44,6 +44,7 @@ const RETENTION_TABLES: Array<{ name: string; table: TableLike; col: any }> = [
   { name: "mail_messages", table: mailMessages, col: mailMessages.createdAt },
   { name: "mail_drafts", table: mailDrafts, col: mailDrafts.createdAt },
   { name: "calendar_events_cache", table: calendarEventsCache, col: calendarEventsCache.createdAt },
+  { name: "file_derivatives", table: fileDerivatives, col: fileDerivatives.createdAt },
   { name: "files", table: files, col: files.createdAt },
   { name: "browser_session_events", table: browserSessionEvents, col: browserSessionEvents.createdAt },
   { name: "browser_sessions", table: browserSessions, col: browserSessions.createdAt },

@@ -1,11 +1,11 @@
 // @ts-nocheck - web deps may be unavailable in constrained verification env
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, Download, Edit3, ExternalLink, FileText, Folder, Globe2, Mail, Monitor, Plus, RotateCw, Save, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useStore } from './store';
 import { api, type ActionAuditDto } from './api';
 import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionHeading, Sheet } from './ui';
 import { TaskDetail, NotificationsSheet } from './AgentScreens';
-import { fmtDate, fmtTime, statusLabel } from './utils';
+import { cleanText, fmtDate, fmtTime, statusLabel } from './utils';
 import { DESKTOP_URL, DesktopConsole } from './DesktopConsole';
 
 export function Details() {
@@ -18,6 +18,26 @@ export function Details() {
   if (showDesktop) return desktop;
   if (detail.type === 'review') return <>{desktop}<ReviewSheet /></>;
   if (detail.type === 'mail') return <>{desktop}<MailSheet /></>;
+  if (detail.type === 'mail' && detail.mail) {
+    const m = detail.mail;
+    return <Sheet title={cleanText(m.subject) || '(No subject)'} subtitle="1 message in this conversation" onClose={close}>
+      <div className="stack">
+        <Card>
+          <div className="between" style={{alignItems:'flex-start',gap:12}}>
+            <div style={{minWidth:0}}>
+              <div style={{fontWeight:600}}>{m.sender || m.from || 'Unknown sender'}</div>
+              <div className="small">{m.from || ''}</div>
+              <div className="small">To: {(m.to||[]).join(', ') || '—'}</div>
+              <div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div>
+            </div>
+            <div className="small" style={{textAlign:'right',flexShrink:0}}>{fmtDate(m.date)} - {fmtTime(m.date)}</div>
+          </div>
+          <div className="divider"/>
+          <div style={{whiteSpace:'pre-wrap',lineHeight:1.75,fontSize:14,color:'var(--text)'}}>{cleanText(m.body) || cleanText((m as any).snippet) || 'No message body available.'}</div>
+        </Card>
+      </div>
+    </Sheet>;
+  }
   if (detail.type === 'email') return <>{desktop}<EmailSheet /></>;
   if (detail.type === 'event') return <>{desktop}<EventSheet /></>;
   if (detail.type === 'file') return <>{desktop}<FileSheet /></>;
@@ -69,13 +89,33 @@ function ReviewSheet() {
 }
 
 function MailSheet() {
-  const { detail, close, open, importAttachment } = useStore();
+  const { detail, close, open, importAttachment, triageMail, createTaskFromEmail, notify } = useStore() as any;
   if (detail?.type !== 'mail') return null;
-  const m = detail.mail;
-  return <Sheet title={m.subject} subtitle={`1 message in this conversation`} onClose={close}>
+  const m = detail.mail || {};
+  const subject = cleanText(m.subject) || '(No subject)';
+  const body = cleanText(m.body) || cleanText((m as any).snippet) || 'No message body available.';
+  return <Sheet title={subject} subtitle="1 message in this conversation" onClose={close}>
     <div className="stack">
-      <Card><div className="between"><div><div style={{fontWeight:600}}>{m.sender}</div><div className="small">{m.from}</div><div className="small">To: {m.to.join(', ')}</div></div><div className="small">{fmtDate(m.date)} - {fmtTime(m.date)}</div></div><div className="divider"/><div style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{m.body}</div>{m.attachments.map(a => <div key={a} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,a); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}</Card>
-      <Btn primary icon={Mail} onClick={()=>open({type:'email', draft:{ to:[m.from], subject: m.subject.startsWith('Re:')?m.subject:`Re: ${m.subject}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }})}>Write a reply</Btn>
+      <Card>
+        <div className="between" style={{alignItems:'flex-start',gap:12}}>
+          <div style={{minWidth:0}}>
+            <div style={{fontWeight:600}}>{m.sender || m.from || 'Unknown sender'}</div>
+            <div className="small">{m.from || ''}</div>
+            <div className="small">To: {(m.to||[]).join(', ') || '—'}</div>
+            <div className="small">Label: {m.label || 'inbox'} · {m.unread ? 'Unread' : 'Read'}</div>
+          </div>
+          <div className="small" style={{textAlign:'right',flexShrink:0}}>{fmtDate(m.date)} - {fmtTime(m.date)}</div>
+        </div>
+        <div className="divider"/>
+        <div style={{whiteSpace:'pre-wrap',lineHeight:1.75,fontSize:14,color:'var(--text)'}}>{body}</div>
+        {(m.attachments||[]).map((a:any) => <div key={String(a)} style={{marginTop:12}}><Btn icon={FileText} onClick={async ()=>{ const f=await importAttachment(m,String(a)); open({type:'file',file:f}); }}>Open attachment</Btn></div>)}
+      </Card>
+      <div className="row" style={{flexWrap:'wrap',gap:8}}>
+        <Btn primary icon={Mail} onClick={()=>{ const subj = String(m.subject||''); open({type:'email', draft:{ to:m.from?[m.from]:[], subject: subj.startsWith('Re:')?subj:`Re: ${subj || '(no subject)'}`, body:'', cc:[], bcc:[], attachmentIds:[], threadId:m.threadId, replyToMessageId:m.id }}); }}>Write a reply</Btn>
+        <Btn icon={Check} onClick={async ()=>{ try { await triageMail(m.id, { unread: !m.unread }); m.unread=!m.unread; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.unread ? 'Mark read' : 'Mark unread'}</Btn>
+        <Btn icon={Folder} onClick={async ()=>{ try { const next=m.label==='archive'?'inbox':'archive'; await triageMail(m.id, { label: next }); m.label=next; } catch(e:any){ notify(`Triage failed: ${e?.message||e}`); } }}>{m.label==='archive' ? 'Move to inbox' : 'Archive'}</Btn>
+        <Btn icon={Plus} onClick={async ()=>{ try { const t = await createTaskFromEmail(m); open({type:'task', taskId: t.id }); } catch(e:any){ notify(`Task creation failed: ${e?.message||e}`); } }}>Create follow-up task</Btn>
+      </div>
     </div>
   </Sheet>;
 }
@@ -86,13 +126,13 @@ function EmailSheet() {
   const [to, setTo] = useState((d.to||[]).join(', ')); const [cc, setCc] = useState((d.cc||[]).join(', ')); const [bcc, setBcc] = useState((d.bcc||[]).join(', ')); const [subject, setSubject] = useState(d.subject||''); const [body, setBody] = useState(d.body||''); const [attachments, setAttachments] = useState(d.attachmentIds||[]); const [error, setError] = useState('');
   if (detail?.type !== 'email') return null;
   const list = (v: string) => v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-  return <Sheet title={d.threadId ? 'Write a reply' : 'A new message'} subtitle={`From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
+  return <Sheet title={d.id ? 'Edit draft' : d.threadId ? 'Write a reply' : 'A new message'} subtitle={d.id ? 'Update this draft, then review before sending.' : `From ${workspace.profile.email} - saved privately in Helm`} onClose={close}>
     <div className="stack">
       <Field label="To" value={to} onChange={(e:any)=>setTo(e.target.value)} /><div className="two-col"><Field label="Cc" value={cc} onChange={(e:any)=>setCc(e.target.value)} /><Field label="Bcc" value={bcc} onChange={(e:any)=>setBcc(e.target.value)} /></div>
       <Field label="Subject" value={subject} onChange={(e:any)=>setSubject(e.target.value)} /><Field label="Message" textarea value={body} onChange={(e:any)=>setBody(e.target.value)} style={{minHeight:210}} />
       {!!workspace.files.length && <Card style={{padding:16}}><div style={{fontWeight:600,marginBottom:8}}>Attachments</div>{workspace.files.map(f => <CheckRow key={f.id} label={`${f.name} - ${Math.max(1,Math.round(f.size/1024))} KB`} checked={attachments.includes(f.id)} onChange={()=>setAttachments(a=>a.includes(f.id)?a.filter(x=>x!==f.id):[...a,f.id])} />)}</Card>}
       <ErrorNotice error={error} />
-      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>Save draft</Btn></div>
+      <div className="row" style={{flexWrap:'wrap'}}><Btn primary icon={ShieldCheck} onClick={async ()=>{ const tos=list(to); if(!tos.length||!subject.trim()||!body.trim()){ setError('To, subject, and message are required.'); return; } const action=await createAction('email.send',{ draftId:d.id, to:tos, cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }, `Send email: ${subject}`); open({type:'review',action}); }}>Review email</Btn><Btn icon={Save} onClick={()=>{ saveDraft({ id:d.id, to:list(to), cc:list(cc), bcc:list(bcc), subject, body, attachmentIds:attachments, threadId:d.threadId, replyToMessageId:d.replyToMessageId }); close(); }}>{d.id ? 'Update draft' : 'Save draft'}</Btn></div>
     </div>
   </Sheet>;
 }
@@ -115,10 +155,59 @@ function FileSheet() {
   const { detail, close, open, fillFile, deleteFile } = useStore() as any;
   if (detail?.type !== 'file') return null;
   const f = detail.file;
+  const p = (f as any).processing || {};
+  const det = (f as any).detection || {};
+  const biz = ((f as any).businessClassification || ((f as any).metadata?.businessClassification) || {}) as any;
+  const cls = (() => {
+    const c = (f as any).classification || det.classification || (f as any).documentType || det.documentType;
+    const map: Record<string, string> = { digital_pdf:'Digital PDF', scanned_pdf:'Scanned PDF', mixed_pdf:'Mixed PDF', docx:'DOCX (detected only)', spreadsheet:'Spreadsheet (detected only)', image:'Image', text:'Text', markdown:'Markdown', json:'JSON', unsupported:'Unsupported' };
+    return map[String(c||'')] || (c ? String(c) : 'Unknown');
+  })();
+  const clsNote = (() => {
+    const c = String((f as any).classification || det.classification || '');
+    if (c === 'docx' || c === 'spreadsheet') return 'Detected only; extraction not supported in this slice.';
+    if (c === 'scanned_pdf') return 'Scanned PDF detected; OCR/extraction not supported in this slice.';
+    if (c === 'image') return 'Image detected; OCR/extraction not supported.';
+    if (c === 'mixed_pdf') return 'Mixed PDF detected; classification/extraction may be uncertain.';
+    if (c === 'unsupported') return 'Unsupported file type.';
+    if (String(det.confidence || '') === 'low') return 'Classification uncertain (low confidence).';
+    return '';
+  })();
   const [values, setValues] = useState(Object.fromEntries((f.fields||[]).filter(field=>field.type!=='unsupported').map(field => [field.name, field.type==='checkbox' ? field.value==='true' : field.value])));
-  return <Sheet title={f.name} subtitle={`${f.pageCount || 1} pages - ${Math.max(1,Math.round((f.size||0)/1024))} KB - ${f.source || 'file'}${f.folder ? ` - ${f.folder}` : ''}`} onClose={close} wide>
+  const reasonCode = String(p?.reason || p?.error || '');
+  const unsupportedCode = ['scanned_pdf_not_supported_slice_2','image_ocr_not_supported','unsupported_file_type'].includes(reasonCode);
+  const isUnsupported = p.status === 'unsupported' || (p.status === 'failed' && unsupportedCode);
+  const isFailed = p.status === 'failed' && !unsupportedCode;
+  const unsupportedMsg = reasonCode === 'scanned_pdf_not_supported_slice_2'
+    ? 'Scanned PDF — text extraction is unavailable because OCR is not enabled.'
+    : reasonCode === 'image_ocr_not_supported'
+      ? 'Image — text extraction is unavailable because OCR is not enabled.'
+      : reasonCode === 'unsupported_file_type'
+        ? 'This file type is not supported for text extraction in this slice.'
+        : (p.reason || p.error || 'Processing is not supported for this file.');
+  const pLabel = p.status === 'queued' ? 'Queued' : p.status === 'processing' ? 'Processing' : p.status === 'succeeded' ? 'Succeeded' : isUnsupported ? 'Unsupported' : isFailed ? 'Failed' : '';
+  const pErr = isUnsupported ? unsupportedMsg : (isFailed ? (p.error || 'Processing failed') : '');
+  return <Sheet title={f.name} subtitle={`${f.pageCount || p.pageCount || 1} pages - ${Math.max(1,Math.round((f.size||0)/1024))} KB - ${f.source || 'file'}${f.folder ? ` - ${f.folder}` : ''}`} onClose={close} wide>
     <div className="stack">
+      {pLabel && <div className="muted" style={{padding:'10px 12px',borderRadius:10,border:'1px solid var(--line)',background:isFailed?'#fff7f7':isUnsupported?'#fffaf0':'var(--bg2)',color:isFailed?'var(--danger)':isUnsupported?'#7a5b00':'inherit'}}>{`Document processing: ${pLabel}${pErr ? ` — ${pErr}` : ''}`}</div>}
       <Card style={{padding:0,overflow:'hidden'}}>{(f.mimeType || '').startsWith('image/') ? <img src={f.url} alt={f.name} style={{width:'100%',maxHeight:420,objectFit:'contain',background:'#e7e9e3'}} /> : (f.mimeType === 'application/pdf' || (f.name||'').toLowerCase().endsWith('.pdf')) ? <iframe src={f.url} title={f.name} style={{width:'100%',height:420,border:0,background:'#e7e9e3'}} /> : <div style={{height:220,background:'#e7e9e3',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12,padding:20}}><FileText size={42} color="var(--muted)"/><div className="muted">Preview not available for this file type.</div><div className="small" style={{wordBreak:'break-all'}}>{f.url}</div></div>}</Card>
+            <Card>
+        <SectionHeading title="Document classification (technical/file detection)" />
+        <div className="small muted">Type: {cls}</div>
+        {det.confidence && <div className="small muted">Confidence: {String(det.confidence)}</div>}
+        {Array.isArray(det.reasons) && det.reasons.length > 0 && <div className="small muted">Reasons: {det.reasons.join(', ')}</div>}
+        {(det.extension || det.normalizedMimeType || det.signature) && <div className="small muted">Signal: {[det.extension ? `ext ${det.extension}` : '', det.normalizedMimeType ? `mime ${det.normalizedMimeType}` : '', det.signature ? `sig ${det.signature}` : ''].filter(Boolean).join(' · ')}</div>}
+        {clsNote && <div className="small" style={{color:'var(--danger)',marginTop:8}}>{clsNote}</div>}
+      </Card>
+      <Card>
+        <SectionHeading title="Business document type (semantic)" />
+        <div className="small muted">Type: {(() => { const raw=String((biz as any)?.label||''); const map:Record<string,string>={invoice:'Invoice',bank_statement:'Bank statement',gst_return:'GST return',itr:'ITR',balance_sheet:'Balance sheet',ledger:'Ledger',audit_report:'Audit report',unknown:'Unknown'}; return map[raw] || raw || 'Not classified yet'; })()}</div>
+        {typeof (biz as any)?.confidenceScore === 'number' && <div className="small muted">Score: {Number((biz as any).confidenceScore).toFixed(3)}{(biz as any)?.confidenceBand ? ` (${String((biz as any).confidenceBand)})` : ''}</div>}
+        {(biz as any)?.fallbackReason && <div className="small muted">Fallback reason: {String((biz as any).fallbackReason)}</div>}
+        {(biz as any)?.model && <div className="small muted">Model: {String((biz as any).model)} ({String((biz as any).method || 'embedding_cosine')})</div>}
+        {(biz as any)?.evidence && <div className="small muted">Evidence: {String((biz as any).evidence.chunksUsed ?? 0)}/{String((biz as any).evidence.chunkCount ?? 0)} chunks used ({String((biz as any).evidence.aggregation || 'aggregated')})</div>}
+        {Array.isArray((biz as any)?.topMatches) && (biz as any).topMatches.length > 0 && <div className="small muted">Top matches: {(biz as any).topMatches.slice(0,3).map((m:any)=>`${m.label}:${Number(m.score).toFixed(3)}`).join(', ')}</div>}
+      </Card>
       <div className="row" style={{flexWrap:'wrap'}}><Btn icon={Download} onClick={()=>window.open(f.url,'_blank')}>Open / download</Btn><Btn icon={Send} onClick={()=>open({type:'email',draft:{ attachmentIds:[f.id] }})}>Attach to email</Btn><Btn icon={Trash2} onClick={async ()=>{ if(!window.confirm(`Delete "${f.name}"? This cannot be undone.`)) return; try { await deleteFile(f.id); close(); } catch(e:any) { alert(e?.message || 'Failed to delete file'); } }}>Delete</Btn></div>
       {!!f.fields?.length && <Card><SectionHeading title="Fill this form" /><div className="muted" style={{marginBottom:18}}>Add your details below. Saving creates a new copy and keeps the original intact.</div>{f.fields.map(field => field.type==='checkbox' ? <CheckRow key={field.name} label={field.name.replace(/_/g,' ')} checked={!!values[field.name]} onChange={()=>setValues(v=>({...v,[field.name]:!v[field.name]}))} /> : field.type==='unsupported' ? <div key={field.name} className="muted">{field.name} - unsupported field</div> : <Field key={field.name} label={field.name.replace(/_/g,' ')} value={String(values[field.name]||'')} onChange={(e:any)=>setValues(v=>({...v,[field.name]:e.target.value}))} />)}<Btn primary icon={Save} onClick={async ()=>{ const copy=await fillFile(f.id, values); open({type:'file',file:copy}); }}>Save filled copy</Btn></Card>}
     </div>

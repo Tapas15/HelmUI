@@ -14,7 +14,12 @@ export type ActionExecutionResult = {
 };
 
 function asString(v: unknown) { return typeof v === "string" ? v : ""; }
-function asStringArray(v: unknown) { return Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : (typeof v === "string" && v ? [v] : []); }
+function asStringArray(v: unknown) {
+  const raw = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
+  const out = raw.flatMap((x) => String(x).split(/[,;\n]/)).map((s) => s.trim()).filter(Boolean);
+  return [...new Set(out)];
+}
+function invalidEmail(v: string) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 function asObj(v: unknown): Record<string, unknown> { return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; }
 
 function pickProviderId(obj: unknown): string | null {
@@ -39,20 +44,37 @@ function pickThreadId(obj: unknown): string | null {
   return null;
 }
 
-async function composioExecuteRaw(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null): Promise<{ ok: boolean; status: number; data: any }> {
+export const EMAIL_SEND_PROVIDER_TIMEOUT_MS = 30_000;
+export const EMAIL_SEND_EXECUTION_LEASE_MS = 120_000;
+export const EMAIL_SEND_LEASE_HEARTBEAT_MS = 15_000;
+
+async function composioExecuteRaw(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null, opts?: { timeoutMs?: number }): Promise<{ ok: boolean; status: number; data: any }> {
   const key = env.COMPOSIO_API_KEY?.trim();
   if (!key) throw new AppError({ code: "composio_not_configured", message: "COMPOSIO_API_KEY is not configured", status: 503, retryable: false });
   const base = env.COMPOSIO_BASE_URL.replace(/\/$/, "");
   const body: Record<string, unknown> = { user_id: userId, arguments: args };
   if (connectedAccountId) body.connected_account_id = connectedAccountId;
-  const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": key },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 800) }; }
-  return { ok: res.ok, status: res.status, data };
+  const timeoutMs = Math.max(1_000, Number(opts?.timeoutMs ?? EMAIL_SEND_PROVIDER_TIMEOUT_MS) || EMAIL_SEND_PROVIDER_TIMEOUT_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`provider_timeout_after_${timeoutMs}ms`)), timeoutMs);
+  try {
+    const res = await fetch(`${base}/tools/execute/${encodeURIComponent(tool)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text.slice(0, 800) }; }
+    return { ok: res.ok, status: res.status, data };
+  } catch (e: any) {
+    if (e?.name === "AbortError" || String(e?.message || e).includes("provider_timeout_after_")) {
+      throw new AppError({ code: "provider_timeout", message: `Provider request timed out after ${timeoutMs}ms`, status: 504, retryable: false, details: { timeoutMs, tool } });
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function composioExecute(userId: string, tool: string, args: Record<string, unknown>, connectedAccountId?: string | null) {
@@ -207,6 +229,10 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
   if (!to.length || !subject) {
     return { status: "failed", result: "Email action missing required fields (to, subject).", metadata: { outcome: "failed", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "validation" } };
   }
+  const bad = [...to, ...cc, ...bcc].filter(invalidEmail);
+  if (bad.length) {
+    return { status: "failed", result: `Email send blocked: invalid email address (${bad.join(", ")}).`, metadata: { outcome: "failed", delivery: "unconfirmed", provider: "gmail", idempotencyKey, reason: "invalid_email", invalid: bad.slice(0, 10) } };
+  }
 
   // Atomic ownership marker before provider call. If another attempt already exists, never resend.
   const claimed = await claimEmailSendAttempt(action.id, userId, idempotencyKey);
@@ -228,15 +254,15 @@ async function executeEmailSendAction(action: ActionRow, userId: string, opts?: 
     recipient_email: to.join(","),
     subject,
     body,
-    cc: cc.join(","),
-    bcc: bcc.join(","),
+    ...(cc.length ? { cc } : {}),
+    ...(bcc.length ? { bcc } : {}),
     is_html: /<\w+/.test(body),
   };
   // Best-effort metadata only; provider idempotency support is unknown and not relied on.
   (args as any).idempotency_key = idempotencyKey;
 
   try {
-    const out = await composioExecuteRaw(userId, "GMAIL_SEND_EMAIL", args);
+    const out = await composioExecuteRaw(userId, "GMAIL_SEND_EMAIL", args, undefined, { timeoutMs: EMAIL_SEND_PROVIDER_TIMEOUT_MS });
     const payload = out.data;
     if (!out.ok) {
       const msg = payload?.error?.message || payload?.message || `Composio tool execution failed (${out.status})`;
