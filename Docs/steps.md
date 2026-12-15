@@ -1147,3 +1147,49 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - Fill-copy now recomputes semantic classification from copied bytes/text via shared classifier path (no stale copied semantic result); neutral processing state preserved.
 - Verified on clean local API (127.0.0.1:8787, restarted after stale-worker inspection): scanned PDF DB row has usinessClassification.label=unknown, allbackReason=text_unavailable_scanned_pdf, processing failed scanned_pdf_not_supported_slice_2; digital PDF has invoice classification and succeeded processing. Required regressions/typechecks/builds pass (see Docs/test.md WF2 Reopen section).
 - Remaining: no OCR, no WF3 implementation, no Playwright/manual browser sign-off capture, no Docs/approve.md sign-off.
+
+## Workflow 4 — Document Search & Retrieval (BASIC, docs gate) — NOT STARTED (2026-12-15)
+
+> Scope (basic, smallest complete): owner-scoped search over processed document markdown derivatives (WF3 output). No new DB table/migration, no embeddings/vector/FTS infra, no new queue/job/worker. Reuse existing derivative+markdown evidence source (search_document_evidence logic).
+
+### Gate / constraints
+- Owner-scoped only; unauth 401; no cross-user leakage.
+- Search only ile_derivatives where kind=markdown, status=succeeded, owning user matches; return snippets + sourceRef + sourceHash + file metadata.
+- No raw content leakage beyond owned processed markdown snippets; bounded limits.
+- Preserve existing /v1/files list/detail/content behavior and existing agent tool behavior.
+- No destructive ops.
+
+### Implementation plan (minimal)
+1. API: add shared search helper (or reuse logic) and GET /v1/files/search?q=&limit= (or query on list) returning matches {fileId,name,sourceRef,sourceHash,snippet,score,pageCount}.
+2. Web: add Files search input (basic) calling search endpoint / filtering; show snippet/source ref.
+3. Agent parity: keep search_document_evidence working; optionally route through shared helper.
+4. Tests: focused script payload_api/docproc/test_workflow4_search.mjs (upload+process doc, search finds token with sourceRef/sourceHash, no-match empty, owner-scope/unauth negative, fileId filter). Rerun WF3/WF2/Step 10 regressions as needed.
+5. Evidence in Docs/test.md, status in Docs/implement.md, sign-off in Docs/approve.md only after explicit user sign-off.
+
+### DoD
+- [ ] Owner-scoped search endpoint returns evidence snippets/source refs for processed docs.
+- [ ] Basic Files UI search works.
+- [ ] No regression to WF1-3/Step 10.
+- [ ] Evidence recorded; no sign-off claim without explicit user sign-off.
+
+## Workflow 5 — Document Comparison (BASIC, docs gate) — NOT STARTED (2026-12-15)
+
+> Scope candidate (basic, smallest complete): owner-scoped comparison of two processed document markdown derivatives (WF3). No new DB table/migration, no AI diff engine, no external service. Deterministic text/line diff + evidence refs (sourceRef/sourceHash) for compared documents.
+
+### Gate / constraints
+- Owner-scoped only; both files must belong to user and have succeeded markdown derivatives.
+- No cross-user leakage; 404/401 as appropriate.
+- Preserve WF1-4/Step 10 behavior.
+- No destructive ops.
+
+### Implementation plan (minimal, pending explicit implementation go-ahead)
+1. API: POST /v1/files/compare (or tool) with {leftFileId,rightFileId} returning structured diff summary + snippets/source refs.
+2. Web: minimal compare action/UI from Files (select 2) showing diff summary.
+3. Test: focused script + regressions.
+4. Evidence/sign-off docs.
+
+### DoD
+- [ ] Deterministic comparison result for two processed docs with provenance refs.
+- [ ] Owner-scope/unauth/no-derivative negatives handled.
+- [ ] UI shows comparison result (basic).
+- [ ] Regressions + evidence recorded; no sign-off without explicit user sign-off.

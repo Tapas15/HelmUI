@@ -11,6 +11,7 @@ import { AppError, validateBody } from "../middleware/errors.js";
 import { detectAndEnqueueDocumentProcessing, classifyForDetection } from "../lib/document-processing.js";
 import { detectDocument, detectionSummary } from "../lib/document-detection.js";
 import { classifyBusinessDocumentText, businessClassificationUnavailable } from "../lib/business-document-classifier.js";
+import { searchDocumentEvidence } from "../lib/document-search.js";
 
 export const filesRouter = Router();
 
@@ -105,6 +106,17 @@ filesRouter.get("/", requireAuth, async (req, res, next) => {
     const userId = req.user!.id;
     const rows = await getDb().select().from(files).where(eq(files.userId, userId)).orderBy(desc(files.createdAt)).limit(200);
     res.json({ files: rows.map(toPublicFile) });
+  } catch (err) { next(err); }
+});
+
+filesRouter.get("/search", requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const q = typeof req.query.q === "string" ? req.query.q : (typeof req.query.query === "string" ? req.query.query : "");
+    const fileId = typeof req.query.fileId === "string" && req.query.fileId.trim() ? req.query.fileId.trim() : undefined;
+    const limit = Math.max(1, Math.min(10, Number(req.query.limit || 5) || 5));
+    const result = await searchDocumentEvidence({ userId, query: q, fileId, limit, maxCharsPerSnippet: 400 });
+    res.json(result);
   } catch (err) { next(err); }
 });
 

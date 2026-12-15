@@ -6,6 +6,7 @@ import { Btn, Card, CheckRow, Chip, Empty, ErrorNotice, Field, LinkRow, SectionH
 import { cleanText, fmtDate, fmtTime, relativeDate, resultSummary, statusLabel } from './utils';
 import type { CalendarEvent, Mail as MailType } from './types';
 import { DESKTOP_URL, openDesktopWindow } from './DesktopConsole';
+import { api } from './api';
 
 function Avatar({ name, i=0 }: { name?: string; i?: number }) {
   const bg = ['var(--warm-soft)','var(--violet-soft)','var(--success-soft)','var(--accent-soft)'][i%4];
@@ -116,6 +117,10 @@ export function FilesScreen() {
   const [err, setErr] = useState('');
   const [folder, setFolder] = useState('All files');
   const [newFolder, setNewFolder] = useState('');
+  const [q, setQ] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchRes, setSearchRes] = useState<any | null>(null);
+  const [searchErr, setSearchErr] = useState('');
   const pollRef = useRef<any>(null);
   const refreshFilesRef = useRef(refreshFiles);
   refreshFilesRef.current = refreshFiles;
@@ -194,6 +199,18 @@ export function FilesScreen() {
     const name = next.trim() || 'Unsorted';
     try { await moveFile(f.id, name); setFolder(name); }
     catch (e:any) { setErr(e?.message || String(e)); notify('Failed to move file.'); }
+  };
+  const runSearch = async () => {
+    const query = q.trim();
+    if (!query) { setSearchRes(null); setSearchErr(''); return; }
+    setSearching(true); setSearchErr('');
+    try {
+      const res = await api.get<any>(`/v1/files/search?q=${encodeURIComponent(query)}&limit=8`);
+      setSearchRes(res);
+    } catch (e:any) {
+      setSearchErr(e?.message || String(e));
+      setSearchRes(null);
+    } finally { setSearching(false); }
   };
   const proc = (f: any) => f.processing || {};
   const det = (f: any) => f.detection || {};
@@ -333,6 +350,7 @@ export function ActivityScreen() {
     {filter==='review' && !actions.length && <Card><Empty icon={ShieldCheck} title="Youre all caught up" detail="When an email or calendar change needs your approval, it will appear here." /></Card>}
   </div>;
 }
+
 
 
 
