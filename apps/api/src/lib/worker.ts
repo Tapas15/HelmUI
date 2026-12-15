@@ -8,6 +8,7 @@ import { refreshIdeasForUser } from "./ideas.js";
 import { syncCalendarForUser, syncMailForUser } from "./sync-jobs.js";
 import { processWorkflowRun } from "./workflow-runs.js";
 import { processAgentRun } from "./agent-runtime.js";
+import { processDocumentJob } from "./document-processing.js";
 
 type Handler = (job: any) => Promise<Record<string, unknown> | void>;
 
@@ -57,6 +58,15 @@ async function handleAgentRun(job: any): Promise<Record<string, unknown>> {
   return (out || { ok: true }) as any;
 }
 
+async function handleDocumentProcess(job: any): Promise<Record<string, unknown>> {
+  const userId = String(job.userId || "");
+  const fileId = String(job.payload?.fileId || "");
+  const derivativeId = job.payload?.derivativeId ? String(job.payload.derivativeId) : undefined;
+  if (!userId || !fileId) throw new Error("job missing userId/fileId");
+  const out = await processDocumentJob({ userId, fileId, derivativeId, jobId: String(job.id) });
+  return (out || { ok: true }) as any;
+}
+
 const handlers: Record<string, Handler> = {
   "action.execute.email.send": handleActionExecute,
   "action.execute.calendar.create": handleActionExecute,
@@ -67,6 +77,7 @@ const handlers: Record<string, Handler> = {
   "ideas.refresh": handleIdeasRefresh,
   "workflow.run": handleWorkflowRun,
   "agent.run": handleAgentRun,
+  "document.process": handleDocumentProcess,
 };
 
 export async function runWorkerOnce(workerId = `worker_${process.pid}`) {
