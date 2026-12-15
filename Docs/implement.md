@@ -7,6 +7,29 @@
 > **Plan source:** `Plan_Backend.md` (repo root) is the original backend implementation plan/order of execution. **Never change anything inside `Plan_Backend.md` unless the user explicitly says ok.** `implement.md` tracks progress/status/memory; `book-apr.md` tracks API-level status/verification; `steps.md` contains step-wise implementation details; `test.md` contains test/checklist cases for implemented work.
 > **Workflow correction source (follow):** `Docs/workflow_correctoin.md`. Apply its workflow-architecture corrections only within existing workflow Steps 13-16 (no rebuild, no new steps). Keep React Flow as definition/view only; DB+worker deterministic runner executes; approvals pause/resume same run; no duplicate side effects.
 
+## Branch development model (Developement)
+- `Developement` is for independent core software development, independent of domain branches.
+- Domain branches (independent, can be developed separately):
+  - `Domain-Plan-01-Tax-Auditing-Workspace`
+  - `Domain-Plan-02-Education-Students-Workspace`
+  - `Domain-Plan-03-Job-Seekers-Career-Management-Workspace`
+  - `Domain-Plan-04-Person-Family-Workspace`
+  - `Domain-Plan-05-Personal-Finance-Administration-Workspace`
+  - `Domain-Plan-06-Real-Estate-AI-Operations-Workspace`
+  - `Domain-Plan-07-Small-Businesses-Professionals-Workspace`
+  - `Domain-Plan-08-Legal-Contract-Operations`
+  - `Domain-Plan-09-HR-Workforce-Operations`
+  - `Domain-Plan-10-Procurement-Supply-Chain-Operations`
+  - `Domain-Plan-11-Insurance-Claims-Administration`
+  - `Domain-Plan-12-Construction-Project-Operations`
+  - `Domain-Plan-13-Healthcare-Administration`
+  - `Domain-Plan-14-Logistics-Fleet-Operations`
+  - `Domain-Plan-15-Disability-Assistance-Digital-Accessibility`
+- `Developement` may push updates to domain branches fully or individually as needed.
+- Updates pushed from `Developement` are incremental additions to improve domain branches; they must not replace or change existing domain-branch work.
+- All branches sync regularly to track status; follow `Docs/implement.md` rules to track changes without conflict and keep development easy.
+
+
 ## âœ… Step 4 - Ideas (Plan_Backend.md Â§4) â€” signed off (2026-12-06)
 - âœ… Ideas list/refresh/accept/dismiss (`/v1/ideas...`) with persisted, owner-scoped records and task creation on accept. Smoke 11/11 PASS. Signed off by user.
 
@@ -454,3 +477,110 @@ AEX is complete only when all three Playbook creation sources can execute throug
 - [x] Verification: `npx --no-install tsc -p apps/api/tsconfig.json --noEmit --incremental false` PASS (exit 0). `payload_api/workflow_step7/agent_workflow_harness.mjs` 14/14 PASS.
 - [x] User approved Step 7 closeout/commit+push (2026-12-12). Accepted/unrun gaps: real process-kill restart restore across agent+workflow boundary and real side-effect approval pause/resume chaos proof not executed; no live UI sign-off recorded.
 
+
+## Workflow build guardrails (upcoming workflows)
+- Performance: fast/smooth/low-latency execution for every workflow; no lag in chat/execution/charting windows. Flag latency hotspots during build and report them with mitigation options.
+- Rust-oriented hot paths: prefer Rust/WASM/sidecar for CPU-heavy charting/parsing/processing windows where it materially reduces latency; keep interfaces additive and fallback-safe.
+- Low token usage: minimize prompt/context/tool payload per task; avoid loading full documents into LLM context; prefer bounded retrieval/structured state.
+- Token visibility: display token usage consumed per task/run/step in execution charts/UI when work executes (input/output/total when available; mark unknowns explicitly).
+- Live interactive execution: show real backend work in progress (step-by-step status/events/logs/evidence) via existing SSE/job/run streams and CopilotKit or equivalent UI; no fake progress.
+
+
+## Email Management MVP (chat-controllable) - FINISHED (marked by user request, 2026-12-15)
+
+> Scope: one usable Email Management workflow using existing Helm architecture. Digital Document MVP frozen. No new DB/queues/agent runtimes/orchestration engines. No real email sends. Docs/Plan_Backend.md untouched. Do not claim unverified actions as complete.
+> Status note: marked finished by explicit user request on 2026-12-15; recorded runtime E2E/Step 7/DB/browser verification gaps remain in Docs/test.md and Docs/approve.md.
+
+### Existing capabilities to reuse
+- [x] Gmail connect/sync/read: pps/api/src/routes/connections.ts, pps/api/src/routes/mail.ts, pps/api/src/lib/sync-jobs.ts, mail_messages/mail_drafts.
+- [x] Agent tools: search_email, 
+ead_email, draft_email, approval-gated send_email (pps/api/src/routes/agent-tools.ts).
+- [x] Approval/send safety: pproval-policy.ts (email.send high-risk), executors.ts (idempotent, no resend on unknown, provider message ID, delivery unconfirmed).
+- [x] Tasks infra: pps/api/src/routes/tasks.ts + task events/activity.
+- [x] UI/store: Mail screen/detail/compose/review + store wiring.
+
+### Missing functionality (MVP checklist)
+- [x] Draft management: list drafts, reopen draft, update existing draft (API + UI). Evidence: `GET /v1/mail/drafts/:id` + draft list/patch routes present; `payload_api/email/test_email_management_e2e.mjs` PASS on `http://127.0.0.1:8787` (create/reopen/update same draft, list contains updated same draft once). UI wired in Mail/EmailSheet/store (browser click-through not re-recorded this pass).
+- [x] Email triage: read/unread + label/archive controls in UI and agent tool. Evidence: mail PATCH route + `triage_email` tool present; E2E PASS (read mail, triage mail patch unread/label). UI controls present (browser click-through not re-recorded this pass).
+- [x] Email -> task follow-up: create task from email with mailId/threadId/subject evidence (UI + agent tool). Evidence: `create_task` tool present; E2E PASS (`create task from email`, task created with mailId).
+- [x] Chat-controllable agent tool parity (existing agent runtime): `list_mail`, `list_drafts`, `get_draft`, `update_draft`, `triage_email`, `create_task` (bounded, owner-scoped). Evidence: registered in `apps/api/src/routes/agent-tools.ts`; E2E exercised tool endpoints (`search_email`, `create_task`) and mail/draft flows PASS.
+- [x] End-to-end chat-to-agent-tool test: sync/list/search/read/triage/draft-reopen/create-task/propose email.send awaiting_review; verify no send/delivery events. Evidence: `BASE_URL=http://127.0.0.1:8787 node payload_api/email/test_email_management_e2e.mjs` => 15/15 PASS (2026-12-15).
+- [x] Docs evidence updated (steps.md, test.md; approve.md left unchanged/no sign-off).
+
+### Exact implementation sequence
+- [x] 1. Update roadmap/docs gate.
+- [x] 2. API: add GET /v1/mail/drafts/:id (reopen); keep existing list/create/patch; no schema change.
+- [x] 3. Agent tools: add `list_mail`, `list_drafts`, `get_draft`, `update_draft`, `triage_email`, `create_task`; allow safe read-only tools in agent runtime.
+- [x] 4. Web: drafts tab real list/reopen/update, triage controls, create-task-from-email; minimal store/api/types.
+- [x] 5. Tests: Step 7 regression + new Email E2E (chat-to-agent-tool path), no real send.
+- [x] 6. Record evidence in steps.md/test.md/implement.md; approve.md unchanged (no sign-off).
+
+### Files expected to change
+- [x] Docs/implement.md, Docs/steps.md, Docs/test.md (approve.md unchanged/no sign-off)
+- [x] apps/api/src/routes/mail.ts
+- [x] apps/api/src/routes/agent-tools.ts
+- [x] apps/api/src/lib/agent-runtime.ts
+- [x] apps/web/src/api.ts, apps/web/src/store.tsx, apps/web/src/Screens.tsx, apps/web/src/Details.tsx, apps/web/src/types.ts (as needed)
+- [x] payload_api/email/test_email_management_e2e.mjs
+
+### Acceptance criteria
+- [x] EWF-1/EWF-2 intact; Step 7 passes. Evidence: `python payload_api/step7/test_step7.py --base-url http://localhost:8787` => 6/6 PASS (2026-12-15).
+- [x] Drafts listed/reopened/updated.
+- [x] Email triaged read/unread/label/archive.
+- [x] Follow-up task created from email with mailId/threadId/subject context.
+- [x] Chat/agent tools perform workflow; email.send approval-gated; action awaits review; no provider send/delivery events. Evidence: Email E2E PASS (direct send blocked 409 approval_required; action awaiting_review; no execution; no send/delivery side-effect audit events).
+- [x] Digital Document MVP unchanged. Evidence: `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS (2026-12-15).
+
+### Testing requirements
+- [x] `python payload_api/step7/test_step7.py --base-url http://localhost:8787` => 6/6 PASS (2026-12-15).
+- [x] `node payload_api/email/test_email_management_e2e.mjs` (BASE_URL=http://127.0.0.1:8787) => 15/15 PASS (2026-12-15).
+- [x] Evidence recorded (this file + test.md/steps.md). No real email send.
+
+### Deferred
+- [ ] Bulk ops, advanced threading, sync pagination/delta, UI redesign, draft deletion (unless required), real Gmail send proof, background auto-triage.
+## Digital Document Workflow 1 — Intake & Upload (2026-12-15, authorized)
+- Status: code-complete for Workflow 1 scope; runtime E2E/regressions PASS on isolated rebuilt API (8791) + isolated Docker PG; normal 8787 runtime not restarted (stale tsx process) so 8787 path not re-verified.
+- Implemented (smallest complete): repaired broken `apps/web/src/Screens.tsx` FilesScreen JSX and completed upload UI using existing `POST /v1/files/upload` (no new route). Supports digital PDF/TXT/MD/JSON only (client allowlist + ext/mime guard). Shows upload state and file processing states (`queued/processing/succeeded/failed`) plus meaningful errors (including scanned-PDF unsupported reason). `Details.tsx` FileSheet shows processing status/error. `store.tsx` maps `metadata.processing`; `types.ts` adds `Artifact.processing`.
+- Preserved: existing file list/detail/delete/move/fill flows, existing document-processing pipeline/evidence search, owner isolation, no OCR/PaddleOCR, migration 0023 untouched, no DOCX/XLSX, no `Plan_Backend.md`/`approve.md` sign-off.
+- Evidence: web typecheck/build PASS; API typecheck/build PASS; `payload_api/docproc/test_e2e_digital.mjs` PASS on 8791; `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS on 8791; Step 10 17/17 PASS on 8791. Manual browser click-through pending.
+## Workflow 1 status (final verification pass, 2026-12-15)
+- Code: upload UI repaired (`apps/web/src/Screens.tsx`), processing states/errors shown, FileSheet status shown (`apps/web/src/Details.tsx`), upload uses existing `/v1/files/upload` (`apps/web/src/store.tsx`), bounded Files refresh added (poll `/v1/files` every 2s only while queued/processing files exist; max 20 attempts; safe catch; stops on terminal/unmount). No new worker/polling service/orchestration.
+- Runtime: stale 8787 API (missing `document.process` handler) safely restarted via normal `pnpm --filter @helm/api dev` after no running/queued jobs observed. Normal 8787 E2E+scanned regression+Step 10 PASS.
+- Evidence: see Docs/test.md DDM1-F01..F09 / DDM1-V* and Docs/steps.md 2026-12-15 entries.
+- Not signed off: Docs/approve.md unchanged; manual browser sign-off still required.
+## Workflow 2 - Document Classification (2026-12-15, SIGNED OFF)
+- Status: SIGNED OFF by explicit user request in chat (2026-12-15). See `Docs/approve.md` `DDM-WF2-SIGNOFF`.
+- Reused existing `detectDocument()` and existing `metadata.detection`/classification metadata; no redetect API/UI, no classification history, no DB/migration, no detector version/timestamp fields, no OCR/migration 0023 activation.
+- Web: Files cards/detail show classification label, confidence, reasons/signal, and unsupported/uncertain notes. DOCX/XLSX wording is "detected only; extraction not supported in this slice" (not marked supported extraction).
+- API (minimal independent fix): filled-copy now computes detection from copied bytes and stores neutral processing metadata (`not_processed`, `filled_copy_not_processed`) to avoid stale copied processing state; fill behavior/response unchanged otherwise.
+- Tests: Workflow 2 classification script PASS 12/12; Workflow 1 docproc E2E PASS 12/12; scanned regression PASS 4/4; Step 10 17/17 PASS; web/api typecheck+build PASS.
+- Caveat: cross-user isolation cannot be proven via dev-session (same local user identity); route-level owner scoping/unauth/unknown-file checks pass. Automated Playwright evidence (not human click-through). No Workflow 3 implementation started.
+
+## Workflow 2 Reopen � Business document type classification (docs aligned, revised; implementation NOT STARTED)
+- Requested 2026-12-15 by user: reopen WF2 only. Target=business document type (invoice/bank statement/GST return/ITR/balance sheet/ledger/audit report; not file format). Runtime=Node.js. Method=`all-MiniLM-L6-v2` embeddings + cosine similarity vs reference descriptions; no extension/manual rules. Fallback=`Unknown` on insufficient confidence/text extraction failure/model unavailable; never guess; no OCR.
+- Revised plan (per user instruction): (1) chunk long documents (no silent truncation) and aggregate chunk-level semantic evidence; (2) no invented confidence thresholds � validate on labelled examples, measure accuracy/false classifications/confusion, then select/document decision rule (fail closed to `Unknown` if insufficient evidence); (3) tests expanded to realistic/similar/confusable/ambiguous-multi-doc/unrelated/same-type-across-formats cases; (4) strict separation preserved between WF2 technical file detection and additive semantic business-document classification.
+- Plan recorded in `Docs/steps.md` and evidence gate in `Docs/test.md`. Existing WF2 signed-off detection/processing behavior must remain untouched.
+- Awaiting explicit user approval to start coding. No code/schema/deps/tests changed yet for this addendum.
+
+## Workflow 2 Reopen � semantic business-classification persistence fix (verified, not signed off) (2026-12-15 10:52:17 +05:30)
+- Fixed: detectAndEnqueueDocumentProcessing() now persists additive usinessClassification for supported and unsupported/scanned/image paths (fail-closed unknown + reason). markDocumentProcessingFailed/Succeeded() merge additive file metadata atomically (ileMetadata) so classification/detection survive status updates. 	oPublicFile() exposes top-level detection and usinessClassification (matches web store). Fill-copy recomputes semantic classification from copied bytes/text via classifyForDetection(); no stale copy.
+- Evidence: DB rows show scanned PDF has unknown 	ext_unavailable_scanned_pdf + failed scanned_pdf_not_supported_slice_2; digital PDF has invoice + succeeded. API persistence test 26/26 PASS. WF2 semantic validation 17/17 PASS. Regressions PASS: digital E2E, scanned regression, WF2 technical classification, Step 10 (17/17). Typecheck/build PASS (API+web).
+- Limits/not done: no OCR/WF3; mixed/scanned extraction still blocked by design; no Playwright/manual browser click-through; no approve.md sign-off.
+
+## Workflow 3 (Information Extraction) � scanned-PDF OCR merge fix verified (2026-12-15, signed off)
+- Fixed (committed 423de3b): `extractDigitalPdfToMarkdown()` rejects binary/control-garbage �digital� text (`isUsableDigitalPageText`); PDF OCR merge selects OCR text for invalid digital pages and preserves page order/provenance/hash/warnings (`page_*_ocr_preferred_over_invalid_digital`). Mixed/scanned routing uses usability (not char-count-only). Deterministic regression: `payload_api/docproc/test_extraction_merge_regression.ts` 6/6 PASS.
+- Verified on running local API 8787 (PaddleOCR-VL healthy, env-configured): real scanned image-PDF fixture (`scanned_invoice_small.pdf`, image-only, expected tokens) uploaded => processing `succeeded`, `markdownGenerated=true`, extractor `slice3-paddleocr-vl-pdf-mixed-v1`, markdown contains `TAX INVOICE`/`INV-2026-0091`/`1050.00 AED`; persisted derivative has OCR `resultHash`+`remoteJobId`+`submissionId`+`modelVersion`+`pipelineVersion` and `sourceHash`; semantic business classification `invoice` (score 0.44431). `payload_api/docproc/test_scanned_pdf_regression.mjs` PASS with real fixture token assertions (6/6) and default fallback PASS (5/5).
+- Regressions PASS (2026-12-15): API typecheck PASS; digital E2E `payload_api/docproc/test_e2e_digital.mjs` PASS (12/12, BASE_URL 8787); scanned regression PASS; WF2 technical `test_workflow2_classification.mjs` PASS (12/12); WF2 semantic `test_workflow2_business_classification.ts` PASS (17/17); Step 10 `python payload_api/step10/test_step10.py --base-url http://localhost:8787` PASS (17/17).
+- Status: **Signed off** by explicit user request (2026-12-15), recorded in `Docs/approve.md` (DDM-WF3-SIGNOFF). Remaining workflows after WF3: WF4 search/retrieval, WF5�10 per `Docs/workflow_correctoin.md` (not started/verified).
+
+## Workflow 4 - Document Search & Retrieval (BASIC) � signed off (2026-12-15)
+- Scope: owner-scoped basic search over processed markdown derivatives (ile_derivatives kind=markdown, succeeded). Added shared helper pps/api/src/lib/document-search.ts; GET /v1/files/search?q=&limit=&fileId= returns evidence snippets + sourceRef + sourceHash + score; agent tool search_document_evidence reuses helper. Basic Files UI search input/cards in pps/web/src/Screens.tsx.
+- Evidence: pnpm --filter @helm/api typecheck PASS; pnpm --filter @helm/web typecheck PASS; 
+ode payload_api/docproc/test_workflow4_search.mjs PASS (8/8: auth 401, upload+process, search hit with sourceRef/sourceHash/snippet, no-match empty, fileId filter, unknown fileId empty). Regressions PASS: 	est_e2e_digital.mjs, 	est_scanned_pdf_regression.mjs, 	est_workflow2_classification.mjs, Step 10 17/17.
+- Status: **Signed off** by explicit user request (2026-12-15), recorded in Docs/approve.md (DDM-WF4-SIGNOFF). Caveat: no manual browser click-through; cross-user isolation limited by dev-session same-user model (route/DB owner-scope enforced). Next: WF5 Document Comparison (not started; requires step-doc alignment/gate before implementation).
+
+
+## Workflow 5 - Document Comparison (BASIC) — verified (2026-12-15, pending sign-off)
+- Scope: owner-scoped deterministic comparison of two processed markdown derivatives. Added `apps/api/src/lib/document-compare.ts`; `POST /v1/files/compare` (`leftFileId`,`rightFileId`,`maxChanges`) returns diff summary + sourceHash provenance + changed lines. Files UI adds basic compare card (left/right selectors + result).
+- Evidence: `pnpm --filter @helm/api typecheck` PASS; `pnpm --filter @helm/web typecheck` PASS; `node payload_api/docproc/test_workflow5_compare.mjs` PASS (8/8: auth 401, compare result with changed summary+sourceHash+changes, same-file 400, missing file 404). Regressions PASS: WF4 search 8/8, Step 10 17/17.
+- Status: implemented/verified (automated). Not signed off. WF6 next per priority list (after sign-off).

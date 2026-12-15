@@ -491,6 +491,62 @@ export const files = pgTable("files", {
   userSourceIdx: index("files_user_source_idx").on(table.userId, table.source),
 }));
 
+export const fileDerivatives = pgTable("file_derivatives", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  fileId: varchar("file_id", { length: 64 }).notNull().references(() => files.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 32 }).notNull(),
+  version: integer("version").notNull().default(1),
+  status: varchar("status", { length: 32 }).notNull().default("queued"),
+  storageKey: text("storage_key"),
+  mimeType: varchar("mime_type", { length: 200 }).notNull().default("text/markdown"),
+  charCount: integer("char_count").notNull().default(0),
+  pageCount: integer("page_count").notNull().default(0),
+  extractorVersion: varchar("extractor_version", { length: 64 }),
+  error: text("error"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  fileKindVersionUq: uniqueIndex("file_derivatives_file_kind_version_idx").on(table.fileId, table.kind, table.version),
+  userFileIdx: index("file_derivatives_user_file_idx").on(table.userId, table.fileId, table.createdAt),
+  statusIdx: index("file_derivatives_status_idx").on(table.status, table.updatedAt),
+}));
+
+export const documentOcrJobs = pgTable("document_ocr_jobs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  fileId: varchar("file_id", { length: 64 }).notNull().references(() => files.id, { onDelete: "cascade" }),
+  derivativeId: varchar("derivative_id", { length: 64 }).references(() => fileDerivatives.id, { onDelete: "set null" }),
+  localJobId: varchar("local_job_id", { length: 64 }),
+  ocrSubmissionId: varchar("ocr_submission_id", { length: 128 }).notNull(),
+  remoteJobId: varchar("remote_job_id", { length: 128 }),
+  status: varchar("status", { length: 48 }).notNull().default("ocr_pending_submit"),
+  sourceHash: varchar("source_hash", { length: 128 }).notNull(),
+  pageRange: jsonb("page_range").$type<Record<string, unknown>>().notNull().default({ mode: "all" }),
+  modelName: varchar("model_name", { length: 128 }).notNull().default("PaddleOCR-VL"),
+  modelVersion: varchar("model_version", { length: 64 }).notNull().default("1.8"),
+  pipelineVersion: varchar("pipeline_version", { length: 128 }).notNull().default("paddlex-vl-1.8-default"),
+  optionsHash: varchar("options_hash", { length: 128 }).notNull(),
+  ocrResultHash: varchar("ocr_result_hash", { length: 128 }),
+  markdownRenderKey: varchar("markdown_render_key", { length: 256 }),
+  artifactExpiresAt: timestamp("artifact_expires_at", { withTimezone: true }),
+  lastReconcileAt: timestamp("last_reconcile_at", { withTimezone: true }),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  lastErrorCode: varchar("last_error_code", { length: 128 }),
+  lastErrorMessage: text("last_error_message"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  submissionUq: uniqueIndex("document_ocr_jobs_submission_idx").on(table.ocrSubmissionId),
+  userFileIdx: index("document_ocr_jobs_user_file_idx").on(table.userId, table.fileId, table.createdAt),
+  localJobIdx: index("document_ocr_jobs_local_job_idx").on(table.localJobId),
+  statusIdx: index("document_ocr_jobs_status_idx").on(table.status, table.updatedAt),
+}));
+
 export const ideas = pgTable("ideas", {
   id: varchar("id", { length: 64 }).primaryKey(),
   userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
