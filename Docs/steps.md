@@ -1193,3 +1193,14 @@ eplication checkpoint has wrong magic 2001363197 instead of 307747550; no 5432 l
 - [ ] Owner-scope/unauth/no-derivative negatives handled.
 - [ ] UI shows comparison result (basic).
 - [ ] Regressions + evidence recorded; no sign-off without explicit user sign-off.
+
+
+## Domain 6 (Real Estate) — UI design prototype adoption (2026-12-15, in progress)
+- Scope: replace current Real Estate/OneSphere shell + overview UI with `Docs/real estate/helmui_design_prototype.html` design (visual/structure). Keep existing React/store/API behavior; no backend/schema changes.
+- DoD: shell (sidebar/topbar/nav/profile) matches prototype style; Real Estate Overview renders prototype sections (stats, hero, property cards, leads table, today/agent activity) with existing/mock-safe data; other RE tabs keep consistent styled placeholder; web typecheck passes; evidence in Docs/test.md.
+
+## Domain 6 (Real Estate) - Leads Management (2026-12-16, in progress, user aligned: "ok proceed Domain 6 Leads")
+- Scope (only Leads): owner-scoped Leads backend + existing RE Leads UI wiring. No Properties/Deals/Visits/Reports/CRM expansion.
+- Backend: additive `re_leads` schema+migration; CRUD/list/detail/update/delete(archive) with search/filter/pagination/status/follow-up/notes; Zod validation; owner/tenant scoped by `user_id`.
+- Web: wire existing Leads screen + RE overview lead stats to real API/store; create/edit/status/notes/follow-up/archive UI; loading/empty/error states; remove static lead fallbacks from operational Leads surfaces.
+- DoD: required APIs work; persisted in DB; Leads UI uses real backend; RE overview lead stats backend-backed; owner isolation verified; API/web typechecks pass; relevant tests pass; production build passes; evidence in Docs/test.md/implement.md.

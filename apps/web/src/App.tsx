@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { Bell, Book, BookHeart, Brain, BriefcaseBusiness, Building2, CalendarCheck2, ChartColumnIncreasing, Check, CheckSquare, ClipboardList, FileStack, Grid2x2Plus, Handshake, Laptop, LayoutDashboard, Lightbulb, Megaphone, Menu, MessagesSquare, Monitor, Orbit, Palette, Plus, Trophy, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useStore } from './store';
@@ -51,40 +51,145 @@ const professionalSectionIds = new Set<Section>(['re-overview', 're-leads', 're-
 const onesphereSectionIds = new Set<Section>(['onesphere', ...personalSectionIds, ...professionalSectionIds]);
 
 function SectionPanel({ title, body, items }: { title: string; body: string; items: string[] }) {
-  return <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-    <div className="row" style={{ justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <div>
-        <div style={{ fontWeight: 700, fontSize: 16 }}>{title}</div>
-        <div className="muted" style={{ marginTop: 6 }}>{body}</div>
+  return <div className="re-proto">
+    <div className="re-card section-card re-section-panel">
+      <div className="re-panel-head">
+        <div>
+          <div className="eyebrow">Workspace section</div>
+          <h2 className="re-panel-title">{title}</h2>
+          <p className="re-panel-body">{body}</p>
+        </div>
+        <div className="small" style={{ padding: '6px 10px', borderRadius: 999, background: 'var(--warm-soft)', color: 'var(--attention)', fontWeight: 800, whiteSpace: 'nowrap' }}>In progress</div>
       </div>
-      <div className="small" style={{ padding: '6px 10px', borderRadius: 999, background: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 700, whiteSpace: 'nowrap' }}>In progress — building this workspace.</div>
+      <div className="re-panel-grid">
+        {items.map(item => <div key={item} className="re-panel-item"><span className="re-panel-dot" /><div>{item}</div></div>)}
+      </div>
     </div>
-    <div style={{ display: 'grid', gap: 8 }}>
-      {items.map(item => <div key={item} className="row" style={{ gap: 10, alignItems: 'flex-start' }}><span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent)', marginTop: 8, flex: '0 0 auto' }} /><div>{item}</div></div>)}
-    </div>
-  </Card>;
+  </div>;
 }
 
-function ReOverviewScreen() {
-  return <SectionPanel title="Overview" body="Business overview and priorities for your real estate workspace." items={[
-    'New leads and active prospects',
-    'Available properties',
-    'Upcoming property visits',
-    'Pending follow-ups',
-    'Active deals',
-    'AI-generated business insights',
-    'Tasks requiring your attention',
-  ]} />;
+function ReOverviewScreen({ onTab, onOpenActivity }: { onTab: (s: Section) => void; onOpenActivity: () => void }) {
+  return <div className="re-proto">
+    <div className="grid stats">
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active properties</span><span className="stat-icon">⌂</span></div><div className="stat-value">24</div><div className="stat-foot"><span className="up">↗ 8.2%</span> from last month</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Active leads</span><span className="stat-icon">♙</span></div><div className="stat-value">86</div><div className="stat-foot"><span className="up">↗ 12.4%</span> from last month</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Deals in progress</span><span className="stat-icon">◇</span></div><div className="stat-value">12</div><div className="stat-foot">4 require follow-up</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Visits scheduled</span><span className="stat-icon">▣</span></div><div className="stat-value">9</div><div className="stat-foot">Next visit today, 2:30 PM</div></div>
+    </div>
+    <div className="grid columns">
+      <div className="grid" style={{gap:16}}>
+        <div className="hero-card"><div className="hero-image" /><div className="hero-copy"><div className="eyebrow">Your real-estate workspace</div><h2>Make every property move count.</h2><p>Bring listings, clients, visits and day-to-day operations into one considered workspace.</p><button onClick={() => onTab('re-properties')}>Explore properties&nbsp; →</button></div></div>
+        <div className="re-card section-card"><div className="section-head"><h3>Properties to keep an eye on</h3><button className="subtle-link" onClick={() => onTab('re-properties')}>View all properties →</button></div>
+          <div className="grid property-grid">
+            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">For sale</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹1.85 Cr</div><div className="property-address">Whitefield · Bengaluru</div><div className="property-meta"><span>⌂ 3 beds</span><span>▱ 2 baths</span><span>▧ 2,140 sq.ft.</span></div><div className="property-foot"><span className="pill green">Active listing</span><span className="subtle-link">Details →</span></div></div></article>
+            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">For rent</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹65,000/mo</div><div className="property-address">Indiranagar · Bengaluru</div><div className="property-meta"><span>⌂ 2 beds</span><span>▱ 2 baths</span><span>▧ 1,420 sq.ft.</span></div><div className="property-foot"><span className="pill green">Available</span><span className="subtle-link">Details →</span></div></div></article>
+            <article className="re-card property"><div className="property-photo"><img src="https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=700&q=80" alt="" /><span className="photo-tag">New</span><button className="photo-heart" aria-label="Save property">♡</button></div><div className="property-body"><div className="property-price">₹2.4 Cr</div><div className="property-address">Sarjapur Road · Bengaluru</div><div className="property-meta"><span>⌂ 4 beds</span><span>▱ 3 baths</span><span>▧ 2,680 sq.ft.</span></div><div className="property-foot"><span className="pill violet">Needs review</span><span className="subtle-link">Details →</span></div></div></article>
+          </div>
+        </div>
+        <div className="re-card section-card"><div className="section-head"><h3>Recent leads & clients</h3><button className="subtle-link" onClick={() => onTab('re-leads')}>Open lead list →</button></div>
+          <table className="lead-table"><thead><tr><th>Client</th><th>Interested in</th><th>Stage</th><th>Last activity</th></tr></thead><tbody>
+            <tr><td><div className="lead-person"><div className="mini-avatar">AR</div><strong>Ananya Rao</strong></div></td><td>3 BHK · Whitefield</td><td><span className="pill green">Qualified</span></td><td>Today</td></tr>
+            <tr><td><div className="lead-person"><div className="mini-avatar" style={{background:'#e3e9f3',color:'#52617c'}}>SM</div><strong>Siddharth Mehta</strong></div></td><td>Villa · Sarjapur</td><td><span className="pill amber">Follow-up</span></td><td>Yesterday</td></tr>
+            <tr><td><div className="lead-person"><div className="mini-avatar" style={{background:'#f2e3e7',color:'#8b5364'}}>PK</div><strong>Priya Kapoor</strong></div></td><td>2 BHK · Indiranagar</td><td><span className="pill violet">Viewing</span></td><td>12 Dec</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div className="grid" style={{alignContent:'start',gap:16}}>
+        <div className="re-card section-card"><div className="section-head"><h3>Today at a glance</h3><span className="pill">Tuesday</span></div>
+          <div className="activity-list">
+            <div className="activity-row"><div className="activity-icon">▣</div><div><strong>Property visit · Ananya Rao</strong><p>Whitefield residence · 2:30 PM</p><time>Upcoming</time></div></div>
+            <div className="activity-row"><div className="activity-icon">✉</div><div><strong>Follow up with Siddharth</strong><p>Send the updated property shortlist</p><time>11:00 AM · Due</time></div></div>
+            <div className="activity-row"><div className="activity-icon">◇</div><div><strong>Review offer · Sarjapur villa</strong><p>Offer documents are ready for review</p><time>Waiting for review</time></div></div>
+          </div>
+        </div>
+        <div className="re-card section-card"><div className="section-head"><h3>Agent activity</h3><button className="subtle-link" onClick={onOpenActivity}>Activity →</button></div>
+          <div className="activity-list">
+            <div className="activity-row"><div className="activity-icon">✳</div><div><strong>Listing summary prepared</strong><p>Property research assistant</p><span className="pill green">Completed</span></div></div>
+            <div className="activity-row"><div className="activity-icon">⌁</div><div><strong>Client email drafted</strong><p>Waiting for your approval</p><span className="pill amber">Needs review</span></div></div>
+            <div className="activity-row"><div className="activity-icon">⌘</div><div><strong>Market comparison running</strong><p>Comparable properties · Whitefield</p><span className="pill violet">In progress</span></div></div>
+          </div>
+        </div>
+        <div className="re-card section-card follow-card"><div className="eyebrow" style={{color:'#80639a'}}>A thoughtful next step</div><h3>Keep good work moving.</h3><p>Three items are ready for your attention. Review them before moving on.</p><button className="primary-btn" style={{background:'#75598c'}} onClick={onOpenActivity}>Review activity →</button></div>
+      </div>
+    </div>
+  </div>;
 }
 function ReLeadsScreen() {
-  return <SectionPanel title="Leads & Clients" body="Manage buyers, sellers and prospects in one place." items={[
-    'Capture leads from connected sources',
-    'Understand buyer budgets and preferences',
-    'Match buyers with properties',
-    'Track communication history',
-    'Prepare personalized follow-ups',
-    'Identify leads that need attention',
-  ]} />;
+  const { leads, leadStats, refreshLeads, createLead, updateLead, archiveLead, notify } = useStore() as any;
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ name:'', phone:'', email:'', source:'manual', status:'new', notes:'', followUpAt:'' });
+  const [editing, setEditing] = useState<any>(null);
+  useEffect(() => { void refreshLeads({ q: q || undefined, status: status || undefined }); }, [q, status]);
+  const saveNew = async () => {
+    if (!form.name.trim()) return notify('Lead name is required.');
+    setBusy(true);
+    try { await createLead({ ...form, name: form.name.trim(), phone: form.phone || null, email: form.email || null, notes: form.notes || null, followUpAt: form.followUpAt ? new Date(form.followUpAt).toISOString() : null }); setForm({ name:'', phone:'', email:'', source:'manual', status:'new', notes:'', followUpAt:'' }); notify('Lead created.'); }
+    catch (e:any) { notify(e?.message || 'Failed to create lead.'); }
+    finally { setBusy(false); }
+  };
+  const saveEdit = async () => {
+    if (!editing?.id) return;
+    setBusy(true);
+    try { await updateLead(editing.id, { name: editing.name, phone: editing.phone || null, email: editing.email || null, source: editing.source, status: editing.status, notes: editing.notes ?? null, followUpAt: editing.followUpAt ? new Date(editing.followUpAt).toISOString() : null }); setEditing(null); notify('Lead updated.'); }
+    catch (e:any) { notify(e?.message || 'Failed to update lead.'); }
+    finally { setBusy(false); }
+  };
+  const statuses = ['new','contacted','qualified','viewing','offer','won','lost'];
+  const fmtDate = (v?: string|null) => { if (!v) return '—'; const d=new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(); };
+  return <div className="re-page">
+    <div className="re-page-head"><div><p className="page-kicker">Lead workspace</p><h1>Leads & Clients</h1><p className="page-sub">Manage buyers, sellers and prospects in one place.</p></div><div className="re-chip-row"><span className="re-live-chip"><span className="re-dot"/>Backend connected</span></div></div>
+    <div className="re-stats">
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Total leads</span></div><div className="stat-value">{leadStats?.total ?? 0}</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">New</span></div><div className="stat-value">{leadStats?.byStatus?.new ?? 0}</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Qualified</span></div><div className="stat-value">{leadStats?.byStatus?.qualified ?? 0}</div></div>
+      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Follow-ups due</span></div><div className="stat-value">{leadStats?.dueFollowUp ?? 0}</div></div>
+    </div>
+    <div className="re-grid-main">
+      <div className="re-card section-card">
+        <div className="section-head"><div><h3>All leads</h3><p>Search, filter, update status, notes, and follow-ups.</p></div><div className="row" style={{gap:8}}><input className="field" placeholder="Search name/email/phone" value={q} onChange={e=>setQ(e.target.value)} style={{minWidth:220}}/><select className="field" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select><button className="subtle-link" onClick={()=>void refreshLeads({ q:q||undefined, status:status||undefined })}>Refresh</button></div></div>
+        <div style={{overflowX:'auto'}}>
+          <table className="data-table" style={{width:'100%'}}>
+            <thead><tr><th>Name</th><th>Contact</th><th>Source</th><th>Status</th><th>Follow-up</th><th>Notes</th><th>Actions</th></tr></thead>
+            <tbody>
+              {leads.length ? leads.map((l:any) => <tr key={l.id}>
+                <td><strong>{l.name}</strong></td>
+                <td><div>{l.email || '—'}</div><div className="muted">{l.phone || ''}</div></td>
+                <td>{l.source || 'manual'}</td>
+                <td><select className="field" value={l.status} onChange={e=>void updateLead(l.id,{status:e.target.value}).catch((err:any)=>notify(err?.message||'Update failed'))}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></td>
+                <td className="muted">{fmtDate(l.followUpAt)}</td>
+                <td className="muted" style={{maxWidth:220,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{l.notes || '—'}</td>
+                <td><div className="row" style={{gap:6}}><button className="subtle-link" onClick={()=>setEditing({ ...l, followUpAt: l.followUpAt ? String(l.followUpAt).slice(0,16) : '' })}>Edit</button><button className="subtle-link danger" onClick={()=>{ if(confirm('Archive this lead?')) void archiveLead(l.id).then(()=>notify('Lead archived.')).catch((e:any)=>notify(e?.message||'Archive failed')); }}>Archive</button></div></td>
+              </tr>) : <tr><td colSpan={7} className="muted" style={{padding:20}}>No leads yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="re-card section-card">
+        <div className="section-head"><div><h3>{editing ? 'Edit lead' : 'Add lead'}</h3><p>{editing ? 'Update contact, status, notes, or follow-up.' : 'Capture a new buyer/seller/prospect.'}</p></div></div>
+        {editing ? <div className="stack" style={{gap:10}}>
+          <label className="stack"><span>Name</span><input className="field" value={editing.name||''} onChange={e=>setEditing({...editing,name:e.target.value})}/></label>
+          <label className="stack"><span>Phone</span><input className="field" value={editing.phone||''} onChange={e=>setEditing({...editing,phone:e.target.value})}/></label>
+          <label className="stack"><span>Email</span><input className="field" value={editing.email||''} onChange={e=>setEditing({...editing,email:e.target.value})}/></label>
+          <label className="stack"><span>Source</span><input className="field" value={editing.source||''} onChange={e=>setEditing({...editing,source:e.target.value})}/></label>
+          <label className="stack"><span>Status</span><select className="field" value={editing.status||'new'} onChange={e=>setEditing({...editing,status:e.target.value})}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
+          <label className="stack"><span>Follow-up</span><input className="field" type="datetime-local" value={editing.followUpAt||''} onChange={e=>setEditing({...editing,followUpAt:e.target.value})}/></label>
+          <label className="stack"><span>Notes</span><textarea className="field" rows={4} value={editing.notes||''} onChange={e=>setEditing({...editing,notes:e.target.value})}/></label>
+          <div className="row" style={{gap:8}}><button className="proto-primary" disabled={busy} onClick={()=>void saveEdit()}>{busy?'Saving…':'Save changes'}</button><button className="subtle-link" onClick={()=>setEditing(null)}>Cancel</button></div>
+        </div> : <div className="stack" style={{gap:10}}>
+          <label className="stack"><span>Name *</span><input className="field" value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Lead name"/></label>
+          <label className="stack"><span>Phone</span><input className="field" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} placeholder="+971…"/></label>
+          <label className="stack"><span>Email</span><input className="field" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} placeholder="name@example.com"/></label>
+          <label className="stack"><span>Source</span><input className="field" value={form.source} onChange={e=>setForm({...form,source:e.target.value})} placeholder="manual / portal / referral"/></label>
+          <label className="stack"><span>Status</span><select className="field" value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
+          <label className="stack"><span>Follow-up</span><input className="field" type="datetime-local" value={form.followUpAt} onChange={e=>setForm({...form,followUpAt:e.target.value})}/></label>
+          <label className="stack"><span>Notes</span><textarea className="field" rows={4} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Budget, preferences, context…"/></label>
+          <button className="proto-primary" disabled={busy} onClick={()=>void saveNew()}>{busy?'Saving…':'Add lead'}</button>
+        </div>}
+      </div>
+    </div>
+  </div>;
 }
 function RePropertiesScreen() {
   return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[
@@ -117,6 +222,7 @@ function ReMarketingScreen() {
   ]} />;
 }
 function ReWorkflowsScreen() {
+  const { navigate } = useStore();
   return <SectionPanel title="Workflows" body="Reusable AI workflows that execute real work with approvals and control." items={[
     'New lead handling — capture, qualify and organize leads',
     'Buyer-property matching — find suitable properties',
@@ -126,16 +232,31 @@ function ReWorkflowsScreen() {
     'Market research — collect and summarize market information',
     'Deal documentation — prepare document checklists and drafts',
     'Weekly business report — compile activity and sales performance',
-  ]} />;
+  ]}>
+    <div className="row" style={{gap:10, flexWrap:'wrap'}}>
+      <button className="proto-primary" onClick={() => navigate('workflow')}>Open Workflow workspace →</button>
+      <button className="subtle-link" onClick={() => navigate('tasks')}>View tasks</button>
+    </div>
+  </SectionPanel>;
 }
 function ReCalendarScreen() {
+  const { workspace, open } = useStore();
+  const events = (workspace.events || []).slice().sort((a:any,b:any)=>String(a.start||'').localeCompare(String(b.start||''))).slice(0, 8);
+  const fmt = (d?: string) => { if (!d) return ''; const dt = new Date(d); return Number.isNaN(dt.getTime()) ? d : dt.toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' }); };
   return <SectionPanel title="Calendar & Visits" body="Coordinate meetings and property visits." items={[
     'Property viewing appointments',
     'Client meetings',
     'Follow-up reminders',
     'Agent availability',
     'Appointment confirmations',
-  ]} />;
+  ]}>
+    <div className="re-card" style={{padding:0, overflow:'hidden'}}>
+      <div className="section-head" style={{padding:'16px 20px', margin:0, borderBottom:'1px solid var(--line)'}}><h3 style={{margin:0,fontSize:14,fontWeight:800}}>Upcoming from calendar</h3><span className="pill">{events.length} items</span></div>
+      {events.length ? <div className="activity-list" style={{padding:'0 20px'}}>
+        {events.map((e:any) => <button key={e.id} className="activity-row" onClick={() => open({type:'event', event:e})} style={{width:'100%',textAlign:'left',background:'none',border:0,borderBottom:'1px solid var(--line)',cursor:'pointer'}}><div className="activity-icon">▣</div><div style={{flex:1}}><strong>{e.title || 'Untitled event'}</strong><p>{e.location || e.description || 'Calendar event'}</p><time>{fmt(e.start)}</time></div></button>)}
+      </div> : <div className="muted" style={{padding:20}}>No calendar events synced yet.</div>}
+    </div>
+  </SectionPanel>;
 }
 function ReTeamScreen() {
   return <SectionPanel title="Team & Partners" body="Manage people, responsibilities and collaboration." items={[
@@ -148,6 +269,8 @@ function ReTeamScreen() {
   ]} />;
 }
 function ReDocumentsScreen() {
+  const { workspace, open, navigate } = useStore();
+  const files = (workspace.files || []).slice(0, 8);
   return <SectionPanel title="Documents" body="Keep property and transaction documents organized and reviewable." items={[
     'Property documents',
     'Agreements and contracts',
@@ -155,7 +278,14 @@ function ReDocumentsScreen() {
     'Marketing assets',
     'Document extraction and summaries',
     'Expiry and missing-document alerts',
-  ]} />;
+  ]}>
+    <div className="re-card" style={{padding:0, overflow:'hidden'}}>
+      <div className="section-head" style={{padding:'16px 20px', margin:0, borderBottom:'1px solid var(--line)'}}><h3 style={{margin:0,fontSize:14,fontWeight:800}}>Recent files</h3><button className="subtle-link" onClick={() => navigate('library')}>Open Library →</button></div>
+      {files.length ? <div style={{padding:'0 20px'}}>
+        {files.map((f:any) => <button key={f.id} className="activity-row" onClick={() => open({type:'file', file:f})} style={{width:'100%',textAlign:'left',background:'none',border:0,borderBottom:'1px solid var(--line)',cursor:'pointer'}}><div className="activity-icon">▤</div><div style={{flex:1,minWidth:0}}><strong style={{display:'block'}}>{f.name}</strong><p>{f.source || f.mimeType || 'Document'}{f.size ? ` · ${Math.max(1, Math.round(f.size/1024))} KB` : ''}</p></div><span className="pill">{String(f.processing?.status || 'ready').replace(/_/g,' ')}</span></button>)}
+      </div> : <div className="muted" style={{padding:20}}>No files yet. Upload from Library to see them here.</div>}
+    </div>
+  </SectionPanel>;
 }
 function ReReportsScreen() {
   return <SectionPanel title="Reports & Finance" body="Understand performance across sales, marketing and operations." items={[
@@ -168,38 +298,40 @@ function ReReportsScreen() {
   ]} />;
 }
 
-function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => void }) {
+function OneSphereScreen({ tab, onTab, onOpenActivity }: { tab: Section; onTab: (s: Section) => void; onOpenActivity: () => void }) {
   const mode: 'personal' | 'professional' = professionalSectionIds.has(tab) ? 'professional' : 'personal';
   const active = (onesphereSectionIds.has(tab) && tab !== 'onesphere') ? tab : 'ideas';
   const tabs = mode === 'professional' ? professionalTabs : personalTabs;
-  return <div className="stack" style={{ gap: 16 }}>
-    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+  const proLabels: Partial<Record<Section, string>> = { 're-overview': 'Overview', 're-leads': 'Leads & Clients', 're-properties': 'Properties', 're-deals': 'Deals & Sales', 're-marketing': 'Marketing', 're-workflows': 'Workflows', 're-calendar': 'Calendar & Visits', 're-team': 'Team & Partners', 're-documents': 'Documents', 're-reports': 'Reports & Finance' };
+  const activeLabel = proLabels[active as Section];
+  return <div className="re-shell">
+    <div className="re-mode-row">
       {([{ id: 'personal', label: 'Personal' }, { id: 'professional', label: 'Professional · Real Estate' }] as const).map(m => {
         const selected = mode === m.id;
-        return <button key={m.id} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected} style={{ padding: '8px 14px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'transparent', color: selected ? 'var(--accent)' : 'var(--muted)', cursor: 'pointer', fontWeight: 700 }}>
-          {m.label}
-        </button>;
+        return <button key={m.id} className={`re-mode ${selected ? 'active' : ''}`} onClick={() => onTab(m.id === 'personal' ? 'ideas' : 're-overview')} aria-pressed={selected}>{m.label}</button>;
       })}
     </div>
-    {mode === 'professional' && <Card style={{ padding: 14, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div style={{ fontWeight: 700 }}>Real Estate AI Operations Workspace</div>
-      <div className="small" style={{ marginTop: 4 }}>Manage leads, properties, deals and daily operations. AI executes work across connected apps with your approvals.</div>
-    </Card>}
-    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      {tabs.map(t => {
-        const Icon = t.icon;
-        const selected = active === t.id;
-        return <button key={t.id} className={`chip ${selected ? 'active' : ''}`} onClick={() => onTab(t.id)} aria-pressed={selected} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'var(--surface)', color: selected ? 'var(--accent)' : 'var(--text)', cursor: 'pointer', fontWeight: 600 }}>
-          <Icon size={15} />{t.label}
-        </button>;
-      })}
-    </div>
+    {mode === 'professional' ? <>
+      <div className="re-pagehead">
+        <div>
+          <div className="kicker">Professional workspace</div>
+          <h1 className="re-h1">{active === 're-overview' ? 'A clearer view of your business.' : `${activeLabel}.`}</h1>
+          <div className="re-subtitle">{active === 're-overview' ? 'Your real-estate activity, properties and client work in one place.' : (pages[active as Section]?.subtitle || '')}</div>
+        </div>
+        <div className="re-datepill">⌑ &nbsp; Last 30 days &nbsp;⌄</div>
+      </div>
+      <div className="re-tabs" aria-label="Real estate sections">
+        {tabs.filter(t => t.id !== 'memory').map(t => <button key={t.id} className={`re-tab ${active === t.id ? 'active' : ''}`} onClick={() => onTab(t.id)} aria-pressed={active === t.id}>{t.label}</button>)}
+      </div>
+    </> : <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+      {tabs.map(t => { const Icon = t.icon; const selected = active === t.id; return <button key={t.id} className={`chip ${selected ? 'active' : ''}`} onClick={() => onTab(t.id)} aria-pressed={selected} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 999, border: `1px solid ${selected ? 'var(--accent)' : 'var(--line)'}`, background: selected ? 'var(--accent-soft)' : 'var(--surface)', color: selected ? 'var(--accent)' : 'var(--text)', cursor: 'pointer', fontWeight: 600 }}><Icon size={15} />{t.label}</button>; })}
+    </div>}
     {active === 'ideas' && <IdeasScreen />}
     {active === 'goals' && <GoalsScreen />}
     {active === 'tasks' && <TasksScreen />}
     {active === 'library' && <FilesScreen />}
     {active === 'memory' && <MemoryScreen />}
-    {active === 're-overview' && <ReOverviewScreen />}
+    {active === 're-overview' && <ReOverviewScreen onTab={onTab} onOpenActivity={onOpenActivity} />}
     {active === 're-leads' && <ReLeadsScreen />}
     {active === 're-properties' && <RePropertiesScreen />}
     {active === 're-deals' && <ReDealsScreen />}
@@ -215,7 +347,7 @@ function OneSphereScreen({ tab, onTab }: { tab: Section; onTab: (s: Section) => 
 // Titles and subtitles are the original app's wording.
 const pages: Partial<Record<Section, { title: string; subtitle: string; Screen: ComponentType }>> = {
   activity: { title: 'Activity', subtitle: 'Plans, progress, decisions and results.', Screen: ActivityScreen },
-  workflow: { title: 'Workflow', subtitle: 'Workflow features coming later.', Screen: WorkflowScreen },
+  workflow: { title: 'Playbooks', subtitle: 'Repeat good work. Reusable workflows with visible versions, runs and execution evidence.', Screen: WorkflowScreen },
   onesphere: { title: 'OneSphere', subtitle: 'Personal and real estate work in one place.', Screen: () => null },
   ideas: { title: 'Ideas', subtitle: 'Useful next steps, grounded in your world.', Screen: IdeasScreen },
   goals: { title: 'Goals', subtitle: 'Longer-term goals and things to keep an eye on.', Screen: GoalsScreen },
@@ -361,79 +493,85 @@ export default function AppShell() {
 
   return <div className="app-shell">
     {/* Sidebar on wide screens: the same destinations and side chats as the original menu */}
-    <aside className="sidebar" aria-label="Main navigation">
-      <button className="side-brand" onClick={() => navigate('memory')} aria-label={`Open ${agent.identity.name} identity`}>
-        <Mascot size={46} variant={agent.identity.avatar || 'bunny'} busy={!!activeTask} />
-        <div className="grow"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
+    <aside className="sidebar proto-sidebar" aria-label="Main navigation">
+      <div className="proto-brand"><div className="proto-brandmark">h</div><div className="proto-brandname">helm<span>ui</span></div></div>
+      <button className="proto-workspace-switch" onClick={() => navigate('re-overview')}>
+        <div className="proto-ws-left"><div className="proto-ws-icon">⌂</div><div><div className="proto-eyebrow">Workspace</div><div className="proto-ws-title">Professional · Real Estate</div></div></div><span style={{color:'var(--muted)'}}>⌄</span>
       </button>
-      <div className="row" style={{gap:6,padding:'0 8px 10px',flexDirection:'column',alignItems:'stretch'}}>
-        {computeControls}
-      </div>
-      <button className="side-link" onClick={() => openTheme('sidebar')} aria-expanded={themeOpen && themeAnchor === 'sidebar'} style={{margin:'0 0 8px'}}><Palette size={19} strokeWidth={2} /><span>Appearance</span><span className="small" style={{marginLeft:'auto', textTransform:'capitalize'}}>{theme === 'paper' ? 'White' : theme}</span></button>
-      {themeOpen && themeAnchor === 'sidebar' && <div className="theme-popover side" role="dialog" aria-label="Appearance">
-        <div className="theme-popover-head"><span className="strong">Appearance</span><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
-        <div className="theme-grid">
-          {themes.map(t => <button key={t.id} className={`theme-option ${theme===t.id ? 'active' : ''}`} onClick={() => { setTheme(t.id); notify(`${t.name} theme applied.`); }}>
-            <span className="theme-swatch" style={{background:`linear-gradient(135deg, ${t.bg}, ${t.accent})`}}><span className="theme-dot" style={{background:t.accent}}/></span>
-            <span className="theme-name">{t.name}</span>
-            {theme===t.id && <Check size={14} />}
-          </button>)}
-        </div>
-      </div>}
-      <nav className="side-nav">{nav.map(item => {
-        if (device.isDesktop && item.id === 'computer') {
-          return <div key="sidechats" style={{ position: 'relative' }}>
-            <button className={`side-link ${sideChatsOpen ? 'active' : ''}`} aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)}>
-              <MessagesSquare size={19} strokeWidth={2} /><span>Side chats</span>{activeThreads.length > 0 && <span className="count">{activeThreads.length}</span>}
-            </button>
-            {sideChatsOpen && <div className="side-threads" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, maxHeight: 320, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,.12))', padding: 8, zIndex: 30, flex: 'none', minHeight: 0 }}>
-              <div className="row" style={{ justifyContent: 'space-between', padding: '2px 4px 8px' }}><span className="small strong">Side chats</span><button aria-label="New side chat" title="New side chat" onClick={() => { void newThread(); }} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer'}}><Plus size={16} /></button></div>
-              {activeThreads.map(t => <div key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 8px',cursor:'pointer'}} onClick={() => { if (renaming !== t.id) openThread(t.id); }}>
-                <MessagesSquare size={15} />
-                {renaming === t.id
-                  ? <input className="input" value={renameValue} onChange={e => setRenameValue(e.target.value)} onClick={e => e.stopPropagation()} onKeyDown={e=>{ if(e.key==='Enter'){ renameThread(t.id, renameValue || t.name); setRenaming(null); } if(e.key==='Escape') setRenaming(null); }} style={{flex:1,minWidth:0,padding:'4px 8px',height:30}} autoFocus />
-                  : <span className="truncate" style={{display:'block',flex:1,minWidth:0,textAlign:'left'}}>{t.name || 'Untitled'}</span>}
-                {renaming === t.id
-                  ? <button aria-label="Save rename" title="Save" onClick={(e) => { e.stopPropagation(); renameThread(t.id, renameValue || t.name); setRenaming(null); }} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer'}}><Check size={14} /></button>
-                  : <><button aria-label="Rename side chat" title="Rename" onClick={(e) => { e.stopPropagation(); setRenaming(t.id); setRenameValue(t.name); }} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Rename</button><button aria-label="Archive side chat" title="Archive" onClick={(e) => { e.stopPropagation(); archiveThread(t.id, true); }} style={{background:'none',border:0,padding:2,color:'var(--muted)',cursor:'pointer',fontSize:11}}>Archive</button><button aria-label="Remove side chat" title="Remove" onClick={(e) => { e.stopPropagation(); if (confirm('Remove this conversation permanently?')) void deleteThread(t.id); }} style={{background:'none',border:0,padding:2,color:'var(--danger,#b42318)',cursor:'pointer',fontSize:11}}>Remove</button></>}
-              </div>)}
-              {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
-            </div>}
-          </div>;
-        }
-        return <button key={item.id} className={`side-link ${isActive(item.id) ? 'active' : ''}`} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
-          <item.icon size={19} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count">{counts[item.id]}</span>}
-        </button>;
-      })}</nav>
-      {!device.isDesktop && <div style={{ position: 'relative' }}>
-        {sideChatsOpen && <div className="side-threads" style={{ position: 'absolute', bottom: 'calc(100% + 6px)', left: 0, right: 0, maxHeight: 280, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,.12))', padding: 6, zIndex: 30, flex: 'none', minHeight: 0 }}>
-          {activeThreads.map(t => <button key={t.id} className={`side-link side-thread ${section === 'chat' && threadId === t.id ? 'active' : ''}`} onClick={() => openThread(t.id)}><MessagesSquare size={15} /><span className="truncate">{t.name || 'Untitled'}</span></button>)}
-          {!activeThreads.length && <div className="small" style={{ padding: '8px 12px' }}>Keep a separate topic here.</div>}
+
+      <div className="proto-navgroup">
+        <div className="proto-navlabel">Main workspace</div>
+        {[
+          { id: 'chat' as Section, label: 'Chat', icon: '◉', count: 0 },
+          { id: 'activity' as Section, label: 'Activity', icon: '◷', count: activityCount },
+          { id: 'workflow' as Section, label: 'Workflow', icon: '⌘', count: 0 },
+          { id: 'onesphere' as Section, label: 'OneSphere', icon: '⌂', count: 0 },
+          { id: 'apps' as Section, label: 'Apps / Connectors', icon: '▢', count: 0 },
+          { id: 'computer' as Section, label: 'Computer', icon: '▣', count: 0 },
+        ].map(item => {
+          const active = isActive(item.id) || (item.id === 'onesphere' && onesphereActive);
+          return <button key={item.id} className={`proto-navitem ${active ? 'active' : ''}`} data-page={item.id} onClick={() => handleNav(item.id)}>
+            <span className="proto-navicon">{item.icon}</span>{item.label}{item.count > 0 && <span className="proto-navcount">{item.count}</span>}
+          </button>;
+        })}
+        <button className={`proto-navitem ${sideChatsOpen ? 'active' : ''}`} onClick={() => setSideChatsOpen(o => !o)} aria-expanded={sideChatsOpen} style={{marginTop:2}}>
+          <span className="proto-navicon">◎</span>Side chats{activeThreads.length > 0 && <span className="proto-navcount">{activeThreads.length}</span>}
+        </button>
+        {sideChatsOpen && <div style={{padding:'4px 0 2px 10px', display:'flex', flexDirection:'column', gap:2}}>
+          <button className="proto-navitem" onClick={() => { void newThread(); }} style={{fontSize:12,padding:'7px 10px'}}><span className="proto-navicon">＋</span>New side chat</button>
+          {activeThreads.slice(0,6).map(t => <button key={t.id} className={`proto-navitem ${section==='chat' && threadId===t.id ? 'active' : ''}`} onClick={() => openThread(t.id)} style={{fontSize:12,padding:'7px 10px'}}><span className="proto-navicon">·</span><span className="truncate" style={{textAlign:'left'}}>{t.name || 'Untitled'}</span></button>)}
         </div>}
-        <div className="side-section">
-          <button className="side-section-toggle" aria-expanded={sideChatsOpen} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:0,color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer'}}>Side chats</button>
-          <span className="row" style={{gap:4}}>
-            <button aria-label={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} title={sideChatsOpen ? 'Hide side chats' : 'Show side chats'} onClick={() => setSideChatsOpen(o => !o)} style={{background:'none',border:0,padding:2,color:'inherit',cursor:'pointer',fontSize:12}}>{sideChatsOpen ? '-' : '-'}</button>
-            <button aria-label="New side chat" title="New side chat" onClick={() => { setSideChatsOpen(true); void newThread(); }}><Plus size={16} /></button>
-          </span>
+      </div>
+
+      <div className="proto-navgroup">
+        <div className="proto-navlabel">Professional · Real Estate</div>
+        {[
+          { id: 're-overview' as Section, label: 'Overview', icon: '▦' },
+          { id: 're-leads' as Section, label: 'Leads & Clients', icon: '♙' },
+          { id: 're-properties' as Section, label: 'Properties', icon: '⌂' },
+          { id: 're-deals' as Section, label: 'Deals & Sales', icon: '◇' },
+          { id: 're-marketing' as Section, label: 'Marketing', icon: '✳' },
+          { id: 're-workflows' as Section, label: 'Workflows', icon: '⌘' },
+          { id: 're-calendar' as Section, label: 'Calendar & Visits', icon: '▣' },
+          { id: 're-team' as Section, label: 'Team & Partners', icon: '♧' },
+          { id: 're-documents' as Section, label: 'Documents', icon: '▤' },
+          { id: 're-reports' as Section, label: 'Reports & Finance', icon: '▥' },
+        ].map(item => {
+          const active = section === item.id;
+          return <button key={item.id} className={`proto-navitem sub ${active ? 'active' : ''}`} data-tab={item.label} onClick={() => navigate(item.id)}>
+            <span className="proto-navicon">{item.icon}</span>{item.label}
+          </button>;
+        })}
+      </div>
+
+      <div className="proto-sidebar-bottom">
+        <div className="proto-compute">
+          <div><strong>Computer mode</strong><small>{computeMode === 'desktop' ? 'Desktop' : 'Browser'} · {modeReady ? 'Ready' : 'Offline'}</small></div>
+          <button className={`proto-toggle ${modeReady ? 'on' : ''}`} aria-label="Toggle compute mode" onClick={() => { warmDesktop(); setComputeMode(computeMode === 'desktop' ? 'browser' : 'desktop'); }}><span className="proto-toggle-knob" /></button>
         </div>
-      </div>}
-      <div className="side-foot"><div className="grow small">{workspace.profile.name}</div>{bell}</div>
+        <button className="proto-profile" onClick={() => navigate('memory')} aria-label="Open settings and identity">
+          <div className="proto-avatar">{(workspace.profile.name || 'T K').split(/\s+/).filter(Boolean).slice(0,2).map(p=>p[0]).join('').toUpperCase()}</div>
+          <div className="proto-profile-copy"><strong>Personal workspace</strong><small>Settings & identity</small></div>
+          <span style={{marginLeft:'auto',color:'#9ba19c'}}>•••</span>
+        </button>
+      </div>
     </aside>
 
     <main className="main">
       <div className="main-inner">
         <header className="topbar">
-          {!device.isDesktop && <IconBtn icon={Menu} label="Open conversations and menu" onClick={() => setMenuOpen(true)} />}
-          <button className="topbar-identity" onClick={() => navigate('memory')} aria-label={`Open ${agent.identity.name} identity`}>
-            <Mascot size={40} variant={agent.identity.avatar || 'bunny'} busy={!!activeTask} />
-            <div className="text"><div className="agent-name">{agent.identity.name}</div><div className="agent-status">{status}</div></div>
-          </button>
-          <div className="topbar-title">{section === 'chat' ? threadName : page?.title}</div>
-          <div className="topbar-actions">
-            {!device.isDesktop && bell}
+          {!device.isDesktop && <button className="proto-iconbutton" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={16} /></button>}
+          <div className="topbar-crumb">
+            <span>{onesphereActive && professionalSectionIds.has(section) ? 'OneSphere' : (section === 'chat' ? 'Helm' : 'Workspace')}</span>
+            <span className="topbar-crumb-sep">›</span>
+            <strong>{onesphereActive && professionalSectionIds.has(section) ? `Real Estate · ${pages[section]?.title || 'Overview'}` : (section === 'chat' ? threadName : page?.title)}</strong>
           </div>
-          {!device.isDesktop && <div className="topbar-subrow">{computeControls}</div>}
+          <div className="topbar-actions">
+            <span className="topbar-datepill">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+            <button className="proto-iconbutton" title="Notifications" aria-label={`Notifications, ${pending} unread or pending`} onClick={() => open({ type: 'notifications' })}><Bell size={16} />{pending > 0 && <span className="badge-dot" />}</button>
+            <button className="proto-iconbutton" title="Theme" aria-label="Appearance" aria-expanded={themeOpen && themeAnchor === 'topbar'} onClick={() => openTheme('topbar')}><Palette size={16} /></button>
+            <button className="proto-primary" onClick={() => open({ type: 'delegate' })}>＋ New task</button>
+          </div>
           {themeOpen && themeAnchor === 'topbar' && <div className="theme-popover" role="dialog" aria-label="Appearance">
             <div className="theme-popover-head"><div className="row" style={{gap:8}}><Palette size={16}/><span className="strong">Appearance</span></div><IconBtn icon={X} label="Close appearance" onClick={closeTheme} /></div>
             <div className="small muted" style={{marginBottom:12}}>Choose a premium color setting.</div>
@@ -449,17 +587,24 @@ export default function AppShell() {
 
         <div className="content" data-device={device.kind} ref={contentRef}>
           {section === 'chat' && <ChatScreen />}
-          {page && <div className="page-scroll" key={onesphereActive ? 'onesphere' : section}>
-            <div className="page-head"><h1 className="page-title">{page.title}</h1><p className="page-subtitle">{page.subtitle}</p></div>
+          {page && <div className={`page-scroll ${onesphereActive && professionalSectionIds.has(section) ? 'page-scroll-re' : ''}`} key={onesphereActive ? 'onesphere' : section}>
+            {! (onesphereActive && professionalSectionIds.has(section)) && !['workflow'].includes(section) && <div className="page-head"><h1 className="page-title">{page.title}</h1><p className="page-subtitle">{page.subtitle}</p></div>}
             <AgentStatus />
-            {onesphereActive ? <OneSphereScreen tab={section} onTab={navigate} /> : (page.Screen ? <page.Screen /> : null)}
+            {onesphereActive ? <OneSphereScreen tab={section} onTab={navigate} onOpenActivity={() => navigate('activity')} /> : (page.Screen ? <page.Screen /> : null)}
           </div>}
         </div>
       </div>
 
-      <div className="nav-wrap"><nav className="nav" aria-label="Main navigation">{nav.map(item => <button key={item.id} className={isActive(item.id) ? 'active' : ''} aria-label={item.label} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
-        <item.icon size={22} strokeWidth={2} /><span>{item.label}</span>{!!counts[item.id] && <span className="count-dot" />}
-      </button>)}</nav></div>
+      <nav className="proto-mobilebar" aria-label="Main navigation">
+        {[
+          { id: 'chat' as Section, icon: '◉', label: 'Chat' },
+          { id: 'activity' as Section, icon: '◷', label: 'Activity' },
+          { id: 'workflow' as Section, icon: '⌘', label: 'Workflow' },
+          { id: 'onesphere' as Section, icon: '⌂', label: 'Workspace' },
+        ].map(item => <button key={item.id} data-mobile={item.id} className={isActive(item.id) || (item.id === 'onesphere' && onesphereActive) ? 'active' : ''} aria-current={isActive(item.id) ? 'page' : undefined} onClick={() => handleNav(item.id)}>
+          <span>{item.icon}</span>{item.label}
+        </button>)}
+      </nav>
     </main>
 
     {toast && <div className="toast" role="status"><div className="toast-inner"><Check size={16} /><div className="grow">{toast}</div><button onClick={() => notify('')} aria-label="Dismiss notification"><X size={16} /></button></div></div>}
@@ -467,6 +612,16 @@ export default function AppShell() {
     {menuOpen && <Sheet title={agent.identity.name} subtitle={workspace.mode === 'sample' ? 'Your workspace' : workspace.profile.name} onClose={() => setMenuOpen(false)}>
       <div className="stack">
         <Card className="tint"><div className="strong" style={{ marginBottom: 4 }}>Main chat</div><div className="muted" style={{ marginBottom: 12 }}>Your ongoing conversation</div><Btn small primary onClick={() => openThread('main')}>Open main chat</Btn></Card>
+        <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+          <Btn small ghost onClick={() => { navigate('apps'); setMenuOpen(false); }}>Apps</Btn>
+          <Btn small ghost onClick={() => { navigate('computer'); setMenuOpen(false); }}>Computer</Btn>
+          <Btn small ghost onClick={() => { navigate('library'); setMenuOpen(false); }}>Library</Btn>
+          <Btn small ghost onClick={() => { navigate('memory'); setMenuOpen(false); }}>Identity</Btn>
+        </div>
+        <div className="h3">Real Estate</div>
+        <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+          {professionalTabs.filter(t => t.id !== 'memory').map(t => <Btn key={t.id} small ghost onClick={() => { navigate(t.id); setMenuOpen(false); }}>{t.label}</Btn>)}
+        </div>
         <Btn soft icon={Plus} onClick={() => { void newThread(); setMenuOpen(false); }}>New side chat</Btn>
         <div className="h3">Side chats</div>
         {activeThreads.map(t => <Card key={t.id} style={{ padding: 14 }}><div className="stack tight">

@@ -49,6 +49,7 @@ import { threadMessagesRouter } from "./routes/thread-messages.js";
 import { threadsRouter } from "./routes/threads.js";
 import { workspaceRouter } from "./routes/workspace.js";
 import { internalOcrRouter } from "./routes/internal-ocr.js";
+import { leadsRouter } from "./routes/leads.js";
 
 
 export function createApp() {
@@ -108,6 +109,7 @@ export function createApp() {
   app.use("/v1/computer", computerSessionsRouter);
   app.use("/v1/computer", computerRouter);
   app.use("/v1/files", filesRouter);
+  app.use("/v1/re/leads", leadsRouter);
   app.use("/internal/ocr", internalOcrRouter);
   app.use("/v1", hydrationRouter);
 

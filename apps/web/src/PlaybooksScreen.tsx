@@ -95,6 +95,7 @@ export default function PlaybooksScreen() {
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentReplaySeq, setAgentReplaySeq] = useState<number>(0);
   const [agentExpanded, setAgentExpanded] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
 
   // AEX-S2: execution selection foundation (Agent Run default). Keep agent/workflow IDs+state separate.
   const [execKind, setExecKind] = useState<'agent'|'workflow'>('agent');
@@ -300,6 +301,7 @@ export default function PlaybooksScreen() {
   };
   const pick = async (p:PlaybookDto) => {
     try {
+      setBuilderOpen(true);
       setErr(''); setSel(p); setName(p.name); setDesc(p.description||'');
       const full = await api.get<{playbook:PlaybookDto}>(`/v1/playbooks/${p.id}`);
       const latest = full.playbook?.latest;
@@ -606,8 +608,31 @@ export default function PlaybooksScreen() {
     } catch(e:any){ setRecMsg(e?.message || 'Failed to generate draft'); } finally { setBusy(false); }
   };
 
-  return <div className="stack">
-    <Card style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+  return <div className="stack" style={{gap:16}}>
+    <div className="re-card section-card" style={{padding:'22px 24px'}}>
+      <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
+        <div style={{display:'flex',flexDirection:'column',gap:6,minWidth:280,flex:1}}>
+          <div className="kicker">Playbooks</div>
+          <div style={{fontWeight:800,fontSize:30,letterSpacing:'-.8px',lineHeight:1.1,color:'var(--text)'}}>Repeat good work.</div>
+          <div className="muted" style={{fontSize:14,lineHeight:1.7,maxWidth:720}}>Reusable workflows with visible versions, runs and execution evidence.</div>
+        </div>
+        <Btn primary icon={Plus} disabled={busy} onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setGraph(null); setSelectedVersion(''); setSelectedNodeId(null); setRuns([]); setActiveRun(null); setRunEvents([]); setBuilderOpen(true); }}>New playbook</Btn>
+      </div>
+    </div>
+
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))',gap:16}}>
+      {items.length ? items.map(p => { const count = (p.latest?.steps||[]).length || 0; const ver = p.latestVersion ? `Version ${p.latestVersion}.0` : 'No version'; const status = String((p.latest as any)?.status || (p.latestVersion ? 'ready' : 'draft')); const tone = (status==='ready'||status==='published'||status==='active') ? 'green' : 'amber';
+        return <div key={p.id} className="re-card section-card" style={{padding:22,display:'flex',flexDirection:'column',gap:10,border: sel?.id===p.id ? '1px solid #b9d9d3' : undefined, background: sel?.id===p.id ? 'var(--accent-soft)' : '#fff'}}>
+          <div className="between" style={{gap:10}}><div style={{fontWeight:800,fontSize:18,color:'var(--text)'}}>{p.name}</div><span className={`pill ${tone}`}>{statusLabel(status)}</span></div>
+          <div className="small" style={{color:'var(--muted)',lineHeight:1.7,minHeight:40}}>{p.description || 'Reusable workflow with tracked runs and evidence.'}</div>
+          <div className="row" style={{gap:8,marginTop:2}}><span className="pill">{count} steps</span><span className="pill">{ver}</span></div>
+          <div style={{marginTop:8}}><Btn small primary onClick={()=>void pick(p)}>View playbook</Btn></div>
+        </div>;
+      }) : <div className="re-card section-card" style={{gridColumn:'1 / -1'}}><Empty icon={Plus} title="No playbooks yet" detail="Create a reusable workflow to keep good work moving." /></div>}
+    </div>
+
+    {builderOpen && <Card style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+      <div className="between" style={{gap:10,marginBottom:4}}><div style={{fontWeight:700,fontSize:14}}>Builder</div><Btn small ghost onClick={()=>setBuilderOpen(false)}>Close builder</Btn></div>
       <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:4,minWidth:280,flex:1}}>
           <div style={{fontWeight:700,fontSize:18}}>Workflow Builder</div>
@@ -629,7 +654,6 @@ export default function PlaybooksScreen() {
           <select className="input" value={runSessionId} onChange={e=>setRunSessionId(e.target.value)}><option value="">No session (API-only)</option>{sessions.map(s => <option key={s.id} value={s.id}>{s.mode} · {s.title || s.id} · {s.status}</option>)}</select>
         </label>}
       </div>
-
       <div style={{display:'grid',gridTemplateColumns:'260px minmax(0,1fr) 340px',gap:12,alignItems:'stretch'}}>
         <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight:520,overflow:'auto'}}>
           <div className="label">Saved playbooks</div>
@@ -704,7 +728,7 @@ export default function PlaybooksScreen() {
           </>}
         </div>
       </div>
-    </Card>
+    </Card>}
 
     {flowExpanded && <div style={{position:'fixed',inset:16,zIndex:1200,background:'var(--panel,#fff)',border:'1px solid var(--line)',borderRadius:14,boxShadow:'0 20px 60px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',padding:12,gap:10}}>
       <div className="between" style={{gap:8,flexWrap:'wrap'}}>

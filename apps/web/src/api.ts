@@ -204,3 +204,23 @@ export type AgentRunDto = { id:string; userId?:string; threadId?:string|null; ob
 export type AgentRunCycleDto = { id:string; runId:string; cycleNo:number; status:string; selectedTool?:string|null; toolInput?:any; toolRunId?:string|null; observation?:any; error?:string|null; idempotencyKey?:string|null; startedAt:string; finishedAt?:string|null; createdAt:string; updatedAt:string };
 export type AgentRunEventDto = { id:string; runId:string; seq:number; cycleNo?:number|null; event:string; data?:Record<string,unknown>; createdAt:string };
 
+
+export type LeadDto = { id: string; name: string; phone?: string | null; email?: string | null; source: string; status: string; assignedUserId?: string | null; notes?: string; followUpAt?: string | null; archivedAt?: string | null; createdAt: string; updatedAt: string };
+export type LeadStatsDto = { total: number; byStatus: Record<string, number>; dueFollowUp: number };
+
+export async function listLeads(params?: { q?: string; status?: string; source?: string; followUp?: string; limit?: number; offset?: number; includeArchived?: boolean }) {
+  const sp = new URLSearchParams();
+  if (params?.q) sp.set('q', params.q);
+  if (params?.status) sp.set('status', params.status);
+  if (params?.source) sp.set('source', params.source);
+  if (params?.followUp) sp.set('followUp', params.followUp);
+  if (params?.limit != null) sp.set('limit', String(params.limit));
+  if (params?.offset != null) sp.set('offset', String(params.offset));
+  if (params?.includeArchived) sp.set('includeArchived', 'true');
+  const qs = sp.toString();
+  return api.get<{ leads: LeadDto[]; total: number; limit: number; offset: number }>(`/v1/re/leads${qs ? `?${qs}` : ''}`);
+}
+export async function getLeadStats() { return api.get<LeadStatsDto>('/v1/re/leads/stats'); }
+export async function createLead(body: { name: string; phone?: string | null; email?: string | null; source?: string; status?: string; notes?: string | null; followUpAt?: string | null }) { return api.post<{ lead: LeadDto }>('/v1/re/leads', body); }
+export async function updateLead(id: string, body: Partial<{ name: string; phone: string | null; email: string | null; source: string; status: string; notes: string | null; followUpAt: string | null }>) { return api.patch<{ lead: LeadDto }>(`/v1/re/leads/${encodeURIComponent(id)}`, body); }
+export async function archiveLead(id: string) { return api.del<{ ok: boolean; lead: LeadDto }>(`/v1/re/leads/${encodeURIComponent(id)}`); }

@@ -1,9 +1,9 @@
-﻿// @ts-nocheck - web deps may be unavailable in constrained verification env
+// @ts-nocheck - web deps may be unavailable in constrained verification env
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectProvider, type AiMode, type AiProvider, type ChatTurn } from './ai';
 import { buildInstructions, buildTools } from './agent';
-import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type GoalDto, type IdeaDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun } from './api';
-import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Mail, Monitor, Section, Thread, Workspace } from './types';
+import { api, type ActionDto, type ActivityDto, type BrowserSessionDto, type CalendarEventDto, type FileDto, type GoalDto, type IdeaDto, type LeadDto, type LeadStatsDto, type MailDto, type MePayload, type NotificationDto, type TaskDto, type TaskEventDto, type ThreadDto, type ThreadMessageDto, type UploadFileDto, ApiClientError, streamChatRun, listLeads, getLeadStats, createLead as apiCreateLead, updateLead as apiUpdateLead, archiveLead as apiArchiveLead } from './api';
+import type { ActionProposal, AgentArtifact, AgentTask, AgentWorkspace, Artifact, BrowserSession, CalendarEvent, ChatCard, ChatMessage, Detail, EmailDraft, Goal, Idea, Lead, LeadStats, Mail, Monitor, Section, Thread, Workspace } from './types';
 import { initialAgent, initialThreads, initialWorkspace } from './mockData';
 import { browserAddress, browserSite, nowIso, uid } from './utils';
 
@@ -22,6 +22,7 @@ type Ctx = {
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
   acceptIdea: (id: string) => Promise<void>; dismissIdea: (id: string) => Promise<void>; refreshIdeas: () => Promise<void>;
+  leads: Lead[]; leadStats: LeadStats; refreshLeads: (q?: { q?: string; status?: string; source?: string; followUp?: string }) => Promise<void>; createLead: (body: { name: string; phone?: string | null; email?: string | null; source?: string; status?: string; notes?: string | null; followUpAt?: string | null }) => Promise<Lead>; updateLead: (id: string, body: Partial<{ name: string; phone: string | null; email: string | null; source: string; status: string; notes: string | null; followUpAt: string | null }>) => Promise<Lead>; archiveLead: (id: string) => Promise<void>;
   createAction: (kind: ActionProposal['kind'], data: Record<string, unknown>, title: string) => Promise<ActionProposal>; decideAction: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   saveDraft: (draft: EmailDraft & { id?: string }) => void; triageMail: (id: string, patch: { unread?: boolean; label?: string }) => Promise<any>; createTaskFromEmail: (mail: any) => Promise<any>; importAttachment: (mail: Mail, attachmentId: string) => Promise<Artifact>; fillFile: (fileId: string, values: Record<string, string | boolean>) => Promise<Artifact>; importFile: (input: { name: string; mimeType?: string; text?: string; contentBase64?: string; url?: string; source?: string; folder?: string; metadata?: Record<string, unknown> }) => Promise<Artifact>; uploadChatFile: (file: File) => Promise<Artifact>; deleteFile: (id: string) => Promise<void>; moveFile: (id: string, folder: string) => Promise<Artifact>;
   createBrowser: (url: string, mode?: 'browser' | 'desktop') => Promise<BrowserSession>; closeBrowser: (id: string) => Promise<void>; controlBrowser: (id: string, action: 'take_control' | 'return_to_agent') => Promise<void>;
@@ -115,10 +116,17 @@ function fileFromDto(dto: FileDto): Artifact {
   };
 }
 
+
+function leadFromDto(dto: LeadDto): Lead {
+  return { id: dto.id, name: dto.name, phone: dto.phone ?? null, email: dto.email ?? null, source: dto.source || 'manual', status: dto.status || 'new', assignedUserId: dto.assignedUserId ?? null, notes: dto.notes || '', followUpAt: dto.followUpAt ?? null, archivedAt: dto.archivedAt ?? null, createdAt: dto.createdAt, updatedAt: dto.updatedAt };
+}
+
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
   const [agent, setAgent] = useState<AgentWorkspace>(() => ls('helm:agent', initialAgent));
   const [threads, setThreads] = useState<Thread[]>(() => initialThreads);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [leadStats, setLeadStats] = useState<LeadStats>({ total: 0, byStatus: {}, dueFollowUp: 0 });
   const [theme, setThemeState] = useState<string>('paper');
   const [autoWorkflowRecording, setAutoWorkflowRecordingState] = useState<boolean>(false);
   const [section, setSection] = useState<Section>('chat');
@@ -249,6 +257,7 @@ export function Provider({ children }: { children: ReactNode }) {
       setThreadId(active);
       await loadThreadMessages(active);
       void refreshBrowserSessions();
+      void refreshLeads();
     } catch (err) {
       const isUnavailable = err instanceof ApiClientError && (err.code === 'backend_unavailable' || err.status === 502 || err.status === 503);
       backendUnavailableRef.current = isUnavailable;
@@ -300,7 +309,14 @@ export function Provider({ children }: { children: ReactNode }) {
     setWorkspace(w => ({ ...w, files: (res.files || []).map(fileFromDto) }));
   };
 
-  const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
+  const refreshLeads = async (q?: { q?: string; status?: string; source?: string; followUp?: string }) => {
+    try {
+      const [list, stats] = await Promise.all([listLeads(q), getLeadStats()]);
+      setLeads((list.leads || []).map(leadFromDto));
+      setLeadStats(stats || { total: 0, byStatus: {}, dueFollowUp: 0 });
+    } catch (err) { console.error(err); notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to load leads.'); }
+  };
+  const refresh = () => { void bootstrapShell(); void refreshLeads(); notify('Workspace refreshed.'); };
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
   const patchMessage = (tid: string, msgId: string, fn: (m: ChatMessage) => ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, messages: t.messages.map(m => m.id === msgId ? fn(m) : m) })));
@@ -424,7 +440,7 @@ export function Provider({ children }: { children: ReactNode }) {
   function autoNameThread(tid: string, text: string) {
     const clean = text.replace(/\s+/g, ' ').trim();
     if (!clean) return;
-    const name = clean.length > 30 ? `${clean.slice(0, 29).trimEnd()}â€¦` : clean;
+    const name = clean.length > 30 ? `${clean.slice(0, 29).trimEnd()}…` : clean;
     setThreads(ts => {
       const t = ts.find(x => x.id === tid);
       if (!t || t.main || (t.name && t.name !== 'New thread')) return ts;
@@ -625,6 +641,27 @@ export function Provider({ children }: { children: ReactNode }) {
         console.error(err);
         notify(err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Failed to refresh ideas.');
       }
+    },
+    leads, leadStats,
+    refreshLeads,
+    createLead: async (body) => {
+      const res = await apiCreateLead(body);
+      const lead = leadFromDto((res as any).lead);
+      setLeads(ls => [lead, ...ls.filter(l => l.id !== lead.id)]);
+      void getLeadStats().then(setLeadStats).catch(() => {});
+      return lead;
+    },
+    updateLead: async (id, body) => {
+      const res = await apiUpdateLead(id, body);
+      const lead = leadFromDto((res as any).lead);
+      setLeads(ls => ls.map(l => l.id === id ? lead : l));
+      void getLeadStats().then(setLeadStats).catch(() => {});
+      return lead;
+    },
+    archiveLead: async (id) => {
+      await apiArchiveLead(id);
+      setLeads(ls => ls.filter(l => l.id !== id));
+      void getLeadStats().then(setLeadStats).catch(() => {});
     },
     createAction: async (kind, data, title) => {
       try {

@@ -814,3 +814,30 @@ ode payload_api/docproc/test_workflow2_classification.mjs PASS. python payload_a
 | WF5-02 | Owner-scope/unauth/missing-derivative negatives handled | PASS (automated) | Same script: unauth POST `/v1/files/compare` => 401; same-file compare => 400 `validation_error`; missing fileId => 404 `file_not_found`. Route uses `requireAuth` + owner-scoped file/derivative queries. |
 | WF5-03 | Basic Files UI compare flow shows result | PASS (code/static) | `apps/web/src/Screens.tsx` adds compare card (left/right selectors, Compare button, summary counts, sourceHash prefixes, changed lines, error states). `pnpm --filter @helm/web typecheck` PASS. No manual browser click-through recorded. |
 | WF5-04 | Regressions: WF4/WF3/WF2/Step 10 | PASS | `pnpm --filter @helm/api typecheck` PASS. `node payload_api/docproc/test_workflow4_search.mjs` PASS. `python payload_api/step10/test_step10.py --base-url http://localhost:8787` => 17/17 PASS. (WF5 test rerun after UI/typecheck also PASS.) |
+
+
+## Domain 6 (Real Estate) - Leads Management (2026-12-16)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-LEADS-01 | API typecheck/build | PENDING |  |
+| RE-LEADS-02 | Web typecheck/build | PENDING |  |
+| RE-LEADS-03 | Leads CRUD/search/filter/pagination/status/follow-up/notes/archive smoke | PENDING |  |
+| RE-LEADS-04 | Auth/validation/cross-owner isolation negative | PENDING |  |
+| RE-LEADS-05 | RE Leads UI + overview stats use real backend data (static fallbacks removed) | PENDING (code/static) |  |
+## Domain 6 (Real Estate) - UI design prototype adoption (2026-12-15)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| RE-UI-01 | Web typecheck/build passes after design replacement | PASS | 2026-12-16 recheck (after Chat/Playbooks UI tweak): `node node_modules\.pnpm\typescript@5.9.3\node_modules\typescript\bin\tsc -p apps/web/tsconfig.json --noEmit --skipLibCheck --pretty false` => EXIT:0. `node ..\..\node_modules\.pnpm\vite@7.3.8_@types+node@22.20.7_tsx@4.23.15\node_modules\vite\bin\vite.js build --logLevel error` (run in `apps/web`, captured to temp log) => EXIT:0, final line `✓ built in 3m 53s` (warnings only: zod Rollup annotation comments + chunk-size). |
+| RE-UI-02 | Real Estate Overview renders prototype layout (stats/hero/properties/leads/activity) | PASS (code/static) / manual sign-off pending | `apps/web/src/App.tsx` `ReOverviewScreen` renders prototype stats/hero/property cards/leads table/today/agent-activity/follow-up; uses store data where present (`workspace.events`, `workspace.activity`, pending `workspace.actions`) with safe fallbacks. No browser screenshot/manual sign-off. |
+| RE-UI-03 | Shell/navigation still routes Chat/Activity/Workflow/OneSphere/Apps/Computer | PASS (code/static) / manual sign-off pending | Prototype sidebar/mobile nav/menu wired to existing `navigate()`/section ids (`chat/activity/workflow/onesphere/apps/computer` + RE tabs); existing handlers/store flows unchanged. No manual click-through recorded. |
+
+## Chat + Playbooks UI stabilization (2026-12-16)
+
+| ID | Check | Result | Evidence |
+|---|---|---|---|
+| CP-UI-01 | Web typecheck/build after Chat+Playbooks UI change | PASS | `tsc -p apps/web/tsconfig.json --noEmit --skipLibCheck --pretty false` => EXIT:0. `vite build --logLevel error` (`apps/web`) => EXIT:0, `✓ built in 3m 53s` (warnings only). Changed files limited to `apps/web/src/Chat.tsx`, `apps/web/src/PlaybooksScreen.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles.css` (+ docs). |
+| CP-UI-02 | Chat hero/prompts + composer/footer present | PASS (code/static) | `Chat.tsx` renders hero (`Your personal teammate` / `What can I help move forward?` / `Helm assistant` / `Connected`), 4 requested starters (`Summarize my property leads`, `Prepare a follow-up plan for today`, `Compare recent listings in Whitefield`, `Review pending approvals`), placeholder `Message Helm…`, footer `Helm can prepare actions; external side effects require your review.`, and `Execution principles`. Existing send/attachments/slash/streaming logic unchanged. |
+| CP-UI-03 | Playbooks header/cards use real `/v1/playbooks` data + builder intact | PASS (code/static) | `PlaybooksScreen.tsx` adds `Repeat good work.` header + `New playbook` and cards from existing `items` state loaded by `GET /v1/playbooks` (`load()` unchanged). Cards show real name/status/description/step count/version and call existing `pick()` on click. Existing builder/run/recording code remains below. No store/API/backend changes. |
+| CP-UI-04 | Desktop/mobile browser interaction verification | NOT RUN | No browser/dev-server interactive test executed in this session (no Playwright run, no manual browser). Visual/layout verification on desktop/mobile remains pending. |

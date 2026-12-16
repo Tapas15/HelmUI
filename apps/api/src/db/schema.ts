@@ -985,3 +985,23 @@ export const procedureSkillRuns = pgTable("procedure_skill_runs", {
   userCreatedIdx: index("procedure_skill_runs_user_created_idx").on(table.userId, table.createdAt),
 }));
 
+
+export const realEstateLeads = pgTable("real_estate_leads", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 240 }).notNull(),
+  phone: varchar("phone", { length: 64 }),
+  email: varchar("email", { length: 320 }),
+  source: varchar("source", { length: 64 }).notNull().default("manual"),
+  status: varchar("status", { length: 32 }).notNull().default("new"),
+  assignedUserId: varchar("assigned_user_id", { length: 64 }).references(() => users.id, { onDelete: "set null" }),
+  notes: text("notes").notNull().default(""),
+  followUpAt: timestamp("follow_up_at", { withTimezone: true }),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userUpdatedIdx: index("real_estate_leads_user_updated_idx").on(table.userId, table.updatedAt),
+  userStatusIdx: index("real_estate_leads_user_status_idx").on(table.userId, table.status),
+  userFollowUpIdx: index("real_estate_leads_user_followup_idx").on(table.userId, table.followUpAt),
+}));
