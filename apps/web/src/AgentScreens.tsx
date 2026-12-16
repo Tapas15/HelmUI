@@ -20,7 +20,7 @@ function TaskCard({ task, compact, onOpen }: { task: AgentTask; compact?: boolea
 }
 
 function EvidenceList({ items }: { items: { id: string; kind: string; title: string; excerpt: string; url?: string }[] }) {
-  return <div style={{display:'flex',flexDirection:'column',gap:10}}>{items.map(e => <div key={e.id} style={{padding:12,borderRadius:12,background:'var(--bg)'}}><div className="small">{statusLabel(e.kind)}</div><div style={{fontWeight:500}}>{e.title}</div><div className="muted">{e.excerpt}</div>{e.url && <a href={e.url} target="_blank" rel="noreferrer" style={{fontSize:12,color:'var(--accent)'}}>{e.url}</a>}</div>)}</div>;
+  return <div style={{display:'flex',flexDirection:'column',gap:8}}>{items.map(e => <div key={e.id} style={{padding:'10px 12px',borderRadius:10,background:'var(--bg)',border:'1px solid var(--line)'}}><div className="small" style={{fontSize:10}}>{statusLabel(e.kind)}</div><div style={{fontWeight:600,fontSize:12,marginTop:2}}>{e.title}</div><div className="small" style={{marginTop:4,lineHeight:'18px',display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}}>{e.excerpt}</div>{e.url && <a href={e.url} target="_blank" rel="noreferrer" style={{fontSize:11,color:'var(--accent)'}}>{e.url}</a>}</div>)}</div>;
 }
 
 export function TaskDetail({ taskId }: { taskId: string }) {
@@ -123,7 +123,7 @@ export function IdeasScreen() {
   const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore() as any;
   const ideas = (agent.ideas || []).filter((i:any) => i.status === 'new');
   return <div className="stack"><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={()=>void refreshIdeas()}>Find ideas</Btn></div>
-    {ideas.map((idea:any) => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:20,color:'var(--muted)'}}>'</div><div style={{fontWeight:600,fontSize:14}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence || []} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>void acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>void dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:12}}>{ideas.map((idea:any) => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:10,padding:14}}><div className="row" style={{gap:8,alignItems:'flex-start'}}><div style={{fontSize:16,color:'var(--muted)',lineHeight:1,marginTop:2}}>'</div><div style={{minWidth:0}}><div style={{fontWeight:600,fontSize:13,lineHeight:'20px'}}>{idea.title}</div><div className="small" style={{marginTop:4}}>{idea.reason}</div></div></div><EvidenceList items={(idea.evidence || []).slice(0,2)} /><div className="row" style={{flexWrap:'wrap',gap:8,marginTop:'auto'}}><Btn primary small onClick={()=>void acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>void dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}</div>
     {!ideas.length && <Empty icon={Lightbulb} title="Room for a good idea" detail="Find ideas from the sources you have granted access to. Each suggestion includes its evidence." />}
   </div>;
 }
