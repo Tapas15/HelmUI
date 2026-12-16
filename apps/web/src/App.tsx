@@ -59,10 +59,12 @@ function SectionPanel({ title, body, items }: { title: string; body: string; ite
           <h2 className="re-panel-title">{title}</h2>
           <p className="re-panel-body">{body}</p>
         </div>
-        <div className="small" style={{ padding: '6px 10px', borderRadius: 999, background: 'var(--warm-soft)', color: 'var(--attention)', fontWeight: 800, whiteSpace: 'nowrap' }}>In progress</div>
+        <div className="pill amber">Design concept · implementation status follows source specification</div>
       </div>
-      <div className="re-panel-grid">
-        {items.map(item => <div key={item} className="re-panel-item"><span className="re-panel-dot" /><div>{item}</div></div>)}
+      <div className="re-panel-grid" style={{marginTop:25, gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))', gap:12}}>
+        <div className="re-card stat"><div className="stat-label">Workspace area</div><div className="stat-value" style={{fontSize:19}}>Organize</div><div className="stat-foot">Structured information and actions</div></div>
+        <div className="re-card stat"><div className="stat-label">Next step</div><div className="stat-value" style={{fontSize:19}}>Review</div><div className="stat-foot">Keep decisions visible and auditable</div></div>
+        <div className="re-card stat"><div className="stat-label">Experience</div><div className="stat-value" style={{fontSize:19}}>Consistent</div><div className="stat-foot">Shared components and design tokens</div></div>
       </div>
     </div>
   </div>;
@@ -115,81 +117,13 @@ function ReOverviewScreen({ onTab, onOpenActivity }: { onTab: (s: Section) => vo
   </div>;
 }
 function ReLeadsScreen() {
-  const { leads, leadStats, refreshLeads, createLead, updateLead, archiveLead, notify } = useStore() as any;
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name:'', phone:'', email:'', source:'manual', status:'new', notes:'', followUpAt:'' });
-  const [editing, setEditing] = useState<any>(null);
-  useEffect(() => { void refreshLeads({ q: q || undefined, status: status || undefined }); }, [q, status]);
-  const saveNew = async () => {
-    if (!form.name.trim()) return notify('Lead name is required.');
-    setBusy(true);
-    try { await createLead({ ...form, name: form.name.trim(), phone: form.phone || null, email: form.email || null, notes: form.notes || null, followUpAt: form.followUpAt ? new Date(form.followUpAt).toISOString() : null }); setForm({ name:'', phone:'', email:'', source:'manual', status:'new', notes:'', followUpAt:'' }); notify('Lead created.'); }
-    catch (e:any) { notify(e?.message || 'Failed to create lead.'); }
-    finally { setBusy(false); }
-  };
-  const saveEdit = async () => {
-    if (!editing?.id) return;
-    setBusy(true);
-    try { await updateLead(editing.id, { name: editing.name, phone: editing.phone || null, email: editing.email || null, source: editing.source, status: editing.status, notes: editing.notes ?? null, followUpAt: editing.followUpAt ? new Date(editing.followUpAt).toISOString() : null }); setEditing(null); notify('Lead updated.'); }
-    catch (e:any) { notify(e?.message || 'Failed to update lead.'); }
-    finally { setBusy(false); }
-  };
-  const statuses = ['new','contacted','qualified','viewing','offer','won','lost'];
-  const fmtDate = (v?: string|null) => { if (!v) return '—'; const d=new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(); };
-  return <div className="re-page">
-    <div className="re-page-head"><div><p className="page-kicker">Lead workspace</p><h1>Leads & Clients</h1><p className="page-sub">Manage buyers, sellers and prospects in one place.</p></div><div className="re-chip-row"><span className="re-live-chip"><span className="re-dot"/>Backend connected</span></div></div>
-    <div className="re-stats">
-      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Total leads</span></div><div className="stat-value">{leadStats?.total ?? 0}</div></div>
-      <div className="re-card stat"><div className="stat-top"><span className="stat-label">New</span></div><div className="stat-value">{leadStats?.byStatus?.new ?? 0}</div></div>
-      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Qualified</span></div><div className="stat-value">{leadStats?.byStatus?.qualified ?? 0}</div></div>
-      <div className="re-card stat"><div className="stat-top"><span className="stat-label">Follow-ups due</span></div><div className="stat-value">{leadStats?.dueFollowUp ?? 0}</div></div>
-    </div>
-    <div className="re-grid-main">
-      <div className="re-card section-card">
-        <div className="section-head"><div><h3>All leads</h3><p>Search, filter, update status, notes, and follow-ups.</p></div><div className="row" style={{gap:8}}><input className="field" placeholder="Search name/email/phone" value={q} onChange={e=>setQ(e.target.value)} style={{minWidth:220}}/><select className="field" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select><button className="subtle-link" onClick={()=>void refreshLeads({ q:q||undefined, status:status||undefined })}>Refresh</button></div></div>
-        <div style={{overflowX:'auto'}}>
-          <table className="data-table" style={{width:'100%'}}>
-            <thead><tr><th>Name</th><th>Contact</th><th>Source</th><th>Status</th><th>Follow-up</th><th>Notes</th><th>Actions</th></tr></thead>
-            <tbody>
-              {leads.length ? leads.map((l:any) => <tr key={l.id}>
-                <td><strong>{l.name}</strong></td>
-                <td><div>{l.email || '—'}</div><div className="muted">{l.phone || ''}</div></td>
-                <td>{l.source || 'manual'}</td>
-                <td><select className="field" value={l.status} onChange={e=>void updateLead(l.id,{status:e.target.value}).catch((err:any)=>notify(err?.message||'Update failed'))}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></td>
-                <td className="muted">{fmtDate(l.followUpAt)}</td>
-                <td className="muted" style={{maxWidth:220,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{l.notes || '—'}</td>
-                <td><div className="row" style={{gap:6}}><button className="subtle-link" onClick={()=>setEditing({ ...l, followUpAt: l.followUpAt ? String(l.followUpAt).slice(0,16) : '' })}>Edit</button><button className="subtle-link danger" onClick={()=>{ if(confirm('Archive this lead?')) void archiveLead(l.id).then(()=>notify('Lead archived.')).catch((e:any)=>notify(e?.message||'Archive failed')); }}>Archive</button></div></td>
-              </tr>) : <tr><td colSpan={7} className="muted" style={{padding:20}}>No leads yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div className="re-card section-card">
-        <div className="section-head"><div><h3>{editing ? 'Edit lead' : 'Add lead'}</h3><p>{editing ? 'Update contact, status, notes, or follow-up.' : 'Capture a new buyer/seller/prospect.'}</p></div></div>
-        {editing ? <div className="stack" style={{gap:10}}>
-          <label className="stack"><span>Name</span><input className="field" value={editing.name||''} onChange={e=>setEditing({...editing,name:e.target.value})}/></label>
-          <label className="stack"><span>Phone</span><input className="field" value={editing.phone||''} onChange={e=>setEditing({...editing,phone:e.target.value})}/></label>
-          <label className="stack"><span>Email</span><input className="field" value={editing.email||''} onChange={e=>setEditing({...editing,email:e.target.value})}/></label>
-          <label className="stack"><span>Source</span><input className="field" value={editing.source||''} onChange={e=>setEditing({...editing,source:e.target.value})}/></label>
-          <label className="stack"><span>Status</span><select className="field" value={editing.status||'new'} onChange={e=>setEditing({...editing,status:e.target.value})}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
-          <label className="stack"><span>Follow-up</span><input className="field" type="datetime-local" value={editing.followUpAt||''} onChange={e=>setEditing({...editing,followUpAt:e.target.value})}/></label>
-          <label className="stack"><span>Notes</span><textarea className="field" rows={4} value={editing.notes||''} onChange={e=>setEditing({...editing,notes:e.target.value})}/></label>
-          <div className="row" style={{gap:8}}><button className="proto-primary" disabled={busy} onClick={()=>void saveEdit()}>{busy?'Saving…':'Save changes'}</button><button className="subtle-link" onClick={()=>setEditing(null)}>Cancel</button></div>
-        </div> : <div className="stack" style={{gap:10}}>
-          <label className="stack"><span>Name *</span><input className="field" value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Lead name"/></label>
-          <label className="stack"><span>Phone</span><input className="field" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} placeholder="+971…"/></label>
-          <label className="stack"><span>Email</span><input className="field" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} placeholder="name@example.com"/></label>
-          <label className="stack"><span>Source</span><input className="field" value={form.source} onChange={e=>setForm({...form,source:e.target.value})} placeholder="manual / portal / referral"/></label>
-          <label className="stack"><span>Status</span><select className="field" value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
-          <label className="stack"><span>Follow-up</span><input className="field" type="datetime-local" value={form.followUpAt} onChange={e=>setForm({...form,followUpAt:e.target.value})}/></label>
-          <label className="stack"><span>Notes</span><textarea className="field" rows={4} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Budget, preferences, context…"/></label>
-          <button className="proto-primary" disabled={busy} onClick={()=>void saveNew()}>{busy?'Saving…':'Add lead'}</button>
-        </div>}
-      </div>
-    </div>
-  </div>;
+  return <SectionPanel title="Leads & Clients" body="A considered space for client context, lead stages and follow-up." items={[
+    'Capture and organize buyer, seller and prospect leads',
+    'Track lead stage, notes and next follow-up',
+    'Keep communication context in one place',
+    'See which leads need attention next',
+    'Match interested clients with suitable properties',
+  ]} />;
 }
 function RePropertiesScreen() {
   return <SectionPanel title="Properties" body="Track listings and inventory with the context your team needs." items={[

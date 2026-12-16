@@ -102,19 +102,3 @@ export type Detail =
   | { type: 'notifications' }
   | { type: 'computer' };
 
-export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'viewing' | 'offer' | 'won' | 'lost';
-export type Lead = {
-  id: string;
-  name: string;
-  phone?: string | null;
-  email?: string | null;
-  source: string;
-  status: LeadStatus | string;
-  assignedUserId?: string | null;
-  notes?: string;
-  followUpAt?: string | null;
-  archivedAt?: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-export type LeadStats = { total: number; byStatus: Record<string, number>; dueFollowUp: number };
