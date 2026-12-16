@@ -534,7 +534,7 @@ export function AppsScreen() {
             return <div key={r.provider} style={{width:'100%',display:'flex',alignItems:'center',gap:12,minHeight:52,padding:'10px 0',borderBottom:i<rows.length-1?'1px solid var(--line)':'none'}}>
               <div style={{width:28,height:28,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center',flex:'none'}}><Icon size={17} color={color}/></div>
               <div style={{flex:1,minWidth:0}}>
-                <div style={{fontSize:13,fontWeight:600,color:'var(--text)'}}>{r.name}</div>
+                <div style={{fontSize:12,fontWeight:600,color:'var(--text)',lineHeight:'18px'}}>{r.name}</div>
                 <div className="small" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.connection?.accountLabel || r.description || (r.provider === 'computer' ? 'Local runtime' : 'Not connected')}</div>
                 {r.connection?.lastError && <div className="small" style={{color:'var(--danger, #b42318)'}}>{String(r.connection.lastError)}</div>}
               </div>
@@ -549,7 +549,7 @@ export function AppsScreen() {
         </div>
         <div className="small" style={{marginLeft:12}}>Composio connector layer: Helm owns connection records, status, and approval/audit boundaries. Gmail/Calendar data APIs come in Steps 7/8.</div>
       </div>
-      <div style={{fontWeight:600,fontSize:13}}>On your computer</div>
+      <div style={{fontWeight:600,fontSize:12,color:'var(--muted)'}}>On your computer</div>
       <Card style={{padding:'2px 16px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
     </>}
 
@@ -569,7 +569,7 @@ export function AppsScreen() {
         {errors.workspaceSlug && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.workspaceSlug}</div>}
         <div className="field"><label>Autonomy level</label><div className="row" style={{gap:8,flexWrap:'wrap'}}>{(['L1','L2','L3','L4'] as const).map(level => <Btn key={level} small primary={draft.autonomy===level} onClick={()=>setDraft(d=>({...d,autonomy:level}))}>{level}</Btn>)}</div><div className="small" style={{marginTop:8}}>{autonomyMeta[draft.autonomy].label}</div><div className="muted" style={{marginTop:4}}>{autonomyMeta[draft.autonomy].boundary}</div></div>
         <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
-          <div style={{fontWeight:600,marginBottom:8}}>Human approval policies (sensitive actions)</div>
+          <div style={{fontWeight:600,fontSize:13,marginBottom:8}}>Human approval policies (sensitive actions)</div>
           <div className="small" style={{marginBottom:8}}>Suggested actions are drafts/plans. Approved actions execute only after explicit approval. Automatically executed actions are limited by autonomy/policy (backend enforcement not implemented).</div>
           <CheckRow label="Require approval before sending email" checked={draft.approvalEmail} onChange={()=>setDraft(d=>({...d,approvalEmail:!d.approvalEmail}))} />
           <CheckRow label="Require approval before calendar changes" checked={draft.approvalCalendar} onChange={()=>setDraft(d=>({...d,approvalCalendar:!d.approvalCalendar}))} />
@@ -594,14 +594,14 @@ export function AppsScreen() {
           </div>)}
         </div>
         <div style={{paddingTop:8,borderTop:'1px solid var(--line)',display:'flex',flexDirection:'column',gap:10}}>
-          <div style={{fontWeight:600}}>Invite member</div>
+          <div style={{fontWeight:600,fontSize:13}}>Invite member</div>
           <Field label="Email" value={inviteEmail} onChange={(e:any)=>setInviteEmail(e.target.value)} placeholder="person@company.com" />
           <div className="field"><label>Role</label><div className="row" style={{gap:8}}>{(['Admin','Member'] as const).map(r => <Btn key={r} small primary={inviteRole===r} onClick={()=>setInviteRole(r)}>{r}</Btn>)}</div></div>
           {errors.invite && <div className="small" style={{color:'var(--danger,#b42318)'}}>{errors.invite}</div>}
           <div className="row" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}><Btn onClick={inviteMember} icon={UserPlus}>Invite member</Btn><span className="small">Backend not implemented: invite is not sent.</span></div>
         </div>
         <div style={{paddingTop:8,borderTop:'1px solid var(--line)'}}>
-          <div style={{fontWeight:600,marginBottom:8}}>Role-based permissions</div>
+          <div style={{fontWeight:600,fontSize:13,marginBottom:8}}>Role-based permissions</div>
           <div style={{display:'grid',gridTemplateColumns:'minmax(140px,1.6fr) repeat(3,minmax(70px,1fr))',gap:'8px 10px',alignItems:'center'}} className="small">
             <div style={{fontWeight:600}}>Permission</div><div style={{fontWeight:600}}>Owner</div><div style={{fontWeight:600}}>Admin</div><div style={{fontWeight:600}}>Member</div>
             {[['Manage workspace settings','Yes','Yes','No'],['Manage members & roles','Yes','Yes','No'],['Manage billing','Yes','No','No'],['Configure security policies','Yes','Yes','No'],['View audit log','Yes','Yes','Limited'],['Run/use agent','Yes','Yes','Yes']].map(([perm,o,a,m]) => <div key={String(perm)} style={{display:'contents'}}><div>{perm}</div><div>{o}</div><div>{a}</div><div>{m}</div></div>)}
@@ -641,7 +641,7 @@ export function AppsScreen() {
         <SectionHeading title="Billing" />
         <div className="muted">Usage, model costs, and execution consumption.</div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>
-          {[{label:'Usage tracking',value:'Unavailable',detail:'Backend metering not implemented.'},{label:'API / model costs',value:'Unavailable',detail:'Cost ledger backend not implemented.'},{label:'Execution consumption',value:`${(agent.tasks||[]).length} local task records`,detail:'Local task count only; not billing-grade.'}].map(item => <div key={item.label} style={{padding:'14px',border:'1px solid var(--line)',borderRadius:16,background:'var(--surface-2)'}}><div className="small">{item.label}</div><div style={{fontWeight:700,fontSize:20,marginTop:4}}>{item.value}</div><div className="small" style={{marginTop:6}}>{item.detail}</div></div>)}
+          {[{label:'Usage tracking',value:'Unavailable',detail:'Backend metering not implemented.'},{label:'API / model costs',value:'Unavailable',detail:'Cost ledger backend not implemented.'},{label:'Execution consumption',value:`${(agent.tasks||[]).length} local task records`,detail:'Local task count only; not billing-grade.'}].map(item => <div key={item.label} style={{padding:'14px',border:'1px solid var(--line)',borderRadius:16,background:'var(--surface-2)'}}><div className="small">{item.label}</div><div style={{fontWeight:700,fontSize:16,marginTop:4}}>{item.value}</div><div className="small" style={{marginTop:6}}>{item.detail}</div></div>)}
         </div>
         <div style={{padding:'12px 14px',border:'1px solid var(--line)',borderRadius:14}}>
           <div style={{fontWeight:600,marginBottom:6}}>What will appear here when connected</div>
