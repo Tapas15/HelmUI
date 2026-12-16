@@ -123,7 +123,7 @@ export function IdeasScreen() {
   const { agent, refreshIdeas, acceptIdea, dismissIdea } = useStore() as any;
   const ideas = (agent.ideas || []).filter((i:any) => i.status === 'new');
   return <div className="stack"><div className="between"><div className="small">Inspired by your connected apps</div><Btn small icon={RefreshCw} onClick={()=>void refreshIdeas()}>Find ideas</Btn></div>
-    {ideas.map((idea:any) => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:27}}>'</div><div style={{fontWeight:600,fontSize:16}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence || []} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>void acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>void dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
+    {ideas.map((idea:any) => <Card key={idea.id} style={{display:'flex',flexDirection:'column',gap:12}}><div style={{fontSize:20,color:'var(--muted)'}}>'</div><div style={{fontWeight:600,fontSize:14}}>{idea.title}</div><div className="muted">{idea.reason}</div><EvidenceList items={idea.evidence || []} /><div className="row" style={{flexWrap:'wrap'}}><Btn primary small onClick={()=>void acceptIdea(idea.id)}>Start this</Btn><Btn small onClick={()=>void dismissIdea(idea.id)}>Dismiss</Btn></div></Card>)}
     {!ideas.length && <Empty icon={Lightbulb} title="Room for a good idea" detail="Find ideas from the sources you have granted access to. Each suggestion includes its evidence." />}
   </div>;
 }

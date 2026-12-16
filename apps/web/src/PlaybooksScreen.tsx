@@ -613,7 +613,7 @@ export default function PlaybooksScreen() {
       <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:6,minWidth:280,flex:1}}>
           <div className="kicker">Playbooks</div>
-          <div style={{fontWeight:800,fontSize:30,letterSpacing:'-.8px',lineHeight:1.1,color:'var(--text)'}}>Repeat good work.</div>
+          <div style={{fontWeight:800,fontSize:24,letterSpacing:'-.6px',lineHeight:1.15,color:'var(--text)'}}>Repeat good work.</div>
           <div className="muted" style={{fontSize:14,lineHeight:1.7,maxWidth:720}}>Reusable workflows with visible versions, runs and execution evidence.</div>
         </div>
         <Btn primary icon={Plus} disabled={busy} onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setGraph(null); setSelectedVersion(''); setSelectedNodeId(null); setRuns([]); setActiveRun(null); setRunEvents([]); setBuilderOpen(true); }}>New playbook</Btn>
