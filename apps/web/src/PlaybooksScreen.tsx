@@ -855,6 +855,7 @@ export default function PlaybooksScreen() {
           <div className="row" style={{gap:10,alignItems:'center'}}><div style={{fontWeight:700,fontSize:15,color:'var(--text)'}}>Autonomous execution (read-only)</div><span className="pill amber">Work in progress</span></div>
           <div className="muted small">Live view rendered from persisted backend agent-run events/cycles. No actions are executed from this graph.</div>
         </div>
+        <Btn small ghost onClick={()=>setAgentPanelOpen(false)}>Close</Btn>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
           <div className="row" style={{gap:6,flexWrap:'wrap',alignItems:'center'}}>
             <span className="small muted">View</span>
@@ -978,7 +979,7 @@ export default function PlaybooksScreen() {
     {recordPanelOpen && <Card style={{padding:18,display:'flex',flexDirection:'column',gap:12,border:'1px solid #eee9e2',boxShadow:'none'}}>
       <div className="between" style={{gap:12,flexWrap:'wrap'}}>
         <div style={{display:'flex',flexDirection:'column',gap:4}}><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:15,color:'var(--text)'}}>Record demo → draft playbook</div><span className="pill amber">Work in progress</span></div><div className="small" style={{color:'var(--muted)'}}>Auto record is off. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div></div>
-        <Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn>
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn><Btn small ghost onClick={()=>setRecordPanelOpen(false)}>Close</Btn></div>
       </div>
       <div className="two-col" style={{alignItems:'start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:10}}>
