@@ -16,7 +16,7 @@ export function AgentStatus() {
 
 function TaskCard({ task, compact, onOpen }: { task: AgentTask; compact?: boolean; onOpen?: () => void }) {
   const { open } = useStore();
-  return <Card style={{padding:16, display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{task.title}</div><Chip tint={task.status==='succeeded'?'var(--success-soft)':task.status==='failed'?'var(--danger-soft)':'var(--accent-soft)'}>{statusLabel(task.status)}</Chip></div><div className="muted">{task.result || task.prompt}</div><Btn small icon={ArrowRight} onClick={()=>{ onOpen?.(); open({type:'task',taskId:task.id}); }}>View task</Btn></Card>;
+  return <Card style={{padding:16, display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600,fontSize:13}}>{task.title}</div><Chip tint={task.status==='succeeded'?'var(--success-soft)':task.status==='failed'?'var(--danger-soft)':'var(--accent-soft)'}>{statusLabel(task.status)}</Chip></div><div className="muted" style={{fontSize:12}}>{task.result || task.prompt}</div><Btn small icon={ArrowRight} onClick={()=>{ onOpen?.(); open({type:'task',taskId:task.id}); }}>View task</Btn></Card>;
 }
 
 function EvidenceList({ items }: { items: { id: string; kind: string; title: string; excerpt: string; url?: string }[] }) {
@@ -114,7 +114,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
 export function NotificationsSheet() {
   const { agent, close, markNotificationRead, open } = useStore();
   return <Sheet title="Notifications" subtitle="Results and decisions that need your attention." onClose={close}>
-    <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} - {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
+    <div className="stack">{agent.notifications.map(n => <Card key={n.id} style={{background:n.read?'var(--surface)':'var(--accent-soft)', display:'flex', flexDirection:'column', gap:8}}><div className="between"><div style={{fontWeight:600,fontSize:13}}>{n.title}</div>{!n.read && <Chip>New</Chip>}</div><div className="muted">{n.body}</div><div className="small">{fmtDate(n.createdAt)} - {fmtTime(n.createdAt)}</div><Btn small onClick={()=>{ markNotificationRead(n.id); if(n.taskId) open({type:'task',taskId:n.taskId}); }}>{n.taskId ? 'View task' : n.read ? 'Read' : 'Mark read'}</Btn></Card>)}
     {!agent.notifications.length && <Empty icon={Bell} title="You're all caught up" detail="Results, meaningful changes and requests for your input will appear here." />}</div>
   </Sheet>;
 }
@@ -135,17 +135,17 @@ export function GoalsScreen() {
   const [title, setTitle] = useState(''); const [desc, setDesc] = useState(''); const [milestones, setMilestones] = useState(''); const [cat, setCat] = useState('Personal');
   const [mTitle, setMTitle] = useState(''); const [mUrl, setMUrl] = useState(''); const [mCond, setMCond] = useState<MonitorType['condition']>('change'); const [mVal, setMVal] = useState(''); const [mInterval, setMInterval] = useState('15');
   return <div className="stack">
-    <div><div className="between" style={{marginBottom:8}}><div className="row" style={{gap:10}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--success-soft)',background:'var(--success)'}}/><div style={{fontWeight:600,color:'var(--success)'}}>Tracking</div></div><Btn small icon={Plus} onClick={()=>setMonitorOpen(true)}>Track</Btn></div>
-      {agent.monitors.map(m => <Card key={m.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:8}}><div className="between"><div style={{fontWeight:600}}>{m.title}</div><Chip>{statusLabel(m.status)}</Chip></div><div className="muted">{m.url}</div><div className="small">Every {m.intervalMinutes} min - {m.checks} checks - Next {fmtDate(m.nextCheckAt)} {fmtTime(m.nextCheckAt)}</div><div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>monitorAction(m.id, m.status==='active'?'pause':'resume')}>{m.status==='active'?'Pause':'Resume'}</Btn><Btn small onClick={()=>monitorAction(m.id,'check')}>Check now</Btn><Btn small danger onClick={()=>monitorAction(m.id,'stop')}>Stop</Btn></div></Card>)}
+    <div><div className="between" style={{marginBottom:8}}><div className="row" style={{gap:10}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--success-soft)',background:'var(--success)'}}/><div style={{fontWeight:600,fontSize:13,color:'var(--success)'}}>Tracking</div></div><Btn small icon={Plus} onClick={()=>setMonitorOpen(true)}>Track</Btn></div>
+      {agent.monitors.map(m => <Card key={m.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:8}}><div className="between"><div style={{fontWeight:600,fontSize:13}}>{m.title}</div><Chip>{statusLabel(m.status)}</Chip></div><div className="muted">{m.url}</div><div className="small">Every {m.intervalMinutes} min - {m.checks} checks - Next {fmtDate(m.nextCheckAt)} {fmtTime(m.nextCheckAt)}</div><div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>monitorAction(m.id, m.status==='active'?'pause':'resume')}>{m.status==='active'?'Pause':'Resume'}</Btn><Btn small onClick={()=>monitorAction(m.id,'check')}>Check now</Btn><Btn small danger onClick={()=>monitorAction(m.id,'stop')}>Stop</Btn></div></Card>)}
       {!agent.monitors.length && <div className="muted">Ticket prices, a reservation, a page youre watching.</div>}
     </div>
     <div className="divider" />
-    <div><div className="row" style={{gap:10,marginBottom:8}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--accent-tint)',background:'var(--accent)'}}/><div style={{fontWeight:600,color:'var(--accent)'}}>Goals</div></div>
-      {agent.goals.map(g => <Card key={g.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:10}}><div className="between"><div style={{fontWeight:600}}>{g.title}</div><Chip tint={g.status==='completed'?'var(--success-soft)':'var(--accent-soft)'}>{statusLabel(g.status)}</Chip></div><div className="muted">{g.description}</div>{g.milestones.map(m => <CheckRow key={m.id} label={m.title} checked={m.done} onChange={()=>toggleMilestone(g.id,m.id)} />)}<div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>setGoalStatus(g.id, g.status==='active'?'paused':'active')}>{g.status==='active'?'Pause':'Resume'}</Btn>{g.status!=='completed' && <Btn small onClick={()=>setGoalStatus(g.id,'completed')}>Complete</Btn>}</div></Card>)}
+    <div><div className="row" style={{gap:10,marginBottom:8}}><div style={{width:16,height:16,borderRadius:8,border:'5px solid var(--accent-tint)',background:'var(--accent)'}}/><div style={{fontWeight:600,fontSize:13,color:'var(--accent)'}}>Goals</div></div>
+      {agent.goals.map(g => <Card key={g.id} style={{marginBottom:8,display:'flex',flexDirection:'column',gap:10}}><div className="between"><div style={{fontWeight:600,fontSize:13}}>{g.title}</div><Chip tint={g.status==='completed'?'var(--success-soft)':'var(--accent-soft)'}>{statusLabel(g.status)}</Chip></div><div className="muted">{g.description}</div>{g.milestones.map(m => <CheckRow key={m.id} label={m.title} checked={m.done} onChange={()=>toggleMilestone(g.id,m.id)} />)}<div className="row" style={{flexWrap:'wrap'}}><Btn small onClick={()=>setGoalStatus(g.id, g.status==='active'?'paused':'active')}>{g.status==='active'?'Pause':'Resume'}</Btn>{g.status!=='completed' && <Btn small onClick={()=>setGoalStatus(g.id,'completed')}>Complete</Btn>}</div></Card>)}
       {!agent.goals.length && <div className="muted">Big plans start with one small step.</div>}
     </div>
     <div className="divider" />
-    <div style={{fontWeight:600}}>Create a goal</div>
+    <div style={{fontWeight:600,fontSize:13}}>Create a goal</div>
     {[{name:'Health',icon:Heart},{name:'Relationships',icon:Users},{name:'Finances',icon:CircleDollarSign},{name:'Something else',icon:Target}].map(item => <button key={item.name} className="row" style={{width:'100%',padding:'8px 0',border:0,background:'none',textAlign:'left'}} onClick={()=>{ setCat(item.name); setGoalOpen(true); }}><item.icon size={23} color="var(--muted)"/><span style={{flex:1,color:'var(--muted)'}}>{item.name}</span><Plus size={18} color="var(--muted)"/></button>)}
 
     {goalOpen && <Sheet title="Create a goal" onClose={()=>setGoalOpen(false)}><Field label="Your goal" value={title} onChange={(e:any)=>setTitle(e.target.value)} placeholder="Build a three-month emergency fund" /><Field label="What does success look like?" textarea value={desc} onChange={(e:any)=>setDesc(e.target.value)} /><Field label="Milestones (one per line)" textarea value={milestones} onChange={(e:any)=>setMilestones(e.target.value)} /><Btn primary disabled={!title.trim()} onClick={async ()=>{ await createGoal({ title, description:desc, category:cat, milestones: milestones.split('\n').map(s=>s.trim()).filter(Boolean) }); setTitle(''); setDesc(''); setMilestones(''); setGoalOpen(false); }}>Create goal</Btn></Sheet>}
@@ -186,7 +186,7 @@ export function TasksScreen() {
           const count = (agent.artifacts || []).filter(a => a.taskId === t.id).length + ((workspace.files || []).filter((f: any) => t.artifactIds?.includes(f.id)).length);
           return <div key={t.id} onClick={() => setSelected(t.id)} role="button" tabIndex={0} onKeyDown={(e)=>{ if(e.key==='Enter'||e.key===' ') setSelected(t.id); }} style={{ width: '100%', textAlign: 'left', padding: '12px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: isActive ? 700 : 500, color: 'var(--text)' }}>{t.title}</div>
+              <div style={{ fontWeight: isActive ? 700 : 500, color: 'var(--text)', fontSize: 13 }}>{t.title}</div>
               <div className="small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.result || t.prompt}</div>
               <div className="small">{fmtDate(t.updatedAt || t.createdAt)}{count > 0 ? ` · ${count} asset${count === 1 ? '' : 's'}` : ''}</div>
             </div>
@@ -199,7 +199,7 @@ export function TasksScreen() {
       <div className="stack" style={{ gap: 16 }}>
         {active && <Card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="between" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>{active.title}</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{active.title}</div>
             <Chip tint={['succeeded'].includes(active.status) ? 'var(--success-soft)' : ['failed', 'cancelled'].includes(active.status) ? 'var(--danger-soft)' : 'var(--accent-soft)'}>{statusLabel(active.status)}</Chip>
           </div>
           <div className="muted">{active.prompt}</div>
@@ -215,22 +215,22 @@ export function TasksScreen() {
         {active && <Card style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <SectionHeading title="Related assets" />
           {artifacts.map(a => <div key={a.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div style={{ fontWeight: 500 }}>{a.title}</div>
+            <div style={{ fontWeight: 500, fontSize: 13 }}>{a.title}</div>
             <div className="muted">{a.summary || statusLabel(a.kind)}</div>
             <div className="small">{statusLabel(a.kind)} · {fmtDate(a.createdAt)}</div>
           </div>)}
           {files.map((f: any) => <button key={f.id} onClick={() => open({ type: 'file', file: f })} style={{ width: '100%', textAlign: 'left', padding: '10px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
             <FileText size={16} color="var(--accent)" />
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500 }}>{f.name}</div><div className="small">{f.source || 'File'} · {fmtDate(f.createdAt)}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{f.name}</div><div className="small">{f.source || 'File'} · {fmtDate(f.createdAt)}</div></div>
             <ChevronRight size={14} color="var(--muted)" />
           </button>)}
           {relatedActions.map((a: any) => <button key={a.id} onClick={() => open({ type: 'review', action: a })} style={{ width: '100%', textAlign: 'left', padding: '10px 0', border: 0, borderTop: '1px solid var(--line)', background: 'none', display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
             <ShieldCheck size={16} color="var(--accent)" />
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500 }}>{a.title}</div><div className="small">Action · {statusLabel(a.status)}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{a.title}</div><div className="small">Action · {statusLabel(a.status)}</div></div>
             <ChevronRight size={14} color="var(--muted)" />
           </button>)}
           {relatedNotifications.map(n => <div key={n.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div style={{ fontWeight: 500 }}>{n.title}</div>
+            <div style={{ fontWeight: 500, fontSize: 13 }}>{n.title}</div>
             <div className="small">{n.body}</div>
           </div>)}
           {!artifacts.length && !files.length && !relatedActions.length && !relatedNotifications.length && <div className="muted">No related assets for this task yet.</div>}
@@ -524,17 +524,17 @@ export function AppsScreen() {
       </div>
       <div style={{display:'flex',flexDirection:'column',gap:8}}>
         <div className="small" style={{marginLeft:12}}>Apps & connectors</div>
-        <div style={{padding:'0 16px',borderRadius:23,background:'var(--surface-2)'}}>
+        <div style={{padding:'0 14px',borderRadius:16,background:'var(--surface-2)'}}>
           {rows.map((r,i)=>{
             const Icon = CONNECTION_ICON[r.provider] || Grid2x2Plus;
             const color = CONNECTION_COLOR[r.provider] || '#1987cf';
             const connected = Boolean(r.connected || r.connection?.status === 'connected');
             const pending = r.connection?.status === 'pending' || busyProvider === r.provider;
             const canConnect = r.kind === 'connector';
-            return <div key={r.provider} style={{width:'100%',display:'flex',alignItems:'center',gap:14,minHeight:61,padding:'10px 0',borderBottom:i<rows.length-1?'1px solid var(--line)':'none'}}>
-              <div style={{width:29,height:29,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center'}}><Icon size={20} color={color}/></div>
+            return <div key={r.provider} style={{width:'100%',display:'flex',alignItems:'center',gap:12,minHeight:52,padding:'10px 0',borderBottom:i<rows.length-1?'1px solid var(--line)':'none'}}>
+              <div style={{width:28,height:28,borderRadius:7,background:'var(--surface)',display:'flex',alignItems:'center',justifyContent:'center',flex:'none'}}><Icon size={17} color={color}/></div>
               <div style={{flex:1,minWidth:0}}>
-                <div>{r.name}</div>
+                <div style={{fontSize:13,fontWeight:600,color:'var(--text)'}}>{r.name}</div>
                 <div className="small" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.connection?.accountLabel || r.description || (r.provider === 'computer' ? 'Local runtime' : 'Not connected')}</div>
                 {r.connection?.lastError && <div className="small" style={{color:'var(--danger, #b42318)'}}>{String(r.connection.lastError)}</div>}
               </div>
@@ -549,8 +549,8 @@ export function AppsScreen() {
         </div>
         <div className="small" style={{marginLeft:12}}>Composio connector layer: Helm owns connection records, status, and approval/audit boundaries. Gmail/Calendar data APIs come in Steps 7/8.</div>
       </div>
-      <div style={{fontWeight:600}}>On your computer</div>
-      <Card style={{padding:'3px 20px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
+      <div style={{fontWeight:600,fontSize:13}}>On your computer</div>
+      <Card style={{padding:'2px 16px', background:'var(--surface-2)'}}><LinkRow icon={Mail} title="Mail" detail="Read messages and prepare replies" onClick={()=>navigate('mail')} /><LinkRow icon={CalendarDays} title="Calendar" detail="Events and reviewed invitations" onClick={()=>navigate('calendar')} /><LinkRow icon={Monitor} title="Computer" detail="Live desktop and session history" onClick={()=>navigate('computer')} /><LinkRow icon={FileText} title="Files" detail="PDFs, forms and filled copies" onClick={()=>navigate('files')} /></Card>
     </>}
 
     {tab === 'settings' && <>
