@@ -17,7 +17,7 @@ type Ctx = {
   sendMessage: (text: string, attachmentFileIds?: string[]) => void; chooseOption: (threadId: string, messageId: string, optionId: string) => void;
   addLocalChat: (command: string, reply: string) => void;
   clearThreadMessages: () => Promise<void>;
-  refresh: () => void; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
+  refresh: () => void; refreshFiles: () => Promise<void>; saveIdentity: (patch: Partial<AgentWorkspace['identity']>) => void; addMemory: (text: string) => void; updateMemory: (id: string, text: string) => void; forgetMemory: (id: string) => void;
   markNotificationRead: (id: string) => void; createGoal: (input: { title: string; description: string; category: string; milestones: string[] }) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void; setGoalStatus: (goalId: string, status: Goal['status']) => void;
   createMonitor: (input: Omit<Monitor, 'id' | 'taskId' | 'status' | 'nextCheckAt' | 'checks'>) => void; monitorAction: (id: string, action: 'pause' | 'resume' | 'stop' | 'check') => void;
@@ -93,6 +93,8 @@ function browserSessionFromDto(dto: BrowserSessionDto): BrowserSession {
 }
 function fileFromDto(dto: FileDto): Artifact {
   const meta = (dto as any).metadata || {};
+  const detection = (dto as any).detection || meta.detection;
+  const businessClassification = (dto as any).businessClassification || meta.businessClassification;
   return {
     id: dto.id,
     name: dto.name,
@@ -105,8 +107,15 @@ function fileFromDto(dto: FileDto): Artifact {
     parentId: dto.parentId,
     folder: (dto as any).folder || (typeof meta.folder === 'string' ? meta.folder : 'Unsorted'),
     fields: Array.isArray(dto.fields) ? (dto.fields as any) : [],
+    documentType: (dto as any).documentType || meta.documentType || detection?.documentType,
+    classification: (dto as any).classification || meta.classification || detection?.classification,
+    detection,
+    businessClassification,
+    processing: meta.processing,
   };
 }
+
+
 
 export function Provider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(() => ls('helm:workspace', initialWorkspace));
@@ -288,6 +297,11 @@ export function Provider({ children }: { children: ReactNode }) {
   const open = (d?: Detail) => { if (d?.type === 'computer') { setDesktopMinimized(false); setDesktopWarmed(true); } setDetail(d); };
   const ask = (text: string) => { setSection('chat'); setThreadId('main'); setPendingPrompt(text); };
   const close = () => { if (detail?.type === 'computer') setDesktopMinimized(false); setDetail(undefined); };
+  const refreshFiles = async () => {
+    const res = await api.get<{ files: FileDto[] }>('/v1/files');
+    setWorkspace(w => ({ ...w, files: (res.files || []).map(fileFromDto) }));
+  };
+
   const refresh = () => { void bootstrapShell(); notify('Workspace refreshed.'); };
 
   const appendMessage = (tid: string, msg: ChatMessage) => setThreads(ts => withThreadUpdate(ts, tid, t => ({ ...t, updatedAt: nowIso(), messages: [...t.messages, msg] })));
@@ -497,7 +511,7 @@ export function Provider({ children }: { children: ReactNode }) {
       },
     theme, setTheme,
     autoWorkflowRecording, setAutoWorkflowRecording,
-    navigate, open, close, notify, ask, setThreadId, refresh,
+    navigate, open, close, notify, ask, setThreadId, refresh, refreshFiles,
       newThread: async (opts) => {
         try {
           const res = await api.post<{ thread: ThreadDto }>('/v1/threads', opts?.name ? { name: opts.name } : {});
@@ -699,7 +713,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     },
     importFile: async (input) => {
-      const res = await api.post<{ file: FileDto }>('/v1/files/import', input);
+      const res = await api.post<{ file: FileDto }>('/v1/files/upload', input);
       const file = fileFromDto(res.file);
       setWorkspace(w => ({ ...w, files: [file, ...w.files.filter(x => x.id !== file.id)] }));
       return file;
@@ -808,6 +822,7 @@ export function Provider({ children }: { children: ReactNode }) {
 }
 
 export function useStore() { const ctx = useContext(Store); if (!ctx) throw new Error('Store unavailable'); return ctx; }
+
 
 
 

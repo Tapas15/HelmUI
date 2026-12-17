@@ -92,9 +92,9 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
         <div className="row"><div className="link-icon" style={{ width: 36, height: 36, borderRadius: 9 }}><FileText size={18} /></div><div><div style={{ fontWeight: 600 }}>{desktop ? 'Computer session' : 'Browser session'}</div><div className="small">{b.title || b.url}</div></div></div>
         <span className="chip">{desktop ? b.status : (live === 'live' ? 'live' : b.status)}</span>
       </div>
-      <div style={{ background:'#111', borderRadius: 12, overflow:'hidden', border:'1px solid var(--line)', position:'relative' }}>
-        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 420, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
-        <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:180, maxHeight:420, objectFit:'contain', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
+      <div style={{ background:'#111', borderRadius: 10, overflow:'hidden', border:'1px solid var(--line)', position:'relative', maxWidth: 520 }}>
+        {desktop && <div style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 220, maxHeight: 320, background: 'var(--bg)', display: liveDesktop ? 'block' : 'none' }}><DesktopConsole minimal compact /></div>}
+        <img ref={imgRef} src={viewSrc} alt={desktop ? 'Desktop preview' : 'Live browser preview'} style={{width:'100%', display: liveDesktop ? 'none' : 'block', minHeight:120, maxHeight:220, objectFit:'cover', background:'#111', cursor: controlling ? 'pointer' : 'default'}} draggable={false}
               onClick={async (e) => { if (desktop || !controlling) return; const p = mapPoint(e); if (p) await sendBrowserInput({ type: 'click', x: p.x, y: p.y }); }}
               onWheel={async (e) => { if (desktop || !controlling) return; await sendBrowserInput({ type: 'scroll', deltaY: Math.round(e.deltaY) }); }}
               onError={(e:any)=>{ if (live === 'fallback' || desktop) e.currentTarget.style.opacity='0.25'; }} />
@@ -102,7 +102,7 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
       </div>
       <div style={{ background:'var(--surface)', borderRadius: 12, padding: 12, color: 'var(--muted)' }}>
         <div className="small" style={{wordBreak:'break-all'}}>{b.url || 'about:blank'}</div>
-        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser / Playwright + CDP'} - Control: {b.controlState || 'agent'}{!desktop && controlling ? ' (click image to interact)' : ''}</div>
+        <div className="small" style={{marginTop:6}}>Mode: {desktop ? 'Computer session' : 'Browser preview'} · Control: {b.controlState || 'agent'}</div>
       </div>
       <div className="row" style={{gap:8, flexWrap:'wrap'}}>
         <Btn small primary onClick={async () => {
@@ -119,8 +119,8 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
           await controlBrowser(b.id, controlling ? 'return_to_agent' : 'take_control');
         }}>{controlling ? 'Return to agent' : 'Give me control'}</Btn>
       </div>
-      {!desktop && controlling && <div className="row" style={{gap:8, flexWrap:'wrap'}}>
-        <input value={typeText} onChange={(e) => setTypeText(e.target.value)} placeholder="Type into browser..." style={{flex:1, minWidth:180, padding:'8px 10px', borderRadius:10, border:'1px solid var(--line)', background:'var(--surface)', color:'var(--text)'}}
+      {!desktop && controlling && <div className="row" style={{gap:6, flexWrap:'wrap'}}>
+        <input value={typeText} onChange={(e) => setTypeText(e.target.value)} placeholder="Type into browser..." style={{flex:1, minWidth:140, padding:'7px 9px', borderRadius:10, border:'1px solid var(--line)', background:'var(--surface)', color:'var(--text)', fontSize:12}}
           onKeyDown={async (e) => {
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); await sendBrowserInput({ type: 'key', key: 'Enter' }); }
             if (e.key === 'Tab') { e.preventDefault(); await sendBrowserInput({ type: 'key', key: e.shiftKey ? 'Shift+Tab' : 'Tab' }); }
@@ -128,7 +128,6 @@ function BrowserCardInline({ browserId }: { browserId: string }) {
           }} />
         <Btn small onClick={async () => { const v = typeText; if (!v) return; setTypeText(''); await sendBrowserInput({ type: 'text', text: v }); }}>Type</Btn>
         <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Enter' }); }}>Enter</Btn>
-        <Btn small onClick={async () => { await sendBrowserInput({ type: 'key', key: 'Backspace' }); }}>Backspace</Btn>
       </div>}
     </div>
   );
@@ -357,11 +356,11 @@ export default function ChatScreen() {
   }
   function submit() { const text = draft.trim(); if (!text || busy || aiBusy || uploading) return; send(text); }
 
-  // The original app's starter prompts.
   const starters: { label: string; run: () => void }[] = [
-    { label: 'Find cool things on Hacker News', run: () => send('Check out Hacker News for cool stuff') },
-    { label: 'Summarize copilotkit.ai', run: () => send('Summarize copilotkit.ai') },
-    { label: 'Keep an eye on a website', run: () => navigate('goals') },
+    { label: 'Summarize my property leads', run: () => send('Summarize my property leads and what needs attention today.') },
+    { label: 'Prepare a follow-up plan for today', run: () => send('Prepare a follow-up plan for today for my real-estate leads.') },
+    { label: 'Compare recent listings in Whitefield', run: () => send('Compare recent listings in Whitefield and highlight the best options.') },
+    { label: 'Review pending approvals', run: () => send('Show pending approvals and what needs my review.') },
   ];
 
   const slashCommands = [
@@ -379,56 +378,72 @@ export default function ChatScreen() {
   const showSlash = slashQuery !== null && !draft.slice(1).includes(' ') && !aiBusy && !busy;
   const slashMatches = showSlash ? slashCommands.filter((c) => c.cmd.slice(1).startsWith(slashQuery || '')) : [];
 
+  const showIntro = visible.length <= 2 && !draft;
   return (
-    <div className="chat">
-      <div className="chat-log" aria-live="polite">
-        {visible.map((m) => (
-          <div key={m.id} className={`msg-group ${m.role}`}>
-            {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
-            {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
-          </div>
-        ))}
-        {thinking && <div className="msg-group assistant"><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
-        <div ref={endRef} />
+    <div className="chat re-chat-page">
+      <div className="re-chat-pagehead">
+        <div className="kicker">Your personal teammate</div>
+        <h1 className="re-chat-h1">What can I help move forward?</h1>
+        <div className="re-chat-sub">Ask Helm to plan, research or take action. You stay in control of approvals.</div>
       </div>
-
-      <div className="chat-dock">
-        {visible.length <= 2 && !draft && <div className="starters"><div className="small strong" style={{ marginBottom: 8 }}>Try asking</div><div className="suggestions">{starters.map(s => <button key={s.label} className="suggestion" onClick={s.run}>{s.label}</button>)}</div></div>}
-        {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
-          <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
-            <div className="strong">Add a document</div>
-            <div className="row" style={{ gap: 8 }}>
-              <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={(e) => { void onPickLocalFile(e); }} />
-              <Btn small icon={Paperclip} onClick={() => fileInputRef.current?.click()} disabled={uploading || aiBusy || busy}>{uploading ? 'Uploading...' : 'Upload file'}</Btn>
-              <Btn small onClick={() => setPicking(false)}>Done</Btn>
-            </div>
+      <div className="re-chat-shell">
+        <div className="re-card re-chat-main">
+          <div className="re-chat-top">
+            <div><div className="re-chat-top-title">Helm assistant</div><div className="small">Ready to help · Professional workspace</div></div>
+            <span className="pill green">Connected</span>
           </div>
-          {uploadError && <ErrorNotice error={uploadError} />}
-          <div className="small" style={{ marginBottom: 8, color: 'var(--muted)' }}>Select an existing file or upload a new one. Files upload with real bytes before sending.</div>
-          <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
-        </Card>}
-        {uploadError && !picking && <ErrorNotice error={uploadError} />}
-        <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
-          {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
-            <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
-            {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '9px 10px', border: 0, borderRadius: 10, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-              <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
-              <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
-            </button>)}
-          </div>}
-          {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
-          <div className="composer-row">
-            <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
-            <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm"
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-            <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={22} strokeWidth={2.2} />}</button>
+          <div className="chat-log re-chat-log" aria-live="polite">
+            {visible.map((m) => (
+              <div key={m.id} className={`msg-group ${m.role}`}>
+                {(m.text || m.role === 'user') && <div className={`msg ${m.role}`}>{m.role === 'assistant' ? <AssistantMarkdown text={m.text} /> : m.text}</div>}
+                {m.cards?.map((c, i) => <div key={i} className="msg-card"><CardView card={c} messageId={m.id} /></div>)}
+              </div>
+            ))}
+            {thinking && <div className="msg-group assistant"><div className="msg assistant typing" aria-label="Helm is typing"><span /><span /><span /></div></div>}
+            <div ref={endRef} />
+          </div>
+          <div className="chat-dock re-chat-dock">
+            {picking && <Card style={{ marginBottom: 10, padding: 15 }}>
+              <div className="between" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
+                <div className="strong">Add a document</div>
+                <div className="row" style={{ gap: 8 }}>
+                  <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={(e) => { void onPickLocalFile(e); }} />
+                  <Btn small icon={Paperclip} onClick={() => fileInputRef.current?.click()} disabled={uploading || aiBusy || busy}>{uploading ? 'Uploading...' : 'Upload file'}</Btn>
+                  <Btn small onClick={() => setPicking(false)}>Done</Btn>
+                </div>
+              </div>
+              {uploadError && <ErrorNotice error={uploadError} />}
+              <div className="small" style={{ marginBottom: 8, color: 'var(--muted)' }}>Select an existing file or upload a new one. Files upload with real bytes before sending.</div>
+              <div style={{ maxHeight: 230, overflow: 'auto' }}>{workspace.files.length ? workspace.files.map((f: any) => <CheckRow key={f.id} label={f.name} checked={attachments.includes(f.id)} onChange={() => setAttachments((a) => a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])} />) : <div className="muted">No files yet. Upload a file to attach it to this chat.</div>}</div>
+            </Card>}
+            {uploadError && !picking && <ErrorNotice error={uploadError} />}
+            <div className={`composer ${focused ? 'focus' : ''}`} style={{ position: 'relative' }}>
+              {showSlash && slashMatches.length > 0 && <div style={{ position: 'absolute', left: 10, right: 10, bottom: 'calc(100% + 8px)', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 8px 28px rgba(0,0,0,.08)', padding: 6, zIndex: 30, maxHeight: 260, overflowY: 'auto' }}>
+                <div className="small" style={{ padding: '6px 8px', fontWeight: 600 }}>Commands</div>
+                {slashMatches.map((c) => <button key={c.cmd} type="button" onMouseDown={(e) => { e.preventDefault(); setDraft(c.template || c.cmd); requestAnimationFrame(() => inputRef.current?.focus()); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '9px 10px', border: 0, borderRadius: 10, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                  <span style={{ fontWeight: 600, fontSize: 13 }}>{c.cmd}</span>
+                  <span className="small" style={{ color: 'var(--muted)' }}>{c.hint}</span>
+                </button>)}
+              </div>}
+              {attachments.length > 0 && <div className="row wrap" style={{ gap: 6, padding: 8 }}>{workspace.files.filter((f) => attachments.includes(f.id)).map((f) => <button key={f.id} className="chip accent" style={{ border: 0, padding: '7px 11px', fontSize: 12 }} onClick={() => setAttachments((ids) => ids.filter((id) => id !== f.id))}><FileText size={13} /><span className="truncate" style={{ maxWidth: 180 }}>{f.name}</span><X size={12} /></button>)}</div>}
+              <div className="composer-row re-chat-composer-row">
+                <button className="icon-btn" aria-label="Attach a document" title="Attach a document" onClick={() => setPicking(!picking)} style={{ background: picking ? 'var(--accent-soft)' : undefined }} disabled={uploading}><Plus size={22} /></button>
+                <textarea ref={inputRef} rows={1} aria-label="Message Helm" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Message Helm…"
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+                <button className={`send-btn ${draft.trim() || aiBusy ? 'ready' : ''}`} aria-label={aiBusy ? 'Stop reply' : (uploading ? 'Uploading file' : 'Send message')} title={aiBusy ? 'Stop reply' : (uploading ? 'Wait for upload' : 'Send (Enter)')} disabled={(!draft.trim() && !aiBusy) || uploading} onClick={() => (aiBusy ? stopReply() : submit())}>{aiBusy ? <Square size={16} fill="currentColor" strokeWidth={0} /> : <span style={{fontSize:18,lineHeight:1}}>↑</span>}</button>
+              </div>
+            </div>
+            <div className="ai-line re-chat-ai-line"><span>Helm can prepare actions; external side effects require your review.</span></div>
           </div>
         </div>
-        <div className="ai-line"><Sparkles size={12} />{uploading ? 'Uploading file…' : aiMode === 'detecting' ? 'Connecting' : aiMode === 'scripted' ? 'Demo mode' : `Answering with ${aiLabel}`}</div>
+        <aside className="re-card re-chat-side">
+          <h4>Suggested starting points</h4>
+          {starters.map(s => <button key={s.label} className="re-chat-suggestion" onClick={s.run}>{s.label}</button>)}
+          <hr className="re-chat-hr" />
+          <h4>Execution principles</h4>
+          <p className="small" style={{color:'var(--muted)',lineHeight:1.7,margin:0}}>Tasks show their status, evidence and result. Actions that affect external services pass through an approval step.</p>
+        </aside>
       </div>
     </div>
   );
 }
-
-
-

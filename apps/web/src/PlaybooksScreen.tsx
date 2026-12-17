@@ -95,6 +95,9 @@ export default function PlaybooksScreen() {
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentReplaySeq, setAgentReplaySeq] = useState<number>(0);
   const [agentExpanded, setAgentExpanded] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [agentPanelOpen, setAgentPanelOpen] = useState(false);
+  const [recordPanelOpen, setRecordPanelOpen] = useState(false);
 
   // AEX-S2: execution selection foundation (Agent Run default). Keep agent/workflow IDs+state separate.
   const [execKind, setExecKind] = useState<'agent'|'workflow'>('agent');
@@ -300,6 +303,7 @@ export default function PlaybooksScreen() {
   };
   const pick = async (p:PlaybookDto) => {
     try {
+      setBuilderOpen(true);
       setErr(''); setSel(p); setName(p.name); setDesc(p.description||'');
       const full = await api.get<{playbook:PlaybookDto}>(`/v1/playbooks/${p.id}`);
       const latest = full.playbook?.latest;
@@ -606,8 +610,52 @@ export default function PlaybooksScreen() {
     } catch(e:any){ setRecMsg(e?.message || 'Failed to generate draft'); } finally { setBusy(false); }
   };
 
-  return <div className="stack">
-    <Card style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+  return <div className="stack" style={{gap:20}}>
+    <div className="re-card section-card" style={{padding:'24px 24px 22px'}}>
+      <div className="between" style={{gap:16,flexWrap:'wrap',alignItems:'flex-start'}}>
+        <div style={{display:'flex',flexDirection:'column',gap:6,minWidth:260,flex:1}}>
+          <div className="kicker">Playbooks</div>
+          <div style={{fontWeight:800,fontSize:28,letterSpacing:'-.8px',lineHeight:1.1,color:'var(--text)'}}>Repeat good work.</div>
+          <div className="small" style={{fontSize:13,lineHeight:1.75,maxWidth:720,color:'var(--muted)'}}>Reusable workflows with visible versions, runs and execution evidence.</div>
+        </div>
+        <Btn primary disabled={busy} onClick={()=>{ setSel(null); setName(''); setDesc(''); setSteps([emptyStep(1)]); setGraph(null); setSelectedVersion(''); setSelectedNodeId(null); setRuns([]); setActiveRun(null); setRunEvents([]); setBuilderOpen(true); }}>＋ New playbook</Btn>
+      </div>
+    </div>
+
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:16}}>
+      {items.length ? items.map(p => { const count = (p.latest?.steps||[]).length || 0; const ver = p.latestVersion ? `Version ${p.latestVersion}${String(p.latestVersion).includes('.') ? '' : '.0'}` : 'Draft'; const status = String((p.latest as any)?.status || (p.latestVersion ? 'ready' : 'draft')); const tone = (status==='ready'||status==='published'||status==='active') ? 'green' : 'amber';
+        return <div key={p.id} className="re-card section-card" style={{padding:22,display:'flex',flexDirection:'column',gap:10,minHeight:220,border: sel?.id===p.id ? '1px solid #cfe3de' : '1px solid var(--line)', background:'#fff', boxShadow:'0 1px 2px rgba(20,20,20,.03)'}}>
+          <div className="between" style={{gap:10,alignItems:'flex-start'}}>
+            <div style={{fontWeight:800,fontSize:18,letterSpacing:'-.2px',color:'var(--text)',lineHeight:1.25}}>{p.name}</div>
+            <span className={`pill ${tone}`} style={{flex:'none'}}>{status==='ready'||status==='published'||status==='active' ? 'Ready' : statusLabel(status)}</span>
+          </div>
+          <div style={{fontSize:12,lineHeight:1.75,color:'var(--muted)',maxWidth:520}}>{p.description || 'Reusable workflow with tracked runs and evidence.'}</div>
+          <div className="row" style={{gap:8,marginTop:6,flexWrap:'wrap'}}><span className="pill">{count} steps</span><span className="pill">{ver}</span></div>
+          <div style={{marginTop:'auto',paddingTop:10}}><button className="primary-btn" style={{minWidth:132}} onClick={()=>void pick(p)}>View playbook</button></div>
+        </div>;
+      }) : <div className="re-card section-card" style={{gridColumn:'1 / -1',padding:28}}>
+        <div style={{maxWidth:520}}>
+          <div style={{fontWeight:700,fontSize:16,color:'var(--text)'}}>No playbooks yet</div>
+          <div className="small" style={{marginTop:6,lineHeight:1.75,color:'var(--muted)'}}>Create a reusable workflow to keep good work moving.</div>
+        </div>
+      </div>}
+    </div>
+
+    {builderOpen && <Card style={{padding:18,display:'flex',flexDirection:'column',gap:12,border:'1px solid #eee9e2',boxShadow:'none'}}>
+      <div className="between" style={{gap:10,marginBottom:2}}>
+        <div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}>
+          <div style={{fontWeight:700,fontSize:14,color:'var(--text)'}}>Builder</div>
+          <span className="pill amber">Work in progress</span>
+          <span className="small muted">3 methods: Canvas builder · Autonomous execution · Record demo</span>
+        </div>
+        <Btn small ghost onClick={()=>setBuilderOpen(false)}>Close builder</Btn>
+      </div>
+      <div className="small" style={{marginTop:-4,color:'var(--muted)'}}>Choose a method below. Standard playbook cards stay clean; advanced builders open only when needed.</div>
+      <div className="row" style={{gap:8,flexWrap:'wrap'}}>
+        <span className="pill green">1. Canvas builder</span>
+        <button className={`chip ${agentPanelOpen ? 'active' : ''}`} style={{cursor:'pointer'}} onClick={()=>setAgentPanelOpen(v=>!v)}>{agentPanelOpen ? 'Close autonomous execution' : '2. Autonomous execution (WIP)'}</button>
+        <button className={`chip ${recordPanelOpen ? 'active' : ''}`} style={{cursor:'pointer'}} onClick={()=>setRecordPanelOpen(v=>!v)}>{recordPanelOpen ? 'Close record demo' : '3. Record demo (WIP)'}</button>
+      </div>
       <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:4,minWidth:280,flex:1}}>
           <div style={{fontWeight:700,fontSize:18}}>Workflow Builder</div>
@@ -629,7 +677,6 @@ export default function PlaybooksScreen() {
           <select className="input" value={runSessionId} onChange={e=>setRunSessionId(e.target.value)}><option value="">No session (API-only)</option>{sessions.map(s => <option key={s.id} value={s.id}>{s.mode} · {s.title || s.id} · {s.status}</option>)}</select>
         </label>}
       </div>
-
       <div style={{display:'grid',gridTemplateColumns:'260px minmax(0,1fr) 340px',gap:12,alignItems:'stretch'}}>
         <div style={{border:'1px solid var(--line)',borderRadius:12,padding:10,display:'flex',flexDirection:'column',gap:8,minHeight:520,overflow:'auto'}}>
           <div className="label">Saved playbooks</div>
@@ -704,7 +751,7 @@ export default function PlaybooksScreen() {
           </>}
         </div>
       </div>
-    </Card>
+    </Card>}
 
     {flowExpanded && <div style={{position:'fixed',inset:16,zIndex:1200,background:'var(--panel,#fff)',border:'1px solid var(--line)',borderRadius:14,boxShadow:'0 20px 60px rgba(0,0,0,.25)',display:'flex',flexDirection:'column',padding:12,gap:10}}>
       <div className="between" style={{gap:8,flexWrap:'wrap'}}>
@@ -802,12 +849,13 @@ export default function PlaybooksScreen() {
     </Card>}
 
 
-    <Card style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+    {agentPanelOpen && <Card style={{padding:18,display:'flex',flexDirection:'column',gap:12,border:'1px solid #eee9e2',boxShadow:'none'}}>
       <div className="between" style={{gap:12,flexWrap:'wrap',alignItems:'flex-start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:4,minWidth:280,flex:1}}>
-          <div style={{fontWeight:700,fontSize:16}}>Autonomous execution (read-only)</div>
+          <div className="row" style={{gap:10,alignItems:'center'}}><div style={{fontWeight:700,fontSize:15,color:'var(--text)'}}>Autonomous execution (read-only)</div><span className="pill amber">Work in progress</span></div>
           <div className="muted small">Live view rendered from persisted backend agent-run events/cycles. No actions are executed from this graph.</div>
         </div>
+        <Btn small ghost onClick={()=>setAgentPanelOpen(false)}>Close</Btn>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
           <div className="row" style={{gap:6,flexWrap:'wrap',alignItems:'center'}}>
             <span className="small muted">View</span>
@@ -926,12 +974,12 @@ export default function PlaybooksScreen() {
           </>}
         </div>
       </div>
-    </Card>
+    </Card>}
 
-    <Card style={{padding:20,display:'flex',flexDirection:'column',gap:12}}>
+    {recordPanelOpen && <Card style={{padding:18,display:'flex',flexDirection:'column',gap:12,border:'1px solid #eee9e2',boxShadow:'none'}}>
       <div className="between" style={{gap:12,flexWrap:'wrap'}}>
-        <div><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:16}}>Record demo -&gt; draft playbook</div><span className="small" style={{padding:'2px 8px',borderRadius:999,border:'1px solid rgba(245,158,11,.35)',background:'rgba(245,158,11,.12)',color:'#b45309',fontWeight:700}}>Work in progress</span></div><div className="muted">Auto record is off. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div><label className="row" style={{gap:10,alignItems:'center',width:'fit-content',opacity:.7}}><input type="checkbox" checked={false} disabled readOnly /><span style={{fontWeight:600}}>Auto record workflows</span><span className="small muted">(Off)</span></label></div>
-        <Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn>
+        <div style={{display:'flex',flexDirection:'column',gap:4}}><div className="row" style={{gap:10,alignItems:'center',flexWrap:'wrap'}}><div style={{fontWeight:700,fontSize:15,color:'var(--text)'}}>Record demo → draft playbook</div><span className="pill amber">Work in progress</span></div><div className="small" style={{color:'var(--muted)'}}>Auto record is off. Manual start/stop/generate controls remain for special cases. Draft only (no auto-publish).</div></div>
+        <div className="row" style={{gap:8,flexWrap:'wrap'}}><Btn small ghost icon={RefreshCw} onClick={()=>{ void loadSessions(); void loadRecordings(); }}>Refresh</Btn><Btn small ghost onClick={()=>setRecordPanelOpen(false)}>Close</Btn></div>
       </div>
       <div className="two-col" style={{alignItems:'start'}}>
         <div style={{display:'flex',flexDirection:'column',gap:10}}>
@@ -971,6 +1019,6 @@ export default function PlaybooksScreen() {
           </div>) : <Empty icon={Video} title="No recordings yet" detail="Start a recording from a live desktop/browser session." />}
         </div>
       </div>
-    </Card>
+    </Card>}
   </div>;
 }
